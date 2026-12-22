@@ -10,7 +10,6 @@ import { refreshSessions, useStore } from './store'
 
 const NO_EPIC = ''
 const NO_EPIC_ITEM: Epic = { id: NO_EPIC, title: '에픽 없음' }
-const timeFormat = new Intl.DateTimeFormat('ko', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const savedSet = (key: string) => new Set<string>(JSON.parse(localStorage.getItem(key) ?? '[]'))
 const saveSet = (key: string, set: Set<string>) => localStorage.setItem(key, JSON.stringify([...set]))
 const sessionTabs = (id: string) => [...tabs].filter(([, t]) => t.session === id).map(([tabId]) => tabId)
@@ -135,7 +134,6 @@ function SessionItem({ session, draft, menu }: { session: Session; draft: React.
         >
           <span className="session-title">{session.title}</span>
           <span className="session-info">
-            <time>{timeFormat.format(session.updatedAt)}</time>
             {!!session.waiting && <span className="badge">대기 {session.waiting}</span>}
             <span className="badge">작업 중 {session.working}</span>
             {!!session.done && <span className="badge">완료 {session.done}</span>}

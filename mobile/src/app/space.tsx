@@ -9,7 +9,6 @@ import { Menu, type MenuItem, Prompt, type PromptRequest } from '../components/s
 import { type Epic, type Session, type State, call, useConnected, useRemote } from '../remote'
 import { type Colors, useStyles } from '../theme'
 
-const time = new Intl.DateTimeFormat('ko', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const VIEWS = [['sessions', '세션'], ['files', '파일'], ['changes', '변경'], ['graph', '그래프']] as const
 type View_ = (typeof VIEWS)[number][0]
 
@@ -133,7 +132,6 @@ function SessionRow({ session, space, onMenu }: { session: Session; space: strin
         <Pressable style={styles.sessionBody} onLongPress={onMenu}>
           <Text style={styles.title} numberOfLines={2}>{session.title}</Text>
           <View style={styles.info}>
-            <Text style={styles.muted}>{time.format(session.updatedAt)}</Text>
             {session.waiting > 0 && <Text style={styles.badge}>대기 {session.waiting}</Text>}
             <Text style={styles.badge}>작업 중 {session.working}</Text>
             {session.done > 0 && <Text style={styles.badge}>완료 {session.done}</Text>}
@@ -171,7 +169,6 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   decision: { borderWidth: 1, borderColor: color.accent },
   title: { fontSize: 16, color: color.text },
   info: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  muted: { fontSize: 13, color: color.muted },
   badge: { fontSize: 12, paddingHorizontal: 7, borderWidth: 1, borderRadius: 9, overflow: 'hidden', color: color.muted, borderColor: color.muted },
   circle: { minWidth: 20, paddingHorizontal: 6, borderRadius: 10, lineHeight: 20, textAlign: 'center', fontSize: 12, fontWeight: '600', color: color.bg, overflow: 'hidden' },
 })
