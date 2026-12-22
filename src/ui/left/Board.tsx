@@ -35,7 +35,7 @@ type Drag = { id: string; status: Status; before: string | null }
 export function Board({ board }: { board: { id: string; title: string } }) {
   const { sessions } = useStore()
   const title = sessions.find((s) => s.id === board.id)?.title ?? board.title
-  const [cards, setCards] = useState<Card[]>([]) // 배열 순서가 곧 표시 순서
+  const [cards, setCards] = useState<Card[]>([]) // 배열은 오래된 것부터, 칸에는 거꾸로 보여 최근 카드가 위
   const [query, setQuery] = useState(lastSearch.session === board.id ? lastSearch.query : '')
   const [drag, setDrag] = useState<Drag | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -69,7 +69,7 @@ export function Board({ board }: { board: { id: string; title: string } }) {
 
   // 끄는 동안에는 끌고 있는 카드를 놓일 자리에 미리 보여 준다.
   const columnCards = (status: Status) => {
-    const own = cards.filter((c) => c.status === status && c.id !== drag?.id && cardMatches(c, query.trim().toLowerCase()))
+    const own = cards.filter((c) => c.status === status && c.id !== drag?.id && cardMatches(c, query.trim().toLowerCase())).reverse()
     const card = drag && cards.find((c) => c.id === drag.id)
     if (!drag || !card || drag.status !== status) return own
     const at = drag.before ? own.findIndex((c) => c.id === drag.before) : -1
@@ -89,7 +89,7 @@ export function Board({ board }: { board: { id: string; title: string } }) {
   const dragStart = (e: React.DragEvent<HTMLButtonElement>, card: Card) => {
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', card.title)
-    const own = cards.filter((c) => c.status === card.status)
+    const own = cards.filter((c) => c.status === card.status).reverse()
     setDrag({ id: card.id, status: card.status, before: own[own.indexOf(card) + 1]?.id ?? null })
     requestAnimationFrame(() => setDragging(true)) // 드래그 이미지가 만들어진 다음에 원본을 흐리게 한다
     // 다른 칸으로 옮기면 React가 카드를 새로 그려서, 원래 노드에 직접 건다. 취소하면 원래 자리로 돌아간다.
@@ -115,7 +115,9 @@ export function Board({ board }: { board: { id: string; title: string } }) {
               onDrop={(e) => {
                 if (!drag) return
                 e.preventDefault()
-                moveCard(drag.id, status, drag.before)
+                // 화면에서 바로 위에 보이는 카드가 배열에서는 바로 뒤에 온다
+                const list = columnCards(status)
+                moveCard(drag.id, status, list[list.findIndex((c) => c.id === drag.id) - 1]?.id ?? null)
               }}
             >
               <h3>{label}<span className="count">{cards.filter((c) => c.status === status && cardMatches(c, query.trim().toLowerCase())).length}</span></h3>

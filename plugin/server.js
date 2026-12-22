@@ -1,7 +1,7 @@
 // Claude에게 카드 도구를 주는 MCP 서버(stdio, 줄 단위 JSON-RPC).
 const fs = require('node:fs')
 const readline = require('node:readline')
-const { STATUSES, changeCards, addCard, terminalFile } = require('./board')
+const { STATUSES, changeCards, addCard, toTop, terminalFile } = require('./board')
 
 const { MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: terminal } = process.env
 
@@ -70,6 +70,7 @@ function callTool(name, args) {
     if (args.answer) card.answer = String(args.answer)
     if (args.steps) card.steps = checklist(args.steps)
     if (args.status) {
+      if (card.status !== args.status) toTop(cards, card)
       card.status = args.status
       delete card.parked
       delete card.read // 새로 끝낸 결과는 다시 읽어야 한다

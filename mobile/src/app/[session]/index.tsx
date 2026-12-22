@@ -34,7 +34,7 @@ function Board({ session }: { session: string }) {
   const { data, error } = useRemote<Card[]>('board', session)
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
-  const sections = STATUSES.map(([status, label]) => ({ status, label, data: (data ?? []).filter((c) => c.status === status && cardMatches(c, q)) }))
+  const sections = STATUSES.map(([status, label]) => ({ status, label, data: (data ?? []).filter((c) => c.status === status && cardMatches(c, q)).reverse() }))
 
   return (
     <>

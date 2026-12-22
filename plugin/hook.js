@@ -1,7 +1,7 @@
 // Claude Code 훅. 지침을 넣고, Claude가 빠뜨린 상태 변경을 잡아 준다.
 const fs = require('node:fs')
 const path = require('node:path')
-const { readCards, changeCards, addCard, terminalFile } = require('./board')
+const { readCards, changeCards, addCard, toTop, terminalFile } = require('./board')
 const { docPath, readEpics, changeEpics, readDoc } = require('./epics')
 
 const { MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: terminal, MILLER_CODE_EPICS: epics, MILLER_CODE_EPIC: tabEpic } = process.env
@@ -45,6 +45,7 @@ function handle(input) {
       changeCards(dir, session, (cards) => {
         const last = (status) => cards.findLast((c) => c.status === status)
         const card = last('working') ?? last('needs_decision') ?? last('waiting') ?? addCard(cards, { title: titleFrom(question), body: '', steps: [] })
+        toTop(cards, card)
         card.status = 'needs_decision'
         card.question = question
         card.questions = questions.map((q) => ({ question: q.question, options: (q.options ?? []).map((o) => o.label), multi: q.multiSelect === true }))
@@ -106,6 +107,7 @@ function answerCard(session, answer, pick) {
   if (!choose(readCards(dir, session))) return null
   return changeCards(dir, session, (cards) => {
     const card = choose(cards)
+    toTop(cards, card)
     card.status = 'working'
     card.answer = answer
     return card

@@ -35,7 +35,13 @@ function addCard(cards, card) {
   return cards.at(-1)
 }
 
+// 상태가 바뀐 카드를 배열 끝으로 옮긴다. 칸에는 거꾸로 보이니 맨 위에 온다.
+function toTop(cards, card) {
+  cards.splice(cards.indexOf(card), 1)
+  cards.push(card)
+}
+
 // MCP 서버는 세션 ID를 받지 못하므로, 훅이 이 터미널의 현재 세션을 적어 두고 서버가 읽는다.
 const terminalFile = (dir, terminal) => path.join(dir, `terminal-${terminal}`)
 
-module.exports = { STATUSES, readCards, changeCards, addCard, terminalFile }
+module.exports = { STATUSES, readCards, changeCards, addCard, toTop, terminalFile }
