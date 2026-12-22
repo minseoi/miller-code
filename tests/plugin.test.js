@@ -89,6 +89,10 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
   for (const id of ['c3', 'c4']) tool('update_card', { id, status: 'done', result: '끝' })
   ask('카드 없이 물으면?') // 옮길 카드가 없어도 보드에 나온다
   assert.deepStrictEqual(status(), [...Array(6).fill('done'), 'needs_decision'])
+  // 작업 중인 카드가 있을 때 온 메시지는 대기열에 들어간다
+  answer('A')
+  assert.match(say('하나 더'), /card c8, "waiting" in the queue/)
+  assert.equal(card('c8').status, 'waiting')
 })
 
 test('에픽 안내 문서는 배정이나 문서가 바뀔 때만 전한다', (t) => {

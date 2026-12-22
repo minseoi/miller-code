@@ -130,8 +130,11 @@ function cardFor(session, prompt) {
   const answered = answerFrom(session, prompt.trim())
   if (answered) return `Miller Code board: this message was taken as the answer to card ${answered.id} "${answered.title}"${answered.question ? ` (question: ${answered.question})` : ''}, which is "working" again. If it is not an answer, set ${answered.id} back to "needs_decision" and call create_card for this message. Before your final reply, set the card to "done" or "needs_decision".`
   const pending = readCards(dir, session).filter((c) => c.status === 'needs_decision')
-  const card = changeCards(dir, session, (cards) => addCard(cards, { status: 'working', title: titleFrom(prompt), body: prompt.trim(), steps: [] }))
-  return `Miller Code board: this message is card ${card.id}, already "working". Do not create another card for it. Before your final reply, call update_card on it: "done" with a short result, or "needs_decision" with a question if you need something from the user.${pending.length > 1 ? ` Several cards are waiting for a decision (${pending.map((c) => c.id).join(', ')}). If this message answers one of them, set that card to "working" with the answer and ${card.id} to "done"; if you cannot tell which one, ask.` : ''}`
+  // ponytail: 작업 중 카드가 남아 있으면 턴이 도는 중으로 본다. Esc로 끊긴 턴의 카드가 남아 있으면 새 메시지도 대기로 들어가니, 그때는 Claude가 시작하며 옮긴다.
+  const queued = readCards(dir, session).some((c) => c.status === 'working')
+  const card = changeCards(dir, session, (cards) => addCard(cards, { status: queued ? 'waiting' : 'working', title: titleFrom(prompt), body: prompt.trim(), steps: [] }))
+  const state = queued ? `"waiting" in the queue behind cards still being worked on. Set it to "working" when you start on it` : 'already "working"'
+  return `Miller Code board: this message is card ${card.id}, ${state}. Do not create another card for it. Before your final reply, call update_card on it: "done" with a short result, or "needs_decision" with a question if you need something from the user.${pending.length > 1 ? ` Several cards are waiting for a decision (${pending.map((c) => c.id).join(', ')}). If this message answers one of them, set that card to "working" with the answer and ${card.id} to "done"; if you cannot tell which one, ask.` : ''}`
 }
 
 // Miller Code 밖에서 불렸으면 아무 일도 하지 않는다.
