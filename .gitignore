@@ -1,0 +1,21 @@
+# 의존성과 빌드 결과
+node_modules/
+build/
+dist/
+out/
+
+# 비밀 값
+.env
+.env.*
+
+# 로그
+*.log
+npm-debug.log*
+
+# OS·편집기
+.DS_Store
+.vscode/
+.idea/
+
+# 개인 Claude 설정
+.claude/settings.local.json
