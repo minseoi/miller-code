@@ -88,11 +88,11 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
     scrollback: 10000,
     theme: TERMINAL_THEME,
   })
-  const replay: { data: string; cols: number; rows: number } | null = attach === undefined ? null : await api.attachTerminal(attach)
+  const replay: { data: string; cols?: number; rows?: number } | null = attach === undefined ? null : await api.attachTerminal(attach)
   let id: number
   if (replay) {
     id = attach!
-    term.resize(replay.cols, replay.rows)
+    if (replay.cols && replay.rows) term.resize(replay.cols, replay.rows)
     term.write(replay.data) // 아래에서 탭을 등록한 뒤에 오는 출력은 이 뒤에 이어 쓴다
   } else {
     // 저장할 때의 폭으로 먼저 써야 줄바꿈이 맞는다. 화면 폭에는 아래 fit이 다시 맞춘다.

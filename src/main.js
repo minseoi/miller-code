@@ -348,10 +348,10 @@ handle('terminal:create', async (_e, { command, resume, cwd, epic, kind }) => {
   }
   const windows = process.platform === 'win32'
   const shell = windows ? 'powershell.exe' : process.env.SHELL || os.userInfo().shell || '/bin/sh'
-  const id = nextId++
+  let id = nextId++
   const meta = { space: folder, kind: typeof kind === 'string' ? kind : '터미널' } // 탭 저장 전에 앱이 꺼져도 다시 붙일 수 있게
   // Finder에서 실행하면 PATH와 LANG이 비어 있으므로 로그인 셸로 띄우고 UTF-8을 보장한다.
-  const { pid } = await (await ensureHost()).call('create', {
+  const created = await (await ensureHost()).call('create', {
     id, meta, file: shell, args: shellArgs(windows, shell, command),
     cwd: cwd && fs.existsSync(cwd) ? cwd : folder,
     env: { ...process.env, LANG: process.env.LANG || 'en_US.UTF-8', COLORTERM: 'truecolor',
@@ -359,12 +359,17 @@ handle('terminal:create', async (_e, { command, resume, cwd, epic, kind }) => {
       MILLER_CODE_NODE: process.execPath, MILLER_CODE_BOARDS: boardsDir(), MILLER_CODE_TERMINAL: terminalName(id),
       MILLER_CODE_EPICS: epicDir(), MILLER_CODE_EPIC: /^[\w-]+$/.test(epic ?? '') ? epic : '' },
   })
-  terminals.set(id, { pid, meta })
+  id = created.id // 처음 버전의 호스트는 번호를 스스로 정한다
+  terminals.set(id, { pid: created.pid, meta })
   if (resume) resuming.set(id, { session: { id: resume, cwd: cwd ?? folder }, until: Date.now() + 20000 })
   return id
 })
 // 앱을 다시 켠 뒤 살아 있는 터미널에 다시 붙는다. 화면을 되살릴 최근 출력을 돌려주고, 끝난 터미널이면 null
-handle('terminal:attach', async (_e, id) => (terminals.has(id) ? (await ensureHost()).call('replay', { id }) : null))
+handle('terminal:attach', async (_e, id) => {
+  if (!terminals.has(id)) return null
+  const replay = await (await ensureHost()).call('replay', { id })
+  return typeof replay === 'string' ? { data: replay } : replay // 처음 버전의 호스트는 크기 없이 출력만 준다
+})
 ipcMain.on('terminal:write', (_e, id, data) => hostSend('write', { id, data }))
 ipcMain.on('terminal:resize', (_e, id, cols, rows) => {
   hostSend('resize', { id, cols, rows })
