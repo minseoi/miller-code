@@ -145,6 +145,8 @@ footer { flex: none; display: flex; align-items: center; justify-content: flex-e
 .rich th { background: var(--bar); font-weight: 600; }
 .rich .selectedCell { background: var(--selection); }
 #no-terminal { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+#empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--muted); }
+#empty p { margin-bottom: 6px; font-size: 15px; }
 
 #sidebar { position: relative; flex: none; display: flex; flex-direction: column; padding-top: var(--titlebar); width: clamp(200px, var(--width, 300px), 100vw - 360px); background: var(--bar); border-right: 1px solid var(--line); }
 .resizer { position: absolute; z-index: 1; top: 0; bottom: 0; right: -4px; width: 7px; cursor: col-resize; touch-action: none; }

@@ -94,9 +94,13 @@ export function App() {
             </header>
             <NewMenu />
             <Panes area="main">
-              <p id="no-terminal" hidden={areas.main.active !== null}>
-                {folder() ? '열린 탭이 없습니다.' : <button id="open-folder" className="primary" onClick={() => openFolder()}>작업 폴더 열기</button>}
-              </p>
+              {folder() ? <p id="no-terminal" hidden={areas.main.active !== null}>열린 탭이 없습니다.</p> : (
+                <div id="empty">
+                  <img src="../assets/icon.png" alt="" width="96" height="96" />
+                  <p>작업 공간을 열어 시작하세요</p>
+                  <button id="open-folder" className="primary" onClick={() => openFolder()}>작업 폴더 열기</button>
+                </div>
+              )}
               <OpenFloat />
             </Panes>
           </div>
