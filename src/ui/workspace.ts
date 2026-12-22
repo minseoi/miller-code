@@ -277,7 +277,7 @@ export const floatOpen = () => float.open
 
 // 움직일 수 있는 범위: 창 제목 줄 아래부터 하단바 위까지
 export function floatBounds() {
-  const top = document.querySelector<HTMLElement>('#main header')?.offsetHeight || 34
+  const top = document.querySelector<HTMLElement>('#main header')?.offsetHeight || 32
   return { top, width: innerWidth, height: innerHeight - top - (document.querySelector<HTMLElement>('footer')?.offsetHeight || 26) }
 }
 

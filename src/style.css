@@ -17,7 +17,7 @@
   --on-accent: #221604;
   --faint: rgb(255 255 255 / .04);
   --gutter: #6d747d;
-  --titlebar: 34px;
+  --titlebar: 32px;
   --window-buttons: env(titlebar-area-x, 0px);
   --window-buttons-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   font: 13px/1.5 -apple-system, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
@@ -62,7 +62,7 @@ h2 { font-size: 14px; }
 #root { height: 100%; }
 body::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: var(--titlebar); -webkit-app-region: drag; }
 button, .tabs, .resizer, #float, dialog { -webkit-app-region: no-drag; }
-#brand { position: absolute; z-index: 1; top: 9px; left: calc(var(--window-buttons) + 8px); display: flex; align-items: center; }
+#brand { position: absolute; z-index: 1; top: 8px; left: calc(var(--window-buttons) + 8px); display: flex; align-items: center; }
 #brand span { margin-right: 8px; white-space: nowrap; font-weight: 600; }
 
 /* 시작 화면 */
