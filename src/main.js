@@ -4,10 +4,12 @@ const os = require('node:os')
 const path = require('node:path')
 const pty = require('node-pty')
 const { STATUSES, readCards, changeCards, terminalFile } = require('../plugin/board')
+const { epicsDir, docPath, readEpics, changeEpics } = require('../plugin/epics')
 const { readDocument, documentPath, saveDocument } = require('./documents')
-const { createEntry, duplicateEntry, entryPath, listDirs, readText, renameEntry } = require('./files')
+const { checkName, createEntry, duplicateEntry, entryPath, listDirs, readText, renameEntry } = require('./files')
 const git = require('./git')
 const { readNames, writeName, titleOf } = require('./names')
+const { PORT, startRemote } = require('./remote')
 const { listSessions, findSession, liveSessions } = require('./sessions')
 const { saveTabs, loadTabs } = require('./tabs')
 
@@ -31,9 +33,35 @@ const send = (channel, ...args) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
 }
 
+// IPC 처리 함수를 모아 두어 원격 서버도 같은 함수를 부른다.
+const handlers = new Map()
+const handle = (channel, fn) => {
+  handlers.set(channel, fn)
+  ipcMain.handle(channel, fn)
+}
+
 function killAll() {
   for (const term of terminals.values()) term.kill()
 }
+
+// ── 테마 ──
+// 설정의 테마(system/dark/light)를 nativeTheme으로 정하면 화면의 CSS(prefers-color-scheme)가 따른다.
+// 창이 뜨기 전에 맞는 색으로 시작하도록 main이 따로 적어 둔다.
+const THEMES = ['system', 'dark', 'light']
+const themeFile = () => path.join(app.getPath('userData'), 'theme')
+const windowColors = () => (nativeTheme.shouldUseDarkColors
+  ? { background: '#16181b', overlay: { color: '#1e2125', symbolColor: '#9ba2ab' } }
+  : { background: '#ffffff', overlay: { color: '#f4f5f7', symbolColor: '#626a73' } })
+nativeTheme.on('updated', () => {
+  if (!win || win.isDestroyed()) return
+  win.setBackgroundColor(windowColors().background)
+  if (process.platform !== 'darwin') win.setTitleBarOverlay(windowColors().overlay)
+})
+handle('theme:set', (_e, theme) => {
+  if (!THEMES.includes(theme)) throw new Error('알 수 없는 테마입니다')
+  nativeTheme.themeSource = theme
+  fs.writeFileSync(themeFile(), theme)
+})
 
 function createWindow() {
   folder = null
@@ -42,10 +70,10 @@ function createWindow() {
     height: 860,
     minWidth: 900,
     minHeight: 560,
-    backgroundColor: '#16181b',
+    backgroundColor: windowColors().background,
     // 제목 표시줄 자리까지 화면을 쓰고, 창 버튼 위치는 CSS의 env(titlebar-area-*)로 받는다.
     titleBarStyle: 'hidden',
-    titleBarOverlay: { height: 42, color: '#1e2125', symbolColor: '#9ba2ab' },
+    titleBarOverlay: { height: 42, ...windowColors().overlay },
     trafficLightPosition: { x: 14, y: 16 },
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   })
@@ -55,7 +83,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'index.html'), { hash: process.argv.includes(REOPEN) ? 'reopen' : '' })
 }
 
-ipcMain.handle('folder:open', async (_e, recent) => {
+handle('folder:open', async (_e, recent) => {
   let target = recent
   if (!target) {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] })
@@ -84,25 +112,90 @@ function currentSessions() {
   return current
 }
 
-// 사이드바와 탭 이름이 어긋나지 않도록 한 번에 함께 돌려준다.
-ipcMain.handle('sessions:list', async () => {
+// 확인할 카드 수: 결정 필요, 안 읽은 완료
+function countCards(session) {
+  const cards = readCards(boardsDir(), session)
+  return { decisions: cards.filter((c) => c.status === 'needs_decision').length, unread: cards.filter((c) => c.status === 'done' && !c.read).length }
+}
+
+// 작업 공간 목록의 배지. 공간마다 그 폴더 세션들의 카드 수를 더한다.
+handle('spaces:counts', (_e, folders) => Promise.all(folders.map(async (dir) => {
+  const total = { decisions: 0, unread: 0 }
+  for (const session of await listSessions(dir, {}).catch(() => [])) {
+    const count = countCards(session.id)
+    total.decisions += count.decisions
+    total.unread += count.unread
+  }
+  return total
+})))
+
+// 사이드바와 탭 이름이 어긋나지 않도록 한 번에 함께 돌려준다. dir은 휴대폰이 다른 작업 공간을 볼 때만 넘어온다.
+handle('sessions:list', async (_e, dir = folder) => {
   const names = readNames(namesFile())
   const tabs = await Promise.all([...currentSessions()].map(async ([id, session]) =>
     [id, { session: session.id, title: titleOf(names, session.id, await findSession(session)) }]))
-  const sessions = (folder ? await listSessions(folder, names) : []).map((session) => {
-    const cards = readCards(boardsDir(), session.id)
-    return { ...session,
-      decisions: cards.filter((c) => c.status === 'needs_decision').length,
-      unread: cards.filter((c) => c.status === 'done' && !c.read).length }
-  })
+  const sessions = (dir ? await listSessions(dir, names) : []).map((session) => ({ ...session, ...countCards(session.id) }))
   // 확인할 것이 있는 세션을 위로 올린다. 결정 필요 → 안 읽은 완료 → 나머지, 같은 무리 안에서는 최신순 그대로.
   const rank = (s) => (s.decisions ? 0 : s.unread ? 1 : 2)
   sessions.sort((a, b) => rank(a) - rank(b))
-  return { sessions, tabs: Object.fromEntries(tabs) }
+  const epics = dir ? readEpics(epicDir(dir)) : { epics: [], sessions: {} }
+  return { folder: dir && path.basename(dir), sessions: sessions.map((s) => ({ ...s, epic: epics.sessions[s.id] ?? null })), tabs: Object.fromEntries(tabs), epics: epics.epics }
+})
+
+// ── 에픽 ──
+const epicDir = (dir = folder) => epicsDir(path.join(app.getPath('userData'), 'epics'), dir)
+const epicTitle = (data, title, except) => {
+  const name = checkName(title).slice(0, 80)
+  if (data.epics.some((e) => e.id !== except && e.title.toLowerCase() === name.toLowerCase())) throw new Error('같은 이름의 에픽이 있습니다')
+  return name
+}
+handle('epics:add', (_e, title) => {
+  if (!folder) throw new Error('작업 폴더가 없습니다')
+  return changeEpics(epicDir(), (data) => {
+    const epic = { id: crypto.randomUUID().slice(0, 8), title: epicTitle(data, title) }
+    fs.mkdirSync(epicDir(), { recursive: true })
+    fs.writeFileSync(docPath(epicDir(), epic), `# ${epic.title}\n\n`, { flag: 'wx' })
+    data.epics.push(epic)
+    return epic
+  })
+})
+handle('epics:rename', (_e, id, title) => changeEpics(epicDir(), (data) => {
+  const epic = data.epics.find((e) => e.id === id)
+  const name = epicTitle(data, title, id)
+  fs.renameSync(docPath(epicDir(), epic), docPath(epicDir(), { title: name }))
+  epic.title = name
+}))
+handle('epics:remove', (_e, id) => changeEpics(epicDir(), (data) => {
+  const epic = data.epics.find((e) => e.id === id)
+  if (!epic) return
+  fs.rmSync(docPath(epicDir(), epic), { force: true })
+  data.epics = data.epics.filter((e) => e !== epic)
+  for (const [session, epicId] of Object.entries(data.sessions)) if (epicId === id) delete data.sessions[session]
+}))
+handle('epics:close', (_e, id, closed) => changeEpics(epicDir(), (data) => {
+  const epic = data.epics.find((e) => e.id === id)
+  if (!epic) throw new Error('없는 에픽입니다')
+  if (closed) epic.closed = true
+  else delete epic.closed
+}))
+handle('epics:assign', (_e, session, id) => changeEpics(epicDir(), (data) => {
+  if (id && !data.epics.some((e) => e.id === id)) throw new Error('없는 에픽입니다')
+  if (id) data.sessions[session] = id
+  else delete data.sessions[session]
+}))
+handle('epics:doc', (_e, id) => {
+  const epic = readEpics(epicDir()).epics.find((e) => e.id === id)
+  return epic && docPath(epicDir(), epic)
+})
+
+// 세션 목록에서 이름 바꾸기. 탭에 열려 있지 않아도 된다.
+handle('sessions:rename-session', async (_e, id, name) => {
+  if (!folder || !/^[\w-]+$/.test(id)) throw new Error('잘못된 세션 ID입니다')
+  writeName(namesFile(), id, String(name).trim().slice(0, 80), (await findSession({ id, cwd: folder }))?.customTitle)
 })
 
 // 탭에서 Claude가 돌고 있으면 세션 이름을 바꾸고 true를 돌려준다.
-ipcMain.handle('sessions:rename', async (_e, terminalId, name) => {
+handle('sessions:rename', async (_e, terminalId, name) => {
   const session = currentSessions().get(terminalId)
   if (!session) return false
   writeName(namesFile(), session.id, String(name), (await findSession(session))?.customTitle)
@@ -122,8 +215,8 @@ const pluginDir = path.join(__dirname, '../plugin')
 const boardsDir = () => path.join(app.getPath('userData'), 'boards')
 const terminalName = (id) => `${process.pid}-${id}`
 
-ipcMain.handle('board:load', (_e, session) => readCards(boardsDir(), session))
-ipcMain.handle('board:move', (_e, session, id, status, beforeId) => {
+handle('board:load', (_e, session) => readCards(boardsDir(), session))
+handle('board:move', (_e, session, id, status, beforeId) => {
   if (!Object.hasOwn(STATUSES, status)) throw new Error('알 수 없는 상태입니다')
   changeCards(boardsDir(), session, (cards) => {
     const from = cards.findIndex((c) => c.id === id)
@@ -137,20 +230,20 @@ ipcMain.handle('board:move', (_e, session, id, status, beforeId) => {
   })
 })
 
-ipcMain.handle('board:read', (_e, session, id) => changeCards(boardsDir(), session, (cards) => {
+handle('board:read', (_e, session, id) => changeCards(boardsDir(), session, (cards) => {
   const card = cards.find((c) => c.id === id)
   if (card?.status === 'done') card.read = true
 }))
 
-ipcMain.handle('files:list', (_e, dirs) => (folder ? listDirs(folder, dirs) : {}))
-ipcMain.handle('files:read', (_e, file) => readText(folder, file).then((value) => ({ value, file: entryPath(folder, file) }), (err) => ({ error: err.code ? '파일을 읽지 못했습니다' : err.message })))
+handle('files:list', (_e, dirs) => (folder ? listDirs(folder, dirs) : {}))
+handle('files:read', (_e, file) => readText(folder, file).then((value) => ({ value, file: entryPath(folder, file) }), (err) => ({ error: err.code ? '파일을 읽지 못했습니다' : err.message })))
 
-ipcMain.handle('files:create', (_e, dir, name, isFolder) => createEntry(folder, dir, name, isFolder).then(() => ({}), (err) => ({ error: err.message })))
-ipcMain.handle('files:rename', (_e, file, name) => renameEntry(folder, file, name).catch((err) => ({ error: err.message })))
-ipcMain.handle('files:duplicate', (_e, file) => duplicateEntry(folder, file).catch((err) => ({ error: err.message })))
-ipcMain.handle('files:copy-path', (_e, file) => clipboard.writeText(entryPath(folder, file)))
-ipcMain.handle('files:reveal', (_e, file) => shell.showItemInFolder(entryPath(folder, file)))
-ipcMain.handle('files:trash', async (_e, file) => {
+handle('files:create', (_e, dir, name, isFolder) => createEntry(folder, dir, name, isFolder).then(() => ({}), (err) => ({ error: err.message })))
+handle('files:rename', (_e, file, name) => renameEntry(folder, file, name).catch((err) => ({ error: err.message })))
+handle('files:duplicate', (_e, file) => duplicateEntry(folder, file).catch((err) => ({ error: err.message })))
+handle('files:copy-path', (_e, file) => clipboard.writeText(entryPath(folder, file)))
+handle('files:reveal', (_e, file) => shell.showItemInFolder(entryPath(folder, file)))
+handle('files:trash', async (_e, file) => {
   try {
     const target = entryPath(folder, file)
     await shell.trashItem(target)
@@ -162,12 +255,12 @@ ipcMain.handle('files:trash', async (_e, file) => {
 })
 
 // ── 텍스트 탭 ──
-ipcMain.handle('folder:pick', async (_e, defaultPath) => {
+handle('folder:pick', async (_e, defaultPath) => {
   const { canceled, filePaths } = await dialog.showOpenDialog(win, { defaultPath, properties: ['openDirectory', 'createDirectory'] })
   return canceled ? null : filePaths[0]
 })
-ipcMain.handle('document:read', (_e, file) => readDocument(file).catch(() => null))
-ipcMain.handle('document:save', async (_e, { dir, name, ...options }) => {
+handle('document:read', (_e, file) => readDocument(file).catch(() => null))
+handle('document:save', async (_e, { dir, name, ...options }) => {
   try {
     return await saveDocument({ ...options, file: options.file ?? documentPath(dir, name) })
   } catch (err) {
@@ -177,7 +270,7 @@ ipcMain.handle('document:save', async (_e, { dir, name, ...options }) => {
 })
 
 // ── Git ──
-ipcMain.handle('git', async (_e, action, ...args) => {
+handle('git', async (_e, action, ...args) => {
   if (!folder) throw new Error('작업 폴더가 없습니다')
   if (!Object.hasOwn(git.actions, action)) throw new Error('알 수 없는 Git 작업입니다')
   try {
@@ -187,8 +280,9 @@ ipcMain.handle('git', async (_e, action, ...args) => {
   }
 })
 
-ipcMain.handle('terminal:create', (_e, { command, resume, cwd }) => {
+handle('terminal:create', async (_e, { command, resume, cwd, epic }) => {
   if (!folder) throw new Error('작업 폴더가 없습니다')
+  if (resume && !await findSession({ id: resume, cwd: cwd ?? folder })) resume = undefined // 아직 대화가 없던 세션은 새로 시작한다
   // 실행 명령을 다른 도구로 바꿨다면 모르는 옵션이 되므로 claude일 때만 붙인다.
   if (command && /claude/i.test(command)) command += ` --plugin-dir '${pluginDir.replaceAll("'", "'\\''")}'`
   if (resume) {
@@ -204,25 +298,33 @@ ipcMain.handle('terminal:create', (_e, { command, resume, cwd }) => {
     cwd: cwd && fs.existsSync(cwd) ? cwd : folder,
     env: { ...process.env, LANG: process.env.LANG || 'en_US.UTF-8', COLORTERM: 'truecolor',
       // 플러그인이 쓴다. node가 따로 없어도 되도록 Electron을 node로 실행한다.
-      MILLER_CODE_NODE: process.execPath, MILLER_CODE_BOARDS: boardsDir(), MILLER_CODE_TERMINAL: terminalName(id) },
+      MILLER_CODE_NODE: process.execPath, MILLER_CODE_BOARDS: boardsDir(), MILLER_CODE_TERMINAL: terminalName(id),
+      MILLER_CODE_EPICS: epicDir(), MILLER_CODE_EPIC: /^[\w-]+$/.test(epic ?? '') ? epic : '' },
   })
   terminals.set(id, term)
   if (resume) resuming.set(id, { session: { id: resume, cwd: cwd ?? folder }, until: Date.now() + 20000 })
-  term.onData((data) => send('terminal:data', id, data))
+  term.onData((data) => {
+    send('terminal:data', id, data)
+    pushTerminal(id, { event: 'output', data })
+  })
   term.onExit(() => {
     terminals.delete(id)
     resuming.delete(id)
     fs.rmSync(terminalFile(boardsDir(), terminalName(id)), { force: true })
+    pushTerminal(id, { event: 'exit' })
     send('terminal:exit', id)
   })
   return id
 })
 ipcMain.on('terminal:write', (_e, id, data) => terminals.get(id)?.write(data))
-ipcMain.on('terminal:resize', (_e, id, cols, rows) => terminals.get(id)?.resize(cols, rows))
+ipcMain.on('terminal:resize', (_e, id, cols, rows) => {
+  terminals.get(id)?.resize(cols, rows)
+  pushTerminal(id, { event: 'resize', cols, rows })
+})
 ipcMain.on('terminal:kill', (_e, id) => terminals.get(id)?.kill())
 
 const tabsDir = () => path.join(app.getPath('userData'), 'tabs')
-ipcMain.handle('tabs:load', (_e, target) => loadTabs(tabsDir(), target))
+handle('tabs:load', (_e, target) => loadTabs(tabsDir(), target))
 ipcMain.on('tabs:save', (e, states) => {
   try {
     const current = currentSessions()
@@ -236,7 +338,7 @@ ipcMain.on('tabs:save', (e, states) => {
 })
 
 let lastCpu = { idle: 0, total: 0 }
-ipcMain.handle('system:usage', () => {
+handle('system:usage', () => {
   let idle = 0
   let total = 0
   for (const { times } of os.cpus()) {
@@ -290,11 +392,11 @@ app.on('second-instance', () => {
 })
 
 app.whenReady().then(() => {
-  nativeTheme.themeSource = 'dark'
+  nativeTheme.themeSource = THEMES.find((t) => t === (fs.existsSync(themeFile()) && fs.readFileSync(themeFile(), 'utf8').trim())) ?? 'system'
   app.dock?.setIcon(path.join(__dirname, '../assets/icon.png')) // 패키징 전에는 Electron 기본 아이콘이 Dock에 나온다
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu))
   fs.mkdirSync(boardsDir(), { recursive: true })
-  fs.watch(boardsDir(), () => send('boards:changed'))
+  fs.watch(boardsDir(), () => { send('boards:changed'); remote?.broadcast('changed') })
   createWindow()
   for (const dir of [__dirname, pluginDir]) {
     fs.watch(dir, { recursive: true }, (_e, file) => { if (/\.(js|css|html|json)$/.test(file ?? '')) send('code:changed') })
@@ -315,7 +417,71 @@ app.on('will-quit', async (e) => {
   }
   app.quit()
 })
-app.on('before-quit', () => { quitting = true })
+app.on('before-quit', () => { quitting = true; remote?.close() })
+
+// ── 원격(휴대폰 웹앱) ──
+// 원격에서 부를 수 있는 것만 연다. 답 보내기는 터미널 화면을 읽어야 해서 창(renderer)이 한다.
+const REMOTE = { board: 'board:load', move: 'board:move', read: 'board:read' }
+let remote = null
+let rendererCalls = 0
+const pendingCalls = new Map()
+function callRenderer(method, args) {
+  if (!win || win.isDestroyed()) return Promise.reject(new Error('Miller Code 창이 닫혀 있습니다'))
+  const id = ++rendererCalls
+  return new Promise((resolve, reject) => {
+    pendingCalls.set(id, { resolve, reject })
+    send('remote:call', id, method, args)
+    setTimeout(() => { if (pendingCalls.delete(id)) reject(new Error('응답이 없습니다')) }, 60000)
+  })
+}
+ipcMain.on('remote:reply', (_e, id, { result, error }) => {
+  const pending = pendingCalls.get(id)
+  if (!pending) return
+  pendingCalls.delete(id)
+  if (error) pending.reject(new Error(error))
+  else pending.resolve(result)
+})
+// 휴대폰이 보고 있는 터미널. 기기 하나가 한 번에 하나를 본다.
+const watching = new Map() // client -> 터미널 id
+function pushTerminal(id, message) {
+  for (const [client, watched] of watching) if (watched === id) client.push({ ...message, terminal: id })
+}
+const terminalOf = (session) => [...currentSessions()].find(([, s]) => s.id === session)?.[0]
+const remoteTerminal = {
+  // 지금까지의 화면을 주고, 그 뒤의 출력은 output 알림으로 보낸다(화면을 받기 전에 온 알림은 기기가 모아 두었다가 잇는다).
+  watch: async (client, session) => {
+    const id = terminalOf(session)
+    watching.delete(client)
+    if (id === undefined) return null
+    watching.set(client, id)
+    return { terminal: id, ...await callRenderer('snapshot', [id]) }
+  },
+  unwatch: (client) => { watching.delete(client) },
+  input: (client, id, data) => {
+    if (watching.get(client) !== id || typeof data !== 'string') throw new Error('보고 있는 터미널이 아닙니다')
+    terminals.get(id)?.write(data)
+  },
+  // 데스크톱에 이 세션의 탭이 없으면 이어서 연다.
+  open: (_client, session, space) => callRenderer('open', [session, space]),
+}
+const remoteCall = (method, params, client) => {
+  if (Object.hasOwn(remoteTerminal, method)) return remoteTerminal[method](client, ...params)
+  if (['answer', 'spaces', 'state'].includes(method)) return callRenderer(method, params) // 작업 공간 목록은 화면 쪽이 가진다
+  if (!Object.hasOwn(REMOTE, method)) throw new Error('알 수 없는 요청입니다')
+  return handlers.get(REMOTE[method])(null, ...params)
+}
+handle('remote:set', async (_e, enabled) => {
+  remote?.close()
+  remote = null
+  watching.clear()
+  if (!enabled) return null
+  try {
+    remote = await startRemote(remoteCall, (client) => watching.delete(client))
+    return { url: remote.url, served: remote.served, port: PORT }
+  } catch (err) {
+    return { error: err.message }
+  }
+})
 app.on('window-all-closed', () => app.quit())
 ipcMain.on('app:relaunch', () => {
   app.relaunch({ args: [...process.argv.slice(1).filter((arg) => arg !== REOPEN), REOPEN] })

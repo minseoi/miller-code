@@ -90,3 +90,34 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
   ask('카드 없이 물으면?') // 옮길 카드가 없어도 보드에 나온다
   assert.deepStrictEqual(status(), [...Array(6).fill('done'), 'needs_decision'])
 })
+
+test('에픽 안내 문서는 배정이나 문서가 바뀔 때만 전한다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  const epics = path.join(dir, 'epics')
+  const { changeEpics, docPath } = require('../plugin/epics')
+  const hook = (session, name, env = {}) => {
+    const out = spawnSync(process.execPath, [path.join(__dirname, '../plugin/hook.js')], {
+      input: JSON.stringify({ session_id: session, hook_event_name: name, prompt: 'hi' }), encoding: 'utf8',
+      env: { ...process.env, MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: 't1', MILLER_CODE_EPICS: epics, ...env },
+    })
+    assert.equal(out.status, 0, out.stderr)
+    return JSON.parse(out.stdout).hookSpecificOutput.additionalContext
+  }
+  const epic = { id: 'e1', title: '결제' }
+  changeEpics(epics, (data) => { data.epics.push(epic) })
+  fs.writeFileSync(docPath(epics, epic), '# 결제\n토스 연동')
+
+  // 에픽에서 연 탭의 새 세션은 그 에픽에 들어가고 시작할 때 문서를 받는다
+  assert.match(hook('s1', 'SessionStart', { MILLER_CODE_EPIC: 'e1' }), /epic: 결제[\s\S]*토스 연동/)
+  assert.doesNotMatch(hook('s1', 'UserPromptSubmit'), /epic/)
+  fs.writeFileSync(docPath(epics, epic), '# 결제\n카카오 연동')
+  assert.match(hook('s1', 'UserPromptSubmit'), /changed[\s\S]*카카오 연동/)
+  assert.doesNotMatch(hook('s1', 'UserPromptSubmit'), /epic/)
+
+  // 배정을 풀면 한 번 알리고, 배정하지 않은 세션은 아무것도 받지 않는다
+  changeEpics(epics, (data) => { delete data.sessions.s1 })
+  assert.match(hook('s1', 'UserPromptSubmit'), /no longer/)
+  assert.doesNotMatch(hook('s1', 'UserPromptSubmit'), /epic/)
+  assert.doesNotMatch(hook('s2', 'SessionStart'), /epic/)
+})

@@ -19,19 +19,19 @@ const theme = EditorView.theme({
   '.cm-scroller': { fontFamily: '"MesloLGS NF", Menlo, Consolas, monospace', lineHeight: '1.6' },
   '.cm-content': { caretColor: 'var(--accent)' },
   '.cm-cursor': { borderLeftColor: 'var(--accent)' },
-  '.cm-gutters': { background: 'none', border: '0', color: '#6d747d' },
-  '.cm-activeLine, .cm-activeLineGutter': { background: 'rgb(255 255 255 / .04)' },
-  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { background: '#3d4652' },
-}, { dark: true })
+  '.cm-gutters': { background: 'none', border: '0', color: 'var(--gutter)' },
+  '.cm-activeLine, .cm-activeLineGutter': { background: 'var(--faint)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { background: 'var(--selection)' },
+})
 
 const colors = syntaxHighlighting(HighlightStyle.define([
-  { tag: tags.heading, color: '#e2a65a', fontWeight: '600' },
+  { tag: tags.heading, color: 'var(--accent)', fontWeight: '600' },
   { tag: tags.strong, fontWeight: '700' },
   { tag: tags.emphasis, fontStyle: 'italic' },
   { tag: tags.strikethrough, textDecoration: 'line-through' },
-  { tag: [tags.link, tags.url], color: '#7fb2e5' },
-  { tag: tags.monospace, color: '#7cc08a' },
-  { tag: [tags.processingInstruction, tags.quote, tags.contentSeparator], color: '#9ba2ab' },
+  { tag: [tags.link, tags.url], color: 'var(--link)' },
+  { tag: tags.monospace, color: 'var(--done)' },
+  { tag: [tags.processingInstruction, tags.quote, tags.contentSeparator], color: 'var(--muted)' },
 ]))
 
 // 목록 안에서 [ ]를 쳐도 할 일 목록이 되게 한다. 기본 규칙은 목록 밖의 [ ]만 바꾼다.

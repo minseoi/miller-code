@@ -1,8 +1,10 @@
 // Claude Code 훅. 지침을 넣고, Claude가 빠뜨린 상태 변경을 잡아 준다.
 const fs = require('node:fs')
+const path = require('node:path')
 const { readCards, changeCards, addCard, terminalFile } = require('./board')
+const { docPath, readEpics, changeEpics, readDoc } = require('./epics')
 
-const { MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: terminal } = process.env
+const { MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: terminal, MILLER_CODE_EPICS: epics, MILLER_CODE_EPIC: tabEpic } = process.env
 
 const GUIDE = `# Miller Code board
 You are running inside Miller Code, which shows the user a kanban board for this session. Every user message, including plain questions and chat, automatically becomes a card that starts as "working". You keep those cards accurate with update_card.
@@ -26,11 +28,12 @@ function handle(input) {
     case 'UserPromptSubmit': {
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(terminalFile(dir, terminal), session)
-      const lead = input.hook_event_name === 'SessionStart' ? GUIDE : cardFor(session, input.prompt ?? '')
+      const start = input.hook_event_name === 'SessionStart'
+      const lead = start ? GUIDE : cardFor(session, input.prompt ?? '')
       const cards = open()
       // 사용자가 보드에서 직접 옮긴 것도 여기서 Claude에게 전해진다.
       const state = cards.length ? `Open Miller Code cards now (the user may have moved them):\n${cards.map(line).join('\n')}` : ''
-      return context([lead, state].filter(Boolean).join('\n\n'))
+      return context([lead, epicNote(session, start), state].filter(Boolean).join('\n\n'))
     }
     case 'PreToolUse': {
       if (input.tool_name.startsWith('mcp__plugin_miller-code_board__')) {
@@ -68,6 +71,28 @@ function handle(input) {
     }
   }
   return null
+}
+
+const EPIC_LIMIT = 8000
+
+// 에픽 안내 문서는 세션을 시작할 때(압축 뒤 포함)와, 배정이나 문서가 바뀐 뒤 첫 메시지에만 넣는다.
+function epicNote(session, always) {
+  if (!epics) return ''
+  // 에픽에서 연 탭이면 새 세션(/clear 포함)도 그 에픽에 넣는다.
+  if (always && tabEpic) changeEpics(epics, (data) => { if (!(session in data.sessions) && data.epics.some((e) => e.id === tabEpic)) data.sessions[session] = tabEpic })
+  const data = readEpics(epics)
+  const epic = data.epics.find((e) => e.id === data.sessions[session])
+  const doc = epic ? readDoc(epics, epic) : ''
+  const stamp = epic ? `${epic.id}\n${epic.title}\n${doc}` : ''
+  const seenFile = path.join(dir, `${session}.epic`)
+  let seen = ''
+  try { seen = fs.readFileSync(seenFile, 'utf8') } catch {}
+  if (seen === stamp && !(always && epic)) return ''
+  fs.writeFileSync(seenFile, stamp)
+  if (!epic) return always ? '' : 'Miller Code epic: this session is no longer assigned to an epic. Ignore the earlier epic guide.'
+  const file = docPath(epics, epic)
+  const body = doc.length > EPIC_LIMIT ? `The guide is long; read it from ${file} before working.` : `Guide (${file}):\n\n${doc}`
+  return `# Miller Code epic: ${epic.title}\nThe user assigned this session to the epic "${epic.title}". Other sessions may work on the same epic. Follow the epic guide. The user maintains it; change it only when asked.${seen && !always ? ' The guide or assignment changed since you last saw it.' : ''}\n\n${body}`
 }
 
 const titleFrom = (text) => {

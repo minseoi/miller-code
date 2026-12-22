@@ -10,8 +10,10 @@ const el = (tag, className, text) => {
 
 let currentFolder = null
 const restoredFolders = new Set() // 복원이 끝나 저장해도 되는 폴더
+const folderActive = new Map() // 작업 공간 -> 다른 공간으로 옮길 때 보던 탭 { main, float }
+const activeOf = (folder, area) => (folder === currentFolder ? areas[area].active : folderActive.get(folder)?.[area])
 
-// 폴더를 바꿔도 이미 열린 터미널은 그대로 두고, 새 터미널부터 새 폴더에서 연다.
+// 작업 공간을 바꿔도 열린 터미널은 뒤에서 계속 돈다. 탭 줄에는 지금 공간의 탭만 보인다.
 async function openFolder(recent) {
   $('welcome-error').hidden = true
   let folder
@@ -23,7 +25,14 @@ async function openFolder(recent) {
     $('welcome-error').hidden = false
     return
   }
-  if (!folder) return
+  if (!folder) return true
+  if (!spaces().some((s) => s.path === folder.path)) localStorage.setItem('spaces', JSON.stringify([...spaces(), folder]))
+  if (currentFolder) {
+    folderActive.set(currentFolder, { main: areas.main.active, float: areas.float.active, floatOpen: floatOpen() })
+    if (floatOpen()) minimizeFloat()
+    areas.main.active = areas.float.active = null
+    for (const t of tabs.values()) { t.tab.classList.remove('active'); t.pane.classList.remove('active') }
+  }
   localStorage.setItem('recentFolders', JSON.stringify([folder, ...recentFolders().filter((f) => f.path !== folder.path)].slice(0, 8)))
   document.title = `${folder.name} — Miller Code`
   $('welcome').hidden = true
@@ -31,16 +40,27 @@ async function openFolder(recent) {
   $('sessions').replaceChildren()
   showSessions()
   currentFolder = folder.path
-  $('folder-name').textContent = folder.name
-  $('folder-name').title = folder.path
+  for (const t of tabs.values()) t.tab.hidden = t.folder !== currentFolder
+  renderSpaces()
   refreshGit()
   refreshFiles()
   await restoreTabs(folder.path)
+  return true
 }
 
 async function restoreTabs(folder) {
-  const open = [...tabs].find(([, t]) => t.folder === folder && t.area === 'main')
-  if (open) return activate(open[0])
+  if (restoredFolders.has(folder)) {
+    const last = folderActive.get(folder) ?? {}
+    const main = tabs.has(last.main) ? last.main : [...tabs].find(([, t]) => t.folder === folder && t.area === 'main')?.[0]
+    if (main === undefined) await newTab({ folder })
+    else activate(main)
+    if (tabs.has(last.float)) areas.float.active = last.float
+    if (last.floatOpen && areas.float.active) {
+      openFloat()
+      if (!floatMaximized()) activate(areas.main.active)
+    }
+    return
+  }
   const saved = restoredFolders.has(folder) ? { tabs: [] } : await millerCode.loadTabs(folder)
   const ids = []
   for (const tab of saved.tabs) ids.push(tab.kind === '텍스트' ? newText({ ...tab, folder }) : await newTab({ ...tab, folder }))
@@ -60,9 +80,9 @@ function tabStates() {
   return Object.fromEntries([...restoredFolders].map((folder) => {
     const own = [...tabs].filter(([, t]) => t.folder === folder)
     return [folder, {
-      active: own.findIndex(([id]) => id === areas.main.active),
-      floatActive: own.findIndex(([id]) => id === areas.float.active),
-      floatOpen: floatOpen(),
+      active: own.findIndex(([id]) => id === activeOf(folder, 'main')),
+      floatActive: own.findIndex(([id]) => id === activeOf(folder, 'float')),
+      floatOpen: folder === currentFolder ? floatOpen() : !!folderActive.get(folder)?.floatOpen,
       tabs: own.map(([id, t]) => {
         if (t.saved !== undefined) return { id, area: t.area, name: t.name, kind: t.kind, content: t.term.getText(), file: t.file, saved: t.saved, rich: t.term.isRich() }
         t.content ??= t.serialize.serialize({ scrollback: 1000, excludeAltBuffer: true, excludeModes: true })
@@ -76,6 +96,68 @@ setInterval(() => { if (restoredFolders.size) millerCode.saveTabs(tabStates()) }
 addEventListener('beforeunload', () => { if (restoredFolders.size) millerCode.saveTabsSync(tabStates()) })
 
 const recentFolders = () => JSON.parse(localStorage.getItem('recentFolders') ?? '[]')
+
+// ── 작업 공간 목록 ──
+const spaces = () => JSON.parse(localStorage.getItem('spaces') ?? '[]')
+$('spaces').open = localStorage.getItem('spacesOpen') !== '0'
+$('spaces').ontoggle = () => localStorage.setItem('spacesOpen', $('spaces').open ? '1' : '0')
+$('add-space').onclick = (e) => { e.preventDefault(); openFolder() } // summary 안의 버튼이라 목록이 접히지 않게 막는다
+let menuSpace = null
+function renderSpaces() {
+  $('space-list').replaceChildren(...spaces().map((space) => {
+    const button = el('button', space.path === currentFolder ? 'active' : '')
+    button.dataset.path = space.path
+    button.title = space.path
+    button.append(el('span', 'space-name', space.name))
+    button.onclick = async () => {
+      if (space.path === currentFolder) return
+      if (!await openFolder(space)) button.classList.add('missing')
+    }
+    button.oncontextmenu = (e) => {
+      e.preventDefault()
+      menuSpace = space
+      $('space-menu').style.left = `${Math.min(e.clientX, innerWidth - 150)}px`
+      $('space-menu').style.top = `${e.clientY}px`
+      $('space-menu').showPopover()
+    }
+    const item = el('li')
+    item.append(button)
+    return item
+  }))
+  refreshSpaceCounts()
+}
+async function refreshSpaceCounts() {
+  const list = spaces()
+  const counts = await millerCode.spaceCounts(list.map((s) => s.path)).catch(() => [])
+  list.forEach((space, i) => {
+    const button = [...$('space-list').querySelectorAll('button')].find((b) => b.dataset.path === space.path)
+    if (!button || !counts[i]) return
+    button.querySelectorAll('.badge').forEach((b) => b.remove())
+    if (counts[i].decisions) button.append(el('span', 'badge decision', `결정 필요 ${counts[i].decisions}`))
+    if (counts[i].unread) button.append(el('span', 'badge done', `완료 ${counts[i].unread}`))
+  })
+}
+// 빼면 그 공간의 탭을 저장하고 닫는다. 다시 추가하면 그대로 되살아난다.
+$('space-remove').onclick = async () => {
+  $('space-menu').hidePopover()
+  const space = menuSpace
+  const own = [...tabs].filter(([, t]) => t.folder === space.path)
+  if (own.length && !await ask(`‘${space.name}’을 목록에서 뺄까요?`, '이 작업 공간의 탭이 모두 닫힙니다. 다시 추가하면 되살아납니다.', '빼기')) return
+  if (restoredFolders.has(space.path)) millerCode.saveTabsSync(tabStates())
+  for (const [id, t] of own) {
+    if (t.saved === undefined) millerCode.kill(id)
+    removeTab(id)
+  }
+  restoredFolders.delete(space.path)
+  folderActive.delete(space.path)
+  const rest = spaces().filter((s) => s.path !== space.path)
+  localStorage.setItem('spaces', JSON.stringify(rest))
+  if (space.path !== currentFolder) return renderSpaces()
+  currentFolder = null
+  if (rest.length) return openFolder(rest[0])
+  $('workspace').hidden = true
+  $('welcome').hidden = false
+}
 $('recent').hidden = recentFolders().length === 0
 $('recent-list').append(...recentFolders().map((folder) => {
   const button = el('button')
@@ -143,7 +225,17 @@ function addTab(id, options) {
 }
 
 // name, content, cols, resume, cwd는 저장된 탭을 되살릴 때만 넘어온다.
-async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder, name, content, cols, resume, cwd } = {}) {
+// 터미널은 앱 테마와 상관없이 늘 같은 색이다. 셸과 Claude가 어두운 배경을 기준으로 색을 고른다.
+const TERMINAL_THEME = { background: '#16181b', foreground: '#d9dce1', cursor: '#e2a65a', selectionBackground: '#3d4652' }
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+function applyTheme() {
+  const theme = localStorage.getItem('theme') ?? 'system'
+  document.documentElement.dataset.theme = (theme === 'system' ? systemDark.matches : theme === 'dark') ? 'dark' : 'light'
+}
+systemDark.addEventListener('change', applyTheme)
+applyTheme()
+
+async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder, name, content, cols, resume, cwd, epic } = {}) {
   if (!floatEnabled()) area = 'main' // 플로팅에 있던 탭도 메인에서 되살린다
   const term = new Terminal({
     cols: cols ?? 80,
@@ -151,11 +243,11 @@ async function newTab({ area = 'main', kind = '터미널', command, folder = cur
     fontSize: 13,
     cursorBlink: true,
     scrollback: 10000,
-    theme: { background: '#16181b', foreground: '#d9dce1', cursor: '#e2a65a', selectionBackground: '#3d4652' },
+    theme: TERMINAL_THEME,
   })
   // 저장할 때의 폭으로 먼저 써야 줄바꿈이 맞는다. 화면 폭에는 아래 fit이 다시 맞춘다.
   if (content) await new Promise((done) => term.write(`${content}\x1b[0m\r\n\x1b[2m── 이전 터미널 내용 ──\x1b[0m\r\n`, done))
-  const id = await millerCode.createTerminal({ command, resume, cwd: cwd ?? folder })
+  const id = await millerCode.createTerminal({ command, resume, cwd: cwd ?? folder, epic })
   const fit = new FitAddon.FitAddon()
   term.loadAddon(fit)
   const serialize = new SerializeAddon.SerializeAddon()
@@ -236,7 +328,7 @@ function removeTab(id) {
   const t = tabs.get(id)
   if (!t) return
   const area = areas[t.area]
-  const ids = [...tabs.keys()].filter((key) => tabs.get(key).area === t.area)
+  const ids = [...tabs.keys()].filter((key) => tabs.get(key).area === t.area && tabs.get(key).folder === t.folder)
   const index = ids.indexOf(id)
   t.term.dispose()
   t.tab.remove()
@@ -428,24 +520,27 @@ $('open-float').hidden = !floatEnabled()
 // ── 설정 ───────────────────────────────────────────────────
 
 const claudeProgram = () => localStorage.getItem('claudeProgram') || 'claude'
-const newClaude = () => {
+const newClaude = (epic, resume) => {
   const program = claudeProgram()
-  newTab({ kind: 'Claude', command: /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program })
+  return newTab({ kind: 'Claude', epic, resume, command: /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program })
 }
 
 function showSettingsTab(name) {
-  for (const tab of ['agent', 'lab']) {
+  for (const tab of ['agent', 'look', 'lab']) {
     $(tab).hidden = tab !== name
     $(`${tab}-tab`).setAttribute('aria-selected', tab === name)
   }
 }
 $('agent-tab').onclick = () => showSettingsTab('agent')
 $('lab-tab').onclick = () => showSettingsTab('lab')
+$('look-tab').onclick = () => showSettingsTab('look')
 
 function openSettings() {
   showSettingsTab('agent')
   $('claude-program').value = claudeProgram()
   $('float-enabled').checked = floatEnabled()
+  $('theme').value = localStorage.getItem('theme') ?? 'system'
+  $('remote-enabled').checked = remoteEnabled()
   $('settings').returnValue = ''
   $('settings').showModal()
 }
@@ -453,6 +548,13 @@ $('settings').onclose = () => {
   if ($('settings').returnValue === 'save') {
     localStorage.setItem('claudeProgram', $('claude-program').value.trim())
     if ($('float-enabled').checked !== floatEnabled()) enableFloat($('float-enabled').checked)
+    localStorage.setItem('theme', $('theme').value)
+    millerCode.setTheme($('theme').value) // 창 테두리와 기본 대화상자 색
+    applyTheme()
+    if ($('remote-enabled').checked !== remoteEnabled()) {
+      localStorage.setItem('remoteEnabled', $('remote-enabled').checked ? '1' : '0')
+      applyRemote()
+    }
   }
   tabs.get(activeId)?.term.focus()
 }
@@ -471,12 +573,6 @@ setInterval(refreshUsage, 2000)
 // ── 사이드바: 세션 목록 ────────────────────────────────────
 
 const timeFormat = new Intl.DateTimeFormat('ko', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-
-function toggleSidebar() {
-  $('sidebar').hidden = !$('sidebar').hidden
-  $('toggle-sidebar').setAttribute('aria-expanded', !$('sidebar').hidden)
-  refreshSessions()
-}
 
 // 최소·최대 너비는 CSS의 clamp가 정한다.
 function makeResizable(handle, panel, key, widthAt) {
@@ -506,10 +602,11 @@ async function refreshSessions() {
   if ($('workspace').hidden) return
   const current = ++request
   let sessions = []
+  let epics = []
   let running = null
-  let message = '아직 세션이 없습니다.'
+  let message = ''
   try {
-    ({ sessions, tabs: running } = await millerCode.listSessions())
+    ({ sessions, tabs: running, epics } = await millerCode.listSessions())
   } catch (err) {
     console.error(err)
     message = '세션 목록을 읽지 못했습니다.'
@@ -525,31 +622,37 @@ async function refreshSessions() {
   const opened = sessions.find((s) => s.id === boardSession)
   if (opened) $('board-title').textContent = $('board-title').title = opened.title
   $('session-message').textContent = message
-  $('session-message').hidden = sessions.length > 0
-
-  // 바뀐 게 없으면 DOM을 건드리지 않아 포커스와 스크롤을 유지한다.
-  const key = JSON.stringify(sessions)
-  if ($('sessions').dataset.key === key && $('sessions').childElementCount === sessions.length) return
-  $('sessions').dataset.key = key
-  const focused = document.activeElement?.dataset.session
-  $('sessions').replaceChildren(...sessions.map((session) => {
-    const button = el('button', 'session')
-    button.dataset.session = session.id
-    const info = el('span', 'session-info')
-    info.append(el('time', '', timeFormat.format(session.updatedAt)))
-    if (session.decisions) info.append(el('span', 'badge decision', `결정 필요 ${session.decisions}`))
-    if (session.unread) info.append(el('span', 'badge done', `완료 ${session.unread}`))
-    button.classList.toggle('decision', session.decisions > 0)
-    button.classList.toggle('done', session.unread > 0)
-    button.append(el('span', 'session-title', session.title), info)
-    button.onclick = () => showBoard(session)
-    const item = el('li')
-    item.append(button)
-    if (session.id === focused) queueMicrotask(() => button.focus())
-    return item
-  }))
+  $('session-message').hidden = !message // 세션이 없어도 '에픽 없음' 묶음이 늘 보인다
+  sessionList = { sessions, epics }
+  renderSessions()
+  refreshSpaceCounts()
 }
 setInterval(refreshSessions, 5000)
+
+function sessionItem(session) {
+  const button = el('button', 'session')
+  button.dataset.session = session.id
+  const info = el('span', 'session-info')
+  info.append(el('time', '', timeFormat.format(session.updatedAt)))
+  if (session.decisions) info.append(el('span', 'badge decision', `결정 필요 ${session.decisions}`))
+  if (session.unread) info.append(el('span', 'badge done', `완료 ${session.unread}`))
+  button.classList.toggle('decision', session.decisions > 0)
+  button.classList.toggle('done', session.unread > 0)
+  button.append(el('span', 'session-title', session.title), info)
+  button.onclick = () => showBoard(session)
+  button.oncontextmenu = (e) => openMenu(e, $('session-menu'), () => sessionMenu(session))
+  button.draggable = true
+  button.ondragstart = (e) => e.dataTransfer.setData('miller/session', session.id)
+  const more = iconButton('세션 메뉴', '<path d="M3 4.5h10M3 8h10M3 11.5h10"/>')
+  more.classList.add('session-more')
+  more.onclick = (e) => {
+    const box = more.getBoundingClientRect()
+    openMenu({ preventDefault() {}, clientX: box.left, clientY: box.bottom + 4 }, $('session-menu'), () => sessionMenu(session))
+  }
+  const item = el('li')
+  item.append(button, more)
+  return item
+}
 
 // ── 사이드바: 칸반보드 ─────────────────────────────────────
 
@@ -558,6 +661,7 @@ let cards = [] // 배열 순서가 곧 표시 순서
 let boardSession = null
 
 async function showBoard(session) {
+  if (boardSession !== session.id) $('board-search').value = ''
   boardSession = session.id
   cards = []
   $('board-title').textContent = session.title
@@ -596,9 +700,17 @@ millerCode.onBoardsChanged(() => {
   boardsTimer = setTimeout(refreshSessions, 200)
 })
 
+// 번호(#3), 제목, 본문, 질문, 답, 결과, 단계에서 찾는다.
+function cardMatches(card, query) {
+  if (!query) return true
+  const text = [cardNumber(card), card.title, card.body, card.question, card.answer, card.result, ...(card.steps ?? []).map((s) => s.text)]
+  return text.some((t) => typeof t === 'string' && t.toLowerCase().includes(query))
+}
+
 function renderBoard() {
+  const query = $('board-search').value.trim().toLowerCase()
   $('board').replaceChildren(...Object.entries(STATUSES).map(([status, label]) => {
-    const own = cards.filter((c) => c.status === status)
+    const own = cards.filter((c) => c.status === status && cardMatches(c, query))
     const column = el('section', 'column')
     column.dataset.status = status
     const heading = el('h3', '', label)
@@ -726,6 +838,59 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
 // Claude 화면에 선택창이 떠 있으면 사람이 누르듯 번호를 누르고, 없으면 답을 메시지로 보낸다.
 // ponytail: Claude Code 2.1.353의 선택창 모양을 읽는다. 모양이 바뀌면 엉뚱한 답을 넣는 대신 오류를 보여 준다.
+// ── 원격(휴대폰 웹앱) ──
+
+const remoteEnabled = () => localStorage.getItem('remoteEnabled') === '1'
+async function applyRemote() {
+  const status = await millerCode.setRemote(remoteEnabled())
+  $('remote-status').textContent = !status ? '' : status.error ?? (status.served ? status.url : `tailscale serve --bg ${status.port} 실행 필요`)
+}
+applyRemote()
+
+const remoteMethods = {
+  answer: remoteAnswer,
+  // 휴대폰 터미널의 첫 화면. 아직 그리지 않은 출력까지 반영한 뒤 찍는다.
+  snapshot: async (id) => {
+    const t = tabs.get(id)
+    if (!t?.serialize) throw new Error('터미널이 없습니다')
+    await new Promise((done) => t.term.write('', done))
+    return { data: t.serialize.serialize({ scrollback: 1000 }), cols: t.term.cols, rows: t.term.rows }
+  },
+  // 다른 작업 공간의 세션이면 데스크톱도 그 공간으로 옮겨 연다.
+  open: async (session, path) => {
+    if (!/^[\w-]+$/.test(session)) throw new Error('잘못된 세션 ID입니다')
+    if (path && path !== currentFolder && !await openFolder(knownSpace(path))) throw new Error('작업 공간을 열 수 없습니다')
+    return newClaude(undefined, session)
+  },
+  spaces: async () => {
+    const list = spaces()
+    const counts = await millerCode.spaceCounts(list.map((s) => s.path))
+    return list.map((s, i) => ({ ...s, ...counts[i], current: s.path === currentFolder }))
+  },
+  state: (path) => millerCode.listSessions(knownSpace(path).path),
+}
+// 휴대폰은 목록에 있는 작업 공간만 볼 수 있다.
+function knownSpace(path) {
+  const space = spaces().find((s) => s.path === path)
+  if (!space) throw new Error('작업 공간 목록에 없는 폴더입니다')
+  return space
+}
+millerCode.onRemoteCall((method, args) => {
+  if (!Object.hasOwn(remoteMethods, method)) throw new Error('알 수 없는 요청입니다')
+  return remoteMethods[method](...args)
+})
+
+// 휴대폰에서 결정에 답한다. 질문은 휴대폰이 보낸 것 대신 카드에 적힌 것을 쓴다.
+async function remoteAnswer(session, cardId, picks, texts) {
+  const card = (await millerCode.loadBoard(session)).find((c) => c.id === cardId)
+  if (card?.status !== 'needs_decision' || !card.question) throw new Error('결정을 기다리는 카드가 아닙니다')
+  const questions = card.questions ?? [{ question: card.question, options: card.options ?? [] }]
+  const valid = Array.isArray(picks) && Array.isArray(texts) && questions.every((q, i) => Array.isArray(picks[i])
+    && picks[i].every((n) => Number.isInteger(n) && n >= 0 && n < q.options.length) && typeof (texts[i] ?? '') === 'string')
+  if (!valid) throw new Error('잘못된 답입니다')
+  await sendAnswer(session, cardNumber(card), questions, picks, questions.map((_, i) => texts[i] ?? ''))
+}
+
 async function sendAnswer(session, number, questions, picks, typed) {
   const [id, tab] = [...tabs].find(([, t]) => t.session === session) ?? []
   if (!tab) throw new Error('이 대화가 탭에 열려 있지 않아 답을 보낼 수 없습니다.')
@@ -851,14 +1016,14 @@ $('mark-read').onclick = async () => {
 }
 $('detail').onclick = (e) => { if (e.target === $('detail')) $('detail').close() } // 바깥 클릭
 $('welcome-open').onclick = () => openFolder()
-for (const [button, open] of [['new-terminal', () => newTab()], ['new-claude', newClaude], ['new-text', () => newText()]]) {
+for (const [button, open] of [['new-terminal', () => newTab()], ['new-claude', () => newClaude()], ['new-text', () => newText()]]) {
   $(button).onclick = () => { $('new-menu').hidePopover(); open() }
 }
 $('rename-tab').onclick = () => { $('tab-menu').hidePopover(); renameTab(menuTabId) }
 $('open-settings').onclick = openSettings
 $('settings-cancel').onclick = () => $('settings').close()
-$('toggle-sidebar').onclick = toggleSidebar
 $('back').onclick = showSessions
+$('board-search').oninput = renderBoard
 millerCode.onCommand((name) => {
   if (document.querySelector('dialog[open]')) return
   if (name === 'open-folder') openFolder()
