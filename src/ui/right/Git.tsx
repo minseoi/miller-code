@@ -189,9 +189,11 @@ export function Graph({ git, shown }: { git: Git; shown: boolean }) {
 
 function CommitRow({ commit, lanes, open, onToggle }: { commit: Commit; lanes: number; open: boolean; onToggle: () => void }) {
   const middle = ROW / 2
-  const line = (from: number, y1: number, to: number, y2: number, lane: number, key: string) => (
-    <path key={key} d={`M${laneX(from)} ${y1}C${laneX(from)} ${(y1 + y2) / 2} ${laneX(to)} ${(y1 + y2) / 2} ${laneX(to)} ${y2}`} stroke={laneColor(lane)} />
+  const line = (from: number, y1: number, to: number, y2: number, lane: number, key: string, dash = false) => (
+    <path key={key} d={`M${laneX(from)} ${y1}C${laneX(from)} ${(y1 + y2) / 2} ${laneX(to)} ${(y1 + y2) / 2} ${laneX(to)} ${y2}`} stroke={laneColor(lane)} strokeDasharray={dash ? '3 3' : undefined} />
   )
+  // main 끝보다 위쪽의 맨 왼쪽 줄은 커밋이 없는 자리라 점선이다.
+  const dash = (lane: number) => commit.dashed && lane === 0
   return (
     <li>
       <button
@@ -199,8 +201,8 @@ function CommitRow({ commit, lanes, open, onToggle }: { commit: Commit; lanes: n
         title={`${commit.hash.slice(0, 7)}  ${commit.subject}\n${commit.author} · ${yearFormat.format(commit.time)} ${clockFormat.format(commit.time)}`}
       >
         <svg width={lanes * LANE} height={ROW} aria-hidden="true">
-          {commit.pass.map((lane) => line(lane, 0, lane, ROW, lane, `p${lane}`))}
-          {commit.top.map((lane) => line(lane, 0, commit.column, middle, lane, `t${lane}`))}
+          {commit.pass.map((lane) => line(lane, 0, lane, ROW, lane, `p${lane}`, dash(lane)))}
+          {commit.top.map((lane) => line(lane, 0, commit.column, middle, lane, `t${lane}`, dash(lane)))}
           {commit.bottom.map((lane) => line(commit.column, middle, lane, ROW, lane, `b${lane}`))}
           {commit.stub !== null && <>
             {line(commit.column, middle, commit.stub, 4, commit.stub, 'stub')}
@@ -227,7 +229,8 @@ function CommitFiles({ commit, lanes, files }: { commit: Commit; lanes: number; 
   return (
     <li className="commit-files">
       <svg width={lanes * LANE} viewBox={`0 0 ${lanes * LANE} 1`} preserveAspectRatio="none" aria-hidden="true">
-        {through.map((lane) => <path key={lane} d={`M${laneX(lane)} 0V1`} stroke={laneColor(lane)} vectorEffect="non-scaling-stroke" />)}
+        {/* 늘어나는 칸이라 점선 대신 흐리게 그린다 */}
+        {through.map((lane) => <path key={lane} d={`M${laneX(lane)} 0V1`} stroke={laneColor(lane)} strokeOpacity={commit.dashed && lane === 0 && commit.column !== 0 ? 0.4 : undefined} vectorEffect="non-scaling-stroke" />)}
       </svg>
       <ul>
         {!files ? <li className="muted">…</li>

@@ -83,10 +83,22 @@ test('그래프의 선이 갈라졌다가 합쳐진다', () => {
 test('줄 중간 커밋을 가리키는 브랜치는 옆 칸으로 짧은 가지를 낸다', () => {
   const rows = layoutGraph([
     { hash: 'c', parents: ['b'], refs: ['HEAD -> feature'] },
-    { hash: 'b', parents: ['a'], refs: ['main', 'tag: v1'] },
+    { hash: 'b', parents: ['a'], refs: ['side', 'tag: v1'] },
     { hash: 'a', parents: [], refs: ['tag: v0'] },
   ])
   assert.deepEqual(rows.map((r) => r.stub), [null, 1, null])
+})
+
+test('main은 맨 왼쪽 칸에 두고, main 끝보다 위는 점선으로 비워 둔다', () => {
+  // f2 → f1 → m2(main) → m1, feature는 main 위로 이어진다
+  const rows = layoutGraph([['f2', 'f1'], ['f1', 'm2'], ['m2', 'm1'], ['m1']].map(([hash, ...parents]) => ({ hash, parents, refs: [] })), 'm2')
+  assert.deepEqual(rows.map(({ column, bottom, dashed }) => ({ column, bottom, dashed })), [
+    { column: 1, bottom: [1], dashed: true },
+    { column: 1, bottom: [0], dashed: true },
+    { column: 0, bottom: [0], dashed: true },
+    { column: 0, bottom: [], dashed: false },
+  ])
+  assert.deepEqual(rows[0].pass, [0])
 })
 
 test('전부 커밋, 되돌리기, 동기화, 커밋의 파일', async (t) => {

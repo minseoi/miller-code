@@ -52,20 +52,30 @@ function parseStatus(text) {
 
 // 커밋마다 그래프에서 놓일 칸과 이어질 선을 정한다. 커밋은 자식이 부모보다 먼저 와야 한다.
 // top: 위에서 이 커밋으로 모이는 칸, pass: 그냥 지나가는 칸, bottom: 이 커밋에서 부모로 나가는 칸
-function layoutGraph(commits) {
-  let lanes = [] // 칸마다 다음에 나올 커밋
+// main(기본 브랜치)이 있으면 맨 왼쪽 칸을 main 줄로 비워 둔다. main 끝보다 위쪽은 커밋이 없어 점선(dashed)으로 그린다.
+function layoutGraph(commits, main = null) {
+  const keep = main && commits.some((c) => c.hash === main) // main 끝이 불러온 커밋 안에 있을 때만
+  let lanes = keep ? [main] : [] // 칸마다 다음에 나올 커밋
+  let dashed = keep
+  const onMain = new Set()
+  for (let hash = keep ? main : null; hash && !onMain.has(hash);) {
+    onMain.add(hash)
+    hash = commits.find((c) => c.hash === hash)?.parents[0]
+  }
   const free = () => {
-    const i = lanes.indexOf(null)
-    return i < 0 ? lanes.length : i
+    const i = lanes.indexOf(null, keep ? 1 : 0)
+    return i < 0 ? Math.max(lanes.length, keep ? 1 : 0) : i
   }
   return commits.map((commit) => {
     const top = lanes.flatMap((hash, i) => (hash === commit.hash ? [i] : []))
     const pass = lanes.flatMap((hash, i) => (hash && hash !== commit.hash ? [i] : []))
-    const column = top[0] ?? free()
+    const column = onMain.has(commit.hash) ? 0 : top[0] ?? free()
+    const rowDashed = dashed
+    if (commit.hash === main) dashed = false
     lanes = lanes.map((hash) => (hash === commit.hash ? null : hash))
-    if (column === lanes.length) lanes.push(null)
+    while (lanes.length <= column) lanes.push(null)
     const bottom = commit.parents.map((parent, n) => {
-      let lane = lanes.indexOf(parent)
+      let lane = n === 0 && onMain.has(commit.hash) ? 0 : lanes.indexOf(parent)
       if (lane < 0) lane = n === 0 ? column : free()
       lanes[lane] = parent
       return lane
@@ -74,24 +84,35 @@ function layoutGraph(commits) {
     // 다른 브랜치가 줄 중간 커밋을 가리키면 거기서 옆으로 짧은 가지를 그려 갈라지는 자리를 보여 준다.
     const used = new Set([column, ...top, ...pass, ...bottom])
     let stub = null
-    if (top.length && commit.refs?.some((r) => !r.startsWith('tag: ') && !r.startsWith('HEAD'))) {
+    const mainRef = (r) => /^(origin\/)?(main|master)$/.test(r)
+    if (top.length && commit.refs?.some((r) => !r.startsWith('tag: ') && !r.startsWith('HEAD') && !mainRef(r))) {
       stub = column + 1
       while (used.has(stub)) stub++
     }
-    return { ...commit, column, top, pass, bottom, stub }
+    return { ...commit, column, top, pass, bottom, stub, dashed: rowDashed }
   })
+}
+
+// 맨 왼쪽 줄에 둘 기본 브랜치의 커밋. 없으면 null
+async function mainCommit(root) {
+  for (const ref of ['refs/heads/main', 'refs/heads/master', 'refs/remotes/origin/main', 'refs/remotes/origin/master']) {
+    const hash = await run(root, ['rev-parse', '--verify', '-q', `${ref}^{commit}`]).catch(() => '')
+    if (hash.trim()) return hash.trim()
+  }
+  return null
 }
 
 // all이 아니면 지금 브랜치(HEAD)의 커밋만 본다.
 async function log(root, limit, all) {
   const out = await run(root, ['log', ...(all ? ['--branches', '--remotes', '--tags'] : []), 'HEAD', '--date-order', `--max-count=${limit}`,
     '--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e'])
+  const main = all ? await mainCommit(root) : null
   return layoutGraph(out.split('\x1e\n').filter(Boolean).map((row) => {
     const [hash, parents, author, time, refs, subject] = row.split('\x1f')
     return { hash, parents: parents.split(' ').filter(Boolean), author, time: time * 1000,
       // 지금 브랜치만 볼 때는 다른 브랜치 이름표(와 그 가지)를 빼고 HEAD와 태그만 남긴다.
       refs: refs.split(', ').filter((r) => r && !r.endsWith('/HEAD') && (all || r.startsWith('HEAD') || r.startsWith('tag: '))), subject: subject.replace(/\x1e$/, '') }
-  }))
+  }), main)
 }
 
 async function branches(root) {
