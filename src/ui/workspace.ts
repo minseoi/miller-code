@@ -441,7 +441,8 @@ export async function removeSpace(space: Folder) {
   folderActive.delete(space.path)
   const rest = spaces().filter((s) => s.path !== space.path)
   localStorage.setItem('spaces', JSON.stringify(rest))
-  if (space.path !== currentFolder) return refreshSpaces()
+  refreshSpaces()
+  if (space.path !== currentFolder) return
   currentFolder = null
   if (rest.length) return void openFolder(rest[0])
   document.title = 'Miller Code'
