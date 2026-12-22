@@ -75,9 +75,10 @@ function addTab(id: TabId, options: Omit<Tab, 'pane' | 'session' | 'sessionTitle
   return t
 }
 
-// name, content, cols, resume, cwd는 저장된 탭을 되살릴 때만 넘어온다.
-type NewTab = { area?: Area; kind?: string; command?: string; folder?: string; name?: string; content?: string; cols?: number; resume?: string; cwd?: string; epic?: string }
-export async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder!, name, content, cols, resume, cwd, epic }: NewTab = {}) {
+// name, content, cols, resume, cwd, attach는 저장된 탭을 되살릴 때만 넘어온다.
+// attach는 앱을 다시 켜기 전부터 터미널 호스트에서 돌고 있는 터미널이다. 끝났으면 나머지 내용대로 새로 연다.
+type NewTab = { area?: Area; kind?: string; command?: string; folder?: string; name?: string; content?: string; cols?: number; resume?: string; cwd?: string; epic?: string; attach?: number }
+export async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder!, name, content, cols, resume, cwd, epic, attach }: NewTab = {}) {
   if (!floatEnabled()) area = 'main' // 플로팅에 있던 탭도 메인에서 되살린다
   const term = new Terminal({
     cols: cols ?? 80,
@@ -87,9 +88,17 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
     scrollback: 10000,
     theme: TERMINAL_THEME,
   })
-  // 저장할 때의 폭으로 먼저 써야 줄바꿈이 맞는다. 화면 폭에는 아래 fit이 다시 맞춘다.
-  if (content) await new Promise((done) => term.write(`${content}\x1b[0m\r\n\x1b[2m── 이전 터미널 내용 ──\x1b[0m\r\n`, done))
-  const id: number = await api.createTerminal({ command, resume, cwd: cwd ?? folder, epic })
+  const replay: { data: string; cols: number; rows: number } | null = attach === undefined ? null : await api.attachTerminal(attach)
+  let id: number
+  if (replay) {
+    id = attach!
+    term.resize(replay.cols, replay.rows)
+    term.write(replay.data) // 아래에서 탭을 등록한 뒤에 오는 출력은 이 뒤에 이어 쓴다
+  } else {
+    // 저장할 때의 폭으로 먼저 써야 줄바꿈이 맞는다. 화면 폭에는 아래 fit이 다시 맞춘다.
+    if (content) await new Promise((done) => term.write(`${content}\x1b[0m\r\n\x1b[2m── 이전 터미널 내용 ──\x1b[0m\r\n`, done))
+    id = await api.createTerminal({ command, resume, cwd: cwd ?? folder, epic, kind })
+  }
   const fit = new FitAddon.FitAddon()
   term.loadAddon(fit)
   const serialize = new SerializeAddon.SerializeAddon()

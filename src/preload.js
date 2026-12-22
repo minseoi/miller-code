@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('millerCode', {
   renameSession: (terminalId, name) => ipcRenderer.invoke('sessions:rename', terminalId, name),
   renameSessionById: (id, name) => ipcRenderer.invoke('sessions:rename-session', id, name),
   createTerminal: (options) => ipcRenderer.invoke('terminal:create', options),
+  attachTerminal: (id) => ipcRenderer.invoke('terminal:attach', id),
   loadTabs: (folder) => ipcRenderer.invoke('tabs:load', folder),
   saveTabs: (states) => ipcRenderer.send('tabs:save', states),
   saveTabsSync: (states) => ipcRenderer.sendSync('tabs:save', states),

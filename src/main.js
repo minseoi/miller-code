@@ -2,13 +2,13 @@ const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, shell
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const pty = require('node-pty')
 const { STATUSES, readCards, changeCards, terminalFile } = require('../plugin/board')
 const { epicsDir, docPath, readEpics, changeEpics } = require('../plugin/epics')
 const { readDocument, documentPath, saveDocument } = require('./documents')
 const { checkName, createEntry, duplicateEntry, entryPath, listDirs, readText, renameEntry } = require('./files')
 const git = require('./git')
 const { readNames, writeName, titleOf } = require('./names')
+const { startHost } = require('./pty-client')
 const { PORT, startRemote } = require('./remote')
 const { listSessions, findSession, liveSessions } = require('./sessions')
 const { saveTabs, loadTabs } = require('./tabs')
@@ -25,8 +25,8 @@ if (!app.commandLine.hasSwitch('user-data-dir') && fs.existsSync(oldData) && !fs
 let win = null
 let quitting = false
 let folder = null
-let nextId = 1
-const terminals = new Map()
+let nextId = Date.now() // 앱을 다시 켜도 살아 있는 터미널의 번호와 겹치지 않게 한다
+const terminals = new Map() // 터미널 id -> { pid, meta }. 터미널 자체는 호스트(pty-host.js)가 들고 있다
 
 const send = (channel, ...args) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
@@ -39,8 +39,45 @@ const handle = (channel, fn) => {
   ipcMain.handle(channel, fn)
 }
 
-function killAll() {
-  for (const term of terminals.values()) term.kill()
+// ── 터미널 호스트 ──
+// 터미널을 앱 밖의 호스트 프로세스가 들고 있어, 업데이트로 앱을 다시 켜도 안에서 돌던 Claude가 이어서 돈다.
+let host = null // 호스트 연결(Promise)
+let keepTerminals = false // 업데이트로 다시 켤 때만 참. 그냥 끌 때는 예전처럼 터미널을 모두 닫는다
+const hostSocket = () => path.join(os.tmpdir(), `miller-code-${require('node:crypto').createHash('sha256').update(app.getPath('userData')).digest('hex').slice(0, 12)}.sock`)
+
+function terminalExited(id) {
+  terminals.delete(id)
+  resuming.delete(id)
+  fs.rmSync(terminalFile(boardsDir(), terminalName(id)), { force: true })
+  pushTerminal(id, { event: 'exit' })
+  send('terminal:exit', id)
+}
+
+function ensureHost() {
+  host ??= startHost(hostSocket(), path.join(app.getPath('userData'), 'pty-host.log'), {
+    onMessage: (message) => {
+      if (message.type === 'data') {
+        send('terminal:data', message.id, message.data)
+        pushTerminal(message.id, { event: 'output', data: message.data })
+      } else if (message.type === 'exit') terminalExited(message.id)
+    },
+    onClose: () => {
+      host = null
+      for (const id of [...terminals.keys()]) terminalExited(id)
+    },
+  }).then(async (connection) => {
+    for (const t of await connection.call('list')) terminals.set(t.id, { pid: t.pid, meta: t.meta })
+    return connection
+  }).catch((err) => {
+    host = null
+    throw err
+  })
+  return host
+}
+const hostSend = (type, payload) => host?.then((connection) => connection.send(type, payload)).catch(() => {})
+
+function killAll(signal) {
+  for (const id of terminals.keys()) hostSend('kill', { id, signal })
 }
 
 // ── 테마 ──
@@ -78,7 +115,7 @@ function createWindow() {
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
-  win.on('closed', () => { killAll(); win = null })
+  win.on('closed', () => { if (!keepTerminals) killAll(); win = null })
   win.loadFile(path.join(__dirname, 'index.html'))
 }
 
@@ -233,7 +270,7 @@ function shellArgs(windows, shell, command) {
 // Claude를 켤 때 붙이는 플러그인이 카드를 만들고 옮긴다. 작업 폴더와 전역 Claude 설정은 건드리지 않는다.
 const pluginDir = path.join(__dirname, '../plugin')
 const boardsDir = () => path.join(app.getPath('userData'), 'boards')
-const terminalName = (id) => `${process.pid}-${id}`
+const terminalName = (id) => String(id)
 
 handle('board:load', (_e, session) => readCards(boardsDir(), session))
 handle('board:move', (_e, session, id, status, beforeId) => {
@@ -300,7 +337,7 @@ async function runGit(dir, action, ...args) {
 }
 handle('git', withFolder(runGit))
 
-handle('terminal:create', async (_e, { command, resume, cwd, epic }) => {
+handle('terminal:create', async (_e, { command, resume, cwd, epic, kind }) => {
   if (!folder) throw new Error('열린 작업 공간이 없습니다')
   if (resume && !await findSession({ id: resume, cwd: cwd ?? folder })) resume = undefined // 아직 대화가 없던 세션은 새로 시작한다
   // 실행 명령을 다른 도구로 바꿨다면 모르는 옵션이 되므로 claude일 때만 붙인다.
@@ -312,44 +349,36 @@ handle('terminal:create', async (_e, { command, resume, cwd, epic }) => {
   const windows = process.platform === 'win32'
   const shell = windows ? 'powershell.exe' : process.env.SHELL || os.userInfo().shell || '/bin/sh'
   const id = nextId++
+  const meta = { space: folder, kind: typeof kind === 'string' ? kind : '터미널' } // 탭 저장 전에 앱이 꺼져도 다시 붙일 수 있게
   // Finder에서 실행하면 PATH와 LANG이 비어 있으므로 로그인 셸로 띄우고 UTF-8을 보장한다.
-  const term = pty.spawn(shell, shellArgs(windows, shell, command), {
-    name: 'xterm-256color',
+  const { pid } = await (await ensureHost()).call('create', {
+    id, meta, file: shell, args: shellArgs(windows, shell, command),
     cwd: cwd && fs.existsSync(cwd) ? cwd : folder,
     env: { ...process.env, LANG: process.env.LANG || 'en_US.UTF-8', COLORTERM: 'truecolor',
       // 플러그인이 쓴다. node가 따로 없어도 되도록 Electron을 node로 실행한다.
       MILLER_CODE_NODE: process.execPath, MILLER_CODE_BOARDS: boardsDir(), MILLER_CODE_TERMINAL: terminalName(id),
       MILLER_CODE_EPICS: epicDir(), MILLER_CODE_EPIC: /^[\w-]+$/.test(epic ?? '') ? epic : '' },
   })
-  terminals.set(id, term)
+  terminals.set(id, { pid, meta })
   if (resume) resuming.set(id, { session: { id: resume, cwd: cwd ?? folder }, until: Date.now() + 20000 })
-  term.onData((data) => {
-    send('terminal:data', id, data)
-    pushTerminal(id, { event: 'output', data })
-  })
-  term.onExit(() => {
-    terminals.delete(id)
-    resuming.delete(id)
-    fs.rmSync(terminalFile(boardsDir(), terminalName(id)), { force: true })
-    pushTerminal(id, { event: 'exit' })
-    send('terminal:exit', id)
-  })
   return id
 })
-ipcMain.on('terminal:write', (_e, id, data) => terminals.get(id)?.write(data))
+// 앱을 다시 켠 뒤 살아 있는 터미널에 다시 붙는다. 화면을 되살릴 최근 출력을 돌려주고, 끝난 터미널이면 null
+handle('terminal:attach', async (_e, id) => (terminals.has(id) ? (await ensureHost()).call('replay', { id }) : null))
+ipcMain.on('terminal:write', (_e, id, data) => hostSend('write', { id, data }))
 ipcMain.on('terminal:resize', (_e, id, cols, rows) => {
-  terminals.get(id)?.resize(cols, rows)
+  hostSend('resize', { id, cols, rows })
   pushTerminal(id, { event: 'resize', cols, rows })
 })
-ipcMain.on('terminal:kill', (_e, id) => terminals.get(id)?.kill())
+ipcMain.on('terminal:kill', (_e, id) => hostSend('kill', { id }))
 
 const tabsDir = () => path.join(app.getPath('userData'), 'tabs')
-handle('tabs:load', (_e, target) => loadTabs(tabsDir(), target))
+handle('tabs:load', (_e, target) => loadTabs(tabsDir(), target, terminals))
 ipcMain.on('tabs:save', (e, states) => {
   try {
     const current = currentSessions()
     for (const [target, { tabs, ...state }] of Object.entries(states)) {
-      saveTabs(tabsDir(), target, { ...state, tabs: tabs.map(({ id, ...tab }) => ({ ...tab, session: current.get(id) })) })
+      saveTabs(tabsDir(), target, { ...state, tabs: tabs.map(({ id, ...tab }) => ({ ...tab, session: current.get(id), terminal: terminals.has(id) ? id : undefined })) })
     }
   } catch (err) {
     console.error(err)
@@ -411,7 +440,8 @@ app.on('second-instance', () => {
   app.focus({ steal: true })
 })
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  await ensureHost().catch((err) => console.error('터미널 호스트를 띄우지 못했습니다', err))
   nativeTheme.themeSource = THEMES.find((t) => t === (fs.existsSync(themeFile()) && fs.readFileSync(themeFile(), 'utf8').trim())) ?? 'system'
   app.dock?.setIcon(path.join(__dirname, '../assets/icon.png')) // 패키징 전에는 Electron 기본 아이콘이 Dock에 나온다
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu))
@@ -422,18 +452,16 @@ app.whenReady().then(() => {
     fs.watch(dir, { recursive: true }, (_e, file) => { if (/\.(js|css|html|json)$/.test(file ?? '')) send('code:changed') })
   }
 })
-// 앱이 정리되는 도중에 터미널 종료 알림이 오면 node-pty가 프로세스를 abort시킨다(저장 중인 설정도 잃는다).
-// 모든 터미널이 끝난 걸 확인한 다음 종료한다.
+// 그냥 끌 때는 터미널을 모두 닫고, 끝난 걸 확인한 다음 종료한다(터미널별 보드 파일도 이때 지운다).
+// 업데이트로 다시 켤 때는 터미널을 호스트에 남겨 두고 바로 끝낸다.
 app.on('will-quit', async (e) => {
-  if (!terminals.size) return
+  if (keepTerminals || !terminals.size) return
   e.preventDefault()
   killAll()
   const started = Date.now()
   while (terminals.size) {
     await new Promise((done) => setTimeout(done, 20))
-    if (process.platform !== 'win32' && Date.now() - started > 1500) { // 종료 신호를 무시하는 프로세스
-      for (const term of terminals.values()) term.kill('SIGKILL')
-    }
+    if (process.platform !== 'win32' && Date.now() - started > 1500) killAll('SIGKILL') // 종료 신호를 무시하는 프로세스
   }
   app.quit()
 })
@@ -479,7 +507,7 @@ const remoteTerminal = {
   unwatch: (client) => { watching.delete(client) },
   input: (client, id, data) => {
     if (watching.get(client) !== id || typeof data !== 'string') throw new Error('보고 있는 터미널이 아닙니다')
-    terminals.get(id)?.write(data)
+    hostSend('write', { id, data })
   },
   // 데스크톱에 이 세션의 탭이 없으면 이어서 연다.
   open: (_client, session, space) => callRenderer('open', [session, space]),
@@ -526,6 +554,7 @@ handle('remote:set', async (_e, enabled) => {
 })
 app.on('window-all-closed', () => app.quit())
 ipcMain.on('app:relaunch', () => {
+  keepTerminals = true // 새 버전으로 다시 켜도 터미널은 호스트에서 계속 돈다
   app.relaunch()
   app.quit()
 })
