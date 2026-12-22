@@ -1,4 +1,4 @@
-// 데스크톱 화면 전체: 첫 화면, 작업 화면(사이드바·탭·터미널), 하단바, 플로팅 창, 대화상자
+// 데스크톱 화면 전체: 사이드바·탭·터미널, 하단바, 플로팅 창, 대화상자
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { Dialogs, openSettings } from './dialogs'
@@ -6,14 +6,14 @@ import { Sidebar } from './left/Sidebar'
 import { RightSidebar, ToggleRight } from './right/RightSidebar'
 import { Float, OpenFloat, Panes, TabBar, TabMenu, TextBars } from './Tabs'
 import {
-  activeId, areas, confirmClose, newClaude, newTab, newText, openFolder, recentFolders, saveText, tabs, useWorkspace, welcomeError, workspaceShown,
+  activeId, areas, confirmClose, newClaude, newTab, newText, folder, openFolder, recentFolders, saveText, tabs, useWorkspace,
 } from './workspace'
 
 api.onCommand((name: string) => {
   if (document.querySelector('dialog[open]')) return
   if (name === 'open-folder') openFolder()
   else if (name === 'settings') openSettings()
-  else if (!workspaceShown()) return
+  else if (!folder()) return
   else if (name === 'new-tab') {
     const id = activeId()
     if (id !== null && tabs.get(id)?.area === 'float') newTab({ area: 'float' })
@@ -22,28 +22,10 @@ api.onCommand((name: string) => {
   else if (name === 'save') saveText()
   else if (name === 'close-tab') confirmClose(activeId())
 })
-if (location.hash === '#reopen' && recentFolders().length) addEventListener('load', () => openFolder(recentFolders()[0]))
-
-function Welcome() {
-  const recent = recentFolders()
-  return (
-    <main id="welcome" hidden={workspaceShown()}>
-      <h1>작업 폴더를 열어 시작하세요</h1>
-      <button id="welcome-open" className="primary" onClick={() => openFolder()}>작업 폴더 열기</button>
-      <p id="welcome-error" role="alert" hidden={!welcomeError}>{welcomeError}</p>
-      <section id="recent" hidden={!recent.length}>
-        <h2>최근 작업 폴더</h2>
-        <ul id="recent-list">
-          {recent.map((folder) => (
-            <li key={folder.path}>
-              <button title={folder.path} onClick={() => openFolder(folder)}><span>{folder.name}</span><span className="path">{folder.path}</span></button>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
-  )
-}
+// 켜면 마지막으로 연 작업 폴더를 연다. 없어졌으면 그다음 폴더를 연다.
+addEventListener('load', async () => {
+  for (const recent of recentFolders()) if (await openFolder(recent)) return
+})
 
 const gigabytes = (bytes: number) => (bytes / 1024 ** 3).toFixed(1)
 
@@ -100,8 +82,7 @@ export function App() {
   useWorkspace()
   return (
     <>
-      <Welcome />
-      <div id="workspace" hidden={!workspaceShown()}>
+      <div id="workspace">
         <div id="brand"><span>Miller Code</span></div>
         <ToggleRight />
         <div id="body">
@@ -109,11 +90,13 @@ export function App() {
           <div id="main">
             <header>
               <TabBar area="main" />
-              <button id="new-tab" className="icon new-tab" aria-label="새 탭" title="새 탭" popoverTarget="new-menu">+</button>
+              <button id="new-tab" hidden={!folder()} className="icon new-tab" aria-label="새 탭" title="새 탭" popoverTarget="new-menu">+</button>
             </header>
             <NewMenu />
             <Panes area="main">
-              <p id="no-terminal" hidden={areas.main.active !== null}>열린 탭이 없습니다.</p>
+              <p id="no-terminal" hidden={areas.main.active !== null}>
+                {folder() ? '열린 탭이 없습니다.' : <button id="open-folder" className="primary" onClick={() => openFolder()}>작업 폴더 열기</button>}
+              </p>
               <OpenFloat />
             </Panes>
           </div>

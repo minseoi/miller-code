@@ -1,7 +1,7 @@
 // 왼쪽 사이드바가 같이 쓰는 값: 세션 목록, 작업 공간 목록과 배지 수, 지금 보는 화면(세션 목록·보드)
 import { useSyncExternalStore } from 'react'
 import { api, type Epic, type Session, type Space, type SpaceCounts } from '../api'
-import { changed, tabs, workspaceShown } from '../workspace'
+import { changed, folder, tabs } from '../workspace'
 
 type State = {
   sessions: Session[]
@@ -31,7 +31,7 @@ export async function refreshCounts() {
 
 let request = 0
 export async function refreshSessions() {
-  if (!workspaceShown()) return
+  if (!folder()) return
   const current = ++request
   let list = null
   try {

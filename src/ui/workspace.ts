@@ -344,9 +344,6 @@ export function enableFloat(enabled: boolean) {
 type Folder = { path: string; name: string }
 let currentFolder: string | null = null
 export const folder = () => currentFolder
-let shown = false // 작업 화면(아니면 첫 화면)
-export const workspaceShown = () => shown
-export let welcomeError = ''
 const restoredFolders = new Set<string>() // 복원이 끝나 저장해도 되는 폴더
 const folderActive = new Map<string, { main: TabId | null; float: TabId | null; floatOpen: boolean }>() // 다른 공간으로 옮길 때 보던 탭
 const activeOf = (dir: string, area: Area) => (dir === currentFolder ? areas[area].active : folderActive.get(dir)?.[area])
@@ -355,14 +352,11 @@ export const spaces = (): Folder[] => JSON.parse(localStorage.getItem('spaces') 
 
 // 작업 공간을 바꿔도 열린 터미널은 뒤에서 계속 돈다. 탭 줄에는 지금 공간의 탭만 보인다.
 export async function openFolder(recent?: Folder) {
-  welcomeError = ''
   let opened: Folder | null
   try {
     opened = await api.openFolder(recent?.path)
   } catch (err) {
     console.error(err)
-    welcomeError = `‘${recent?.name ?? '선택한 폴더'}’ 폴더를 열 수 없습니다. 옮겼거나 삭제했는지 확인하세요.`
-    changed()
     return false
   }
   if (!opened) return true
@@ -375,7 +369,6 @@ export async function openFolder(recent?: Folder) {
   }
   localStorage.setItem('recentFolders', JSON.stringify([opened, ...recentFolders().filter((f) => f.path !== opened.path)].slice(0, 8)))
   document.title = `${opened.name} — Miller Code`
-  shown = true
   currentFolder = opened.path
   render()
   showSessions()
@@ -449,7 +442,7 @@ export async function removeSpace(space: Folder) {
   if (space.path !== currentFolder) return refreshSpaces()
   currentFolder = null
   if (rest.length) return void openFolder(rest[0])
-  shown = false
+  document.title = 'Miller Code'
   changed()
 }
 

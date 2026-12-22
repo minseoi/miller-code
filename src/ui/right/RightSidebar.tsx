@@ -1,6 +1,6 @@
 // 오른쪽 사이드바: 파일, 변경, 그래프 탭
 import { useEffect, useRef, useState } from 'react'
-import { changed, folder as currentFolder, workspaceShown } from '../workspace'
+import { changed, folder as currentFolder } from '../workspace'
 import { makeResizable } from '../resizable'
 import { refresh } from '../refresh'
 import { Files } from './Files'
@@ -32,7 +32,7 @@ export function RightSidebar() {
   const [chosen, setChosen] = useState(savedTab)
   const aside = useRef<HTMLElement>(null)
   const resizer = useRef<HTMLDivElement>(null)
-  const ready = open && workspaceShown() && !!currentFolder()
+  const ready = open && !!currentFolder()
   const git = useGit(ready)
   // 저장소가 아니면 변경·그래프 탭을 숨기고 파일 탭을 보여 준다. 고른 탭은 기억해 두었다가 저장소로 돌아오면 다시 연다.
   const shown = git.repo ? chosen : 'files'

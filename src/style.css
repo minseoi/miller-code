@@ -66,16 +66,6 @@ button, .tabs, .resizer, #float, dialog { -webkit-app-region: no-drag; }
 #brand span { margin-right: 8px; white-space: nowrap; font-weight: 600; }
 
 /* 시작 화면 */
-#welcome { height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; }
-#welcome h1 { font-size: 22px; }
-#welcome p { color: var(--muted); margin-bottom: 12px; }
-#welcome #welcome-error { margin: 4px 0 0; color: var(--error); }
-#recent { width: 440px; margin-top: 28px; text-align: left; }
-#recent h2 { padding: 0 12px 6px; font-size: 13px; color: var(--muted); }
-#recent ul { list-style: none; padding: 0; max-height: 45vh; overflow-y: auto; }
-#recent button { display: block; width: 100%; padding: 7px 12px; text-align: left; }
-#recent span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#recent .path { font-size: 12px; color: var(--muted); }
 
 /* 상단 탭 */
 #workspace { height: 100%; display: flex; flex-direction: column; }

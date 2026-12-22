@@ -21,7 +21,6 @@ if (!app.commandLine.hasSwitch('user-data-dir') && fs.existsSync(oldData) && !fs
   fs.renameSync(oldData, userData)
 }
 
-const REOPEN = '--reopen' // 새 버전으로 다시 켤 때 마지막 폴더를 바로 연다
 
 let win = null
 let quitting = false
@@ -80,7 +79,7 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   win.on('closed', () => { killAll(); win = null })
-  win.loadFile(path.join(__dirname, 'index.html'), { hash: process.argv.includes(REOPEN) ? 'reopen' : '' })
+  win.loadFile(path.join(__dirname, 'index.html'))
 }
 
 handle('folder:open', async (_e, recent) => {
@@ -513,6 +512,6 @@ handle('remote:set', async (_e, enabled) => {
 })
 app.on('window-all-closed', () => app.quit())
 ipcMain.on('app:relaunch', () => {
-  app.relaunch({ args: [...process.argv.slice(1).filter((arg) => arg !== REOPEN), REOPEN] })
+  app.relaunch()
   app.quit()
 })

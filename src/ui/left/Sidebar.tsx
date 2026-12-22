@@ -83,7 +83,7 @@ export function Sidebar() {
   return (
     <aside id="sidebar" ref={aside}>
       <Spaces />
-      <Sessions hidden={!!board} />
+      <Sessions hidden={!!board || !currentFolder()} />
       {board && <Board key={board.id} board={board} />}
       <div id="resizer" ref={resizer} className="resizer" role="separator" aria-orientation="vertical" aria-label="사이드바 너비 조절" tabIndex={0} />
     </aside>
