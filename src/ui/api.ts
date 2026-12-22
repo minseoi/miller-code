@@ -1,19 +1,7 @@
 // preload.js가 창에 내놓은 API. 메인 프로세스와 주고받는 값의 모양이다.
 export type Result<T> = { value?: T; error?: string }
-export type Entry = { name: string; dir: boolean }
-export type GitFile = { path: string; from?: string; index: string; work: string; staged: boolean; unstaged: boolean }
-export type Commit = { hash: string; subject: string; author: string; time: number; refs: string[]; column: number; top: number[]; pass: number[]; bottom: number[] }
-export type GitState = {
-  branch: string
-  upstream: string | null
-  ahead: number
-  behind: number
-  files: GitFile[]
-  commits: Commit[]
-  more: boolean
-  branches: { local: string[]; remote: string[] }
-}
-export type ChangedFile = { path: string; from?: string; state: string }
+export type { ChangedFile, Commit, Entry, GitFile, GitState } from '../../shared/git'
+import type { Entry } from '../../shared/git'
 
 export type { Card, Epic, Question, Session } from '../../shared/board'
 import type { Card, Epic, Session } from '../../shared/board'

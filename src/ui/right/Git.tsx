@@ -1,6 +1,7 @@
 // 오른쪽 사이드바의 변경 탭(스테이지·커밋·동기화)과 그래프 탭
 import { useRef, useState } from 'react'
 import type { ChangedFile, Commit, GitFile } from '../api'
+import { stagePaths } from '../../../shared/git'
 import { ask } from '../dialogs'
 import type { Git } from './useGit'
 
@@ -14,7 +15,6 @@ const splitPath = (file: { path: string }) => {
   const slash = file.path.replace(/\/$/, '').lastIndexOf('/') + 1
   return [file.path.slice(slash), file.path.slice(0, slash)]
 }
-const stagePaths = (files: GitFile[]) => files.flatMap((f) => (f.from ? [f.path, f.from] : [f.path]))
 
 function FileLine({ file, state, children }: { file: { path: string; from?: string }; state: string; children?: React.ReactNode }) {
   const [name, dir] = splitPath(file)

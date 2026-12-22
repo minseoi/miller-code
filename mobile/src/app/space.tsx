@@ -1,62 +1,171 @@
-// 한 작업 공간의 세션 목록. 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
-import { Link, Stack, useLocalSearchParams } from 'expo-router'
+// 한 작업 공간: 세션, 파일, 변경, 그래프를 위쪽 탭으로 오간다.
+// 세션은 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
+import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
+import { useState } from 'react'
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native'
-import { type Session, type State, useConnected, useRemote } from '../remote'
+import { Files } from '../components/files'
+import { Changes, Graph } from '../components/git'
+import { Menu, type MenuItem, Prompt, type PromptRequest } from '../components/sheet'
+import { type Epic, type Session, type State, call, useConnected, useRemote } from '../remote'
 import { type Colors, useStyles } from '../theme'
 
 const time = new Intl.DateTimeFormat('ko', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const VIEWS = [['sessions', '세션'], ['files', '파일'], ['changes', '변경'], ['graph', '그래프']] as const
+type View_ = (typeof VIEWS)[number][0]
 
-export default function Sessions() {
+export default function Space() {
+  const styles = useStyles(makeStyles)
+  const { path, name, view = 'sessions' } = useLocalSearchParams<{ path: string; name?: string; view?: View_ }>()
+  return (
+    <>
+      <Stack.Screen options={{ title: name ?? '' }} />
+      <View style={styles.modes} accessibilityRole="tablist">
+        {VIEWS.map(([value, label]) => {
+          const on = value === view
+          return (
+            <Pressable key={value} style={[styles.mode, on && styles.modeOn]} onPress={() => router.setParams({ view: value })} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+              <Text style={[styles.modeText, on && styles.modeTextOn]}>{label}</Text>
+            </Pressable>
+          )
+        })}
+      </View>
+      {view === 'files' ? <Files space={path} />
+        : view === 'changes' ? <Changes space={path} />
+          : view === 'graph' ? <Graph space={path} />
+            : <Sessions space={path} />}
+    </>
+  )
+}
+
+function Sessions({ space }: { space: string }) {
   const styles = useStyles(makeStyles)
   const connected = useConnected()
-  const { path, name } = useLocalSearchParams<{ path: string; name?: string }>()
-  const { data, error } = useRemote<State>('state', path)
-  const epics = (data?.epics ?? []).filter((e) => !e.closed)
-  const known = new Set(epics.map((e) => e.id))
+  const { data, error, reload } = useRemote<State>('state', space)
+  const [showClosed, setShowClosed] = useState(false)
+  const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null)
+  const [prompt, setPrompt] = useState<PromptRequest | null>(null)
+  const [failure, setFailure] = useState('')
+
+  const allEpics = data?.epics ?? []
+  const epics = allEpics.filter((e) => showClosed || !e.closed)
+  const known = new Set(allEpics.map((e) => e.id))
   const sessions = data?.sessions ?? []
-  const sections = [...epics, { id: '', title: '에픽 없음' }]
-    .map((epic) => ({ title: epic.title, data: sessions.filter((s) => (s.epic && known.has(s.epic) ? s.epic : '') === epic.id) }))
+  const open = new Set(Object.values(data?.tabs ?? {}).map((t) => t.session))
+  const sections = [...epics, { id: '', title: '에픽 없음' } as Epic]
+    .map((epic) => ({ epic, data: sessions.filter((s) => (s.epic && known.has(s.epic) ? s.epic : '') === epic.id) }))
+
+  // 실패하면 화면 위에 알린다. 이름 입력 창에서는 창 안에 보이도록 오류를 그대로 던진다.
+  const run = async (method: string, ...params: unknown[]) => {
+    setFailure('')
+    try {
+      await call(method, ...params)
+    } catch (err) {
+      setFailure((err as Error).message)
+    }
+    reload()
+  }
+  const ask = (title: string, value: string, action: string, submit: (v: string) => Promise<unknown>) =>
+    setPrompt({ title, value, action, submit: async (v) => { await submit(v); reload() } })
+  const confirm = (title: string, label: string, onPress: () => unknown) => setMenu({ title, items: [{ label, danger: true, onPress }] })
+  const newSession = (epic = '') => run('newSession', space, epic)
+
+  const epicMenu = (epic: Epic) => setMenu({
+    title: epic.title,
+    items: [
+      { label: '이 에픽에서 새 Claude 세션', onPress: () => newSession(epic.id), hidden: !!epic.closed },
+      { label: '이름 변경', onPress: () => ask('에픽 이름', epic.title, '변경', (title) => call('epic', space, 'rename', epic.id, title)) },
+      { label: epic.closed ? '다시 열기' : '에픽 닫기', onPress: () => run('epic', space, 'close', epic.id, !epic.closed) },
+      { label: '삭제', danger: true, onPress: () => confirm(`‘${epic.title}’ 에픽을 삭제할까요? 세션은 에픽 없음으로 옮겨집니다.`, '삭제', () => run('epic', space, 'remove', epic.id)) },
+    ],
+  })
+  const sessionMenu = (session: Session) => setMenu({
+    title: session.title,
+    items: [
+      { label: '이름 변경', onPress: () => ask('세션 이름', session.title, '변경', (title) => call('renameSession', space, session.id, title)) },
+      { label: '에픽 변경', onPress: () => setMenu({
+        title: '에픽 변경',
+        items: [...allEpics.filter((e) => !e.closed || e.id === session.epic), { id: '', title: '에픽 없음' }].map((epic) => ({
+          label: `${(session.epic ?? '') === epic.id ? '✓ ' : ''}${epic.title}`,
+          onPress: () => run('epic', space, 'assign', session.id, epic.id || null),
+        })),
+      }) },
+      { label: '닫기', danger: true, hidden: !open.has(session.id), onPress: () => confirm(`‘${session.title}’ 탭을 닫을까요? 실행 중인 작업이 종료됩니다.`, '닫기', () => run('closeSession', session.id)) },
+    ],
+  })
 
   return (
     <>
-      <Stack.Screen options={{ title: name ?? data?.folder ?? '' }} />
       {!connected && <Text style={styles.notice}>Miller Code에 연결하는 중…</Text>}
-      {!!error && <Text style={styles.notice}>{error}</Text>}
+      {!!(error || failure) && <Text style={styles.notice}>{failure || error}</Text>}
       <SectionList
         sections={sections}
         keyExtractor={(s) => s.id}
         contentContainerStyle={styles.list}
         stickySectionHeadersEnabled={false}
-        renderSectionHeader={({ section }) => <Text style={styles.epic}>{section.title} <Text style={styles.count}>{section.data.length}</Text></Text>}
-        renderItem={({ item }) => <SessionRow session={item} space={path} />}
+        ListHeaderComponent={
+          <View style={styles.actions}>
+            <Pressable style={styles.action} onPress={() => newSession()}><Text style={styles.actionText}>＋ 세션</Text></Pressable>
+            <Pressable style={styles.action} onPress={() => ask('새 에픽 이름', '', '추가', (title) => call('epic', space, 'add', title))}><Text style={styles.actionText}>＋ 에픽</Text></Pressable>
+            {allEpics.some((e) => e.closed) && (
+              <Pressable style={styles.action} onPress={() => setShowClosed(!showClosed)}><Text style={styles.actionText}>{showClosed ? '닫힌 에픽 숨기기' : '닫힌 에픽 보기'}</Text></Pressable>
+            )}
+          </View>
+        }
+        renderSectionHeader={({ section: { epic, data: own } }) => (
+          <Pressable style={styles.epicRow} onPress={epic.id ? () => epicMenu(epic) : () => newSession()} onLongPress={epic.id ? () => epicMenu(epic) : undefined}>
+            <Text style={[styles.epic, epic.closed && styles.closed]}>{epic.title} <Text style={styles.count}>{own.length}</Text>{epic.closed ? ' · 닫힘' : ''}</Text>
+            <Text style={styles.epicAction}>{epic.id ? '⋯' : '＋'}</Text>
+          </Pressable>
+        )}
+        renderItem={({ item }) => <SessionRow session={item} space={space} open={open.has(item.id)} onMenu={() => sessionMenu(item)} />}
       />
+      <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
+      <Prompt request={prompt} onClose={() => setPrompt(null)} />
     </>
   )
 }
 
-function SessionRow({ session, space }: { session: Session; space: string }) {
+function SessionRow({ session, space, open, onMenu }: { session: Session; space: string; open: boolean; onMenu: () => void }) {
   const styles = useStyles(makeStyles)
   const color = useStyles((c) => c)
   return (
-    <Link href={{ pathname: '/[session]', params: { session: session.id, title: session.title, space } }} asChild>
-      <Pressable style={StyleSheet.flatten([styles.session, session.unread > 0 && styles.unread, session.decisions > 0 && styles.decision])}>
-        <Text style={styles.title} numberOfLines={2}>{session.title}</Text>
-        <View style={styles.info}>
-          <Text style={styles.muted}>{time.format(session.updatedAt)}</Text>
-          {session.decisions > 0 && <Text style={[styles.badge, { color: color.accent, borderColor: color.accent }]}>결정 필요 {session.decisions}</Text>}
-          {session.unread > 0 && <Text style={[styles.badge, { color: color.done, borderColor: color.done }]}>완료 {session.unread}</Text>}
-        </View>
-      </Pressable>
-    </Link>
+    <View style={StyleSheet.flatten([styles.session, session.unread > 0 && styles.unread, session.decisions > 0 && styles.decision])}>
+      <Link href={{ pathname: '/[session]', params: { session: session.id, title: session.title, space } }} asChild>
+        <Pressable style={styles.sessionBody} onLongPress={onMenu}>
+          <Text style={styles.title} numberOfLines={2}>{session.title}</Text>
+          <View style={styles.info}>
+            <Text style={styles.muted}>{time.format(session.updatedAt)}</Text>
+            {open && <Text style={styles.muted}>· 열림</Text>}
+            {session.decisions > 0 && <Text style={[styles.badge, { color: color.accent, borderColor: color.accent }]}>결정 필요 {session.decisions}</Text>}
+            {session.unread > 0 && <Text style={[styles.badge, { color: color.done, borderColor: color.done }]}>완료 {session.unread}</Text>}
+          </View>
+        </Pressable>
+      </Link>
+      <Pressable style={styles.more} onPress={onMenu} hitSlop={6} accessibilityLabel="세션 메뉴"><Text style={styles.moreText}>⋯</Text></Pressable>
+    </View>
   )
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
+  modes: { flexDirection: 'row', margin: 12, marginBottom: 0, padding: 3, borderRadius: 9, backgroundColor: color.bar },
+  mode: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 7 },
+  modeOn: { backgroundColor: color.raised },
+  modeText: { fontSize: 14, color: color.muted },
+  modeTextOn: { color: color.text, fontWeight: '600' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  action: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: color.bar },
+  actionText: { fontSize: 14, color: color.text },
   list: { padding: 12, gap: 6 },
   notice: { padding: 16, color: color.muted, textAlign: 'center' },
-  epic: { marginTop: 14, marginBottom: 4, paddingHorizontal: 4, fontSize: 13, fontWeight: '600', color: color.muted },
+  epicRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14, marginBottom: 4, paddingHorizontal: 4 },
+  epic: { flex: 1, fontSize: 13, fontWeight: '600', color: color.muted },
+  closed: { opacity: 0.6 },
+  epicAction: { paddingHorizontal: 8, fontSize: 17, color: color.muted },
   count: { fontWeight: '400' },
-  session: { padding: 12, borderRadius: 8, backgroundColor: color.bar, gap: 6 },
+  session: { flexDirection: 'row', alignItems: 'center', borderRadius: 8, backgroundColor: color.bar },
+  sessionBody: { flex: 1, padding: 12, gap: 6 },
+  more: { alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 14 },
+  moreText: { fontSize: 18, color: color.muted },
   unread: { borderWidth: 1, borderColor: color.done },
   decision: { borderWidth: 1, borderColor: color.accent },
   title: { fontSize: 16, color: color.text },

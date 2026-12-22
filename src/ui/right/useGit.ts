@@ -4,7 +4,8 @@ import { type ChangedFile, type GitState, api } from '../api'
 import { folder as currentFolder } from '../workspace'
 import { useRefresh } from '../refresh'
 
-export const COMMITS_STEP = 200
+export { COMMITS_STEP } from '../../../shared/git'
+import { COMMITS_STEP } from '../../../shared/git'
 
 export function useGit(active: boolean) {
   const [data, setData] = useState<GitState | null>(null)

@@ -5,8 +5,9 @@ import type { Epic, Session } from '../../shared/board'
 
 export { STATUSES, cardMatches, cardNumber, cardQuestions } from '../../shared/board'
 export type { Card, Epic, Question, Session, Status } from '../../shared/board'
+export type { ChangedFile, Commit, Entry, GitFile, GitState } from '../../shared/git'
 export type Space = { path: string; name: string; decisions: number; unread: number; current: boolean }
-export type State = { folder: string | null; sessions: Session[]; epics: Epic[] }
+export type State = { folder: string | null; sessions: Session[]; epics: Epic[]; tabs: Record<string, { session: string; title: string }> }
 
 
 // 웹은 이 웹앱을 내려준 서버에 붙는다. 앱으로 빌드하면 EXPO_PUBLIC_MILLER_URL(https://<맥>.ts.net)을 쓴다.
@@ -83,7 +84,7 @@ const subscribe = (fn: () => void) => {
 export const useConnected = () => useSyncExternalStore(subscribe, () => connected)
 
 // 연결될 때, 서버가 바뀌었다고 알릴 때, 그리고 5초마다 다시 읽는다.
-export function useRemote<T>(method: string, ...params: string[]) {
+export function useRemote<T>(method: string, ...params: unknown[]) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState('')
   const key = JSON.stringify([method, params])

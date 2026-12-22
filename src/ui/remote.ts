@@ -1,7 +1,7 @@
 // 결정에 답하기(상세 창과 휴대폰)와 휴대폰 원격 요청
 import { cardNumber, cardQuestions, type Question } from '../../shared/board'
 import { api } from './api'
-import { folder, newClaude, openFolder, spaces, tabs } from './workspace'
+import { folder, newClaude, openFolder, removeTab, spaces, tabs } from './workspace'
 
 export const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
@@ -103,6 +103,20 @@ const remoteMethods: Record<string, (...args: any[]) => unknown> = {
     return list.map((s, i) => ({ ...s, ...counts[i], current: s.path === folder() }))
   },
   state: (path: string) => api.listSessions(knownSpace(path).path),
+  // 휴대폰이 작업 공간 안에서 무언가 하기 전에 목록에 있는 폴더인지 확인한다.
+  space: (path: string) => knownSpace(path).path,
+  newSession: async (path: string, epic?: string) => {
+    if (path !== folder() && !await openFolder(knownSpace(path))) throw new Error('작업 공간을 열 수 없습니다')
+    await newClaude(epic || undefined)
+  },
+  // 휴대폰에서 닫겠다고 확인했으니 묻지 않고 닫는다.
+  closeSession: (session: string) => {
+    for (const [id, t] of [...tabs]) {
+      if (t.session !== session) continue
+      if (t.saved === undefined) api.kill(id)
+      removeTab(id)
+    }
+  },
 }
 api.onRemoteCall((method: string, args: unknown[]) => {
   if (!Object.hasOwn(remoteMethods, method)) throw new Error('알 수 없는 요청입니다')

@@ -149,50 +149,57 @@ const epicTitle = (data, title, except) => {
   if (data.epics.some((e) => e.id !== except && e.title.toLowerCase() === name.toLowerCase())) throw new Error('같은 이름의 에픽이 있습니다')
   return name
 }
-handle('epics:add', (_e, title) => {
-  if (!folder) throw new Error('작업 폴더가 없습니다')
-  return changeEpics(epicDir(), (data) => {
+// dir은 작업 폴더. 데스크톱은 지금 연 폴더를, 휴대폰은 작업 공간 목록에서 고른 폴더를 넘긴다.
+const epicActions = {
+  add: (dir, title) => changeEpics(epicDir(dir), (data) => {
     const epic = { id: crypto.randomUUID().slice(0, 8), title: epicTitle(data, title) }
-    fs.mkdirSync(epicDir(), { recursive: true })
-    fs.writeFileSync(docPath(epicDir(), epic), `# ${epic.title}\n\n`, { flag: 'wx' })
+    fs.mkdirSync(epicDir(dir), { recursive: true })
+    fs.writeFileSync(docPath(epicDir(dir), epic), `# ${epic.title}\n\n`, { flag: 'wx' })
     data.epics.push(epic)
     return epic
-  })
-})
-handle('epics:rename', (_e, id, title) => changeEpics(epicDir(), (data) => {
-  const epic = data.epics.find((e) => e.id === id)
-  const name = epicTitle(data, title, id)
-  fs.renameSync(docPath(epicDir(), epic), docPath(epicDir(), { title: name }))
-  epic.title = name
-}))
-handle('epics:remove', (_e, id) => changeEpics(epicDir(), (data) => {
-  const epic = data.epics.find((e) => e.id === id)
-  if (!epic) return
-  fs.rmSync(docPath(epicDir(), epic), { force: true })
-  data.epics = data.epics.filter((e) => e !== epic)
-  for (const [session, epicId] of Object.entries(data.sessions)) if (epicId === id) delete data.sessions[session]
-}))
-handle('epics:close', (_e, id, closed) => changeEpics(epicDir(), (data) => {
-  const epic = data.epics.find((e) => e.id === id)
-  if (!epic) throw new Error('없는 에픽입니다')
-  if (closed) epic.closed = true
-  else delete epic.closed
-}))
-handle('epics:assign', (_e, session, id) => changeEpics(epicDir(), (data) => {
-  if (id && !data.epics.some((e) => e.id === id)) throw new Error('없는 에픽입니다')
-  if (id) data.sessions[session] = id
-  else delete data.sessions[session]
-}))
-handle('epics:doc', (_e, id) => {
-  const epic = readEpics(epicDir()).epics.find((e) => e.id === id)
-  return epic && docPath(epicDir(), epic)
-})
+  }),
+  rename: (dir, id, title) => changeEpics(epicDir(dir), (data) => {
+    const epic = data.epics.find((e) => e.id === id)
+    if (!epic) throw new Error('없는 에픽입니다')
+    const name = epicTitle(data, title, id)
+    fs.renameSync(docPath(epicDir(dir), epic), docPath(epicDir(dir), { title: name }))
+    epic.title = name
+  }),
+  remove: (dir, id) => changeEpics(epicDir(dir), (data) => {
+    const epic = data.epics.find((e) => e.id === id)
+    if (!epic) return
+    fs.rmSync(docPath(epicDir(dir), epic), { force: true })
+    data.epics = data.epics.filter((e) => e !== epic)
+    for (const [session, epicId] of Object.entries(data.sessions)) if (epicId === id) delete data.sessions[session]
+  }),
+  close: (dir, id, closed) => changeEpics(epicDir(dir), (data) => {
+    const epic = data.epics.find((e) => e.id === id)
+    if (!epic) throw new Error('없는 에픽입니다')
+    if (closed) epic.closed = true
+    else delete epic.closed
+  }),
+  assign: (dir, session, id) => changeEpics(epicDir(dir), (data) => {
+    if (id && !data.epics.some((e) => e.id === id)) throw new Error('없는 에픽입니다')
+    if (id) data.sessions[session] = id
+    else delete data.sessions[session]
+  }),
+  doc: (dir, id) => {
+    const epic = readEpics(epicDir(dir)).epics.find((e) => e.id === id)
+    return epic && docPath(epicDir(dir), epic)
+  },
+}
+const withFolder = (fn) => (_e, ...args) => {
+  if (!folder) throw new Error('작업 폴더가 없습니다')
+  return fn(folder, ...args)
+}
+for (const [name, fn] of Object.entries(epicActions)) handle(`epics:${name}`, withFolder(fn))
 
 // 세션 목록에서 이름 바꾸기. 탭에 열려 있지 않아도 된다.
-handle('sessions:rename-session', async (_e, id, name) => {
-  if (!folder || !/^[\w-]+$/.test(id)) throw new Error('잘못된 세션 ID입니다')
-  writeName(namesFile(), id, String(name).trim().slice(0, 80), (await findSession({ id, cwd: folder }))?.customTitle)
-})
+async function renameSession(dir, id, name) {
+  if (!/^[\w-]+$/.test(id)) throw new Error('잘못된 세션 ID입니다')
+  writeName(namesFile(), id, String(name).trim().slice(0, 80), (await findSession({ id, cwd: dir }))?.customTitle)
+}
+handle('sessions:rename-session', withFolder(renameSession))
 
 // 탭에서 Claude가 돌고 있으면 세션 이름을 바꾸고 true를 돌려준다.
 handle('sessions:rename', async (_e, terminalId, name) => {
@@ -270,15 +277,15 @@ handle('document:save', async (_e, { dir, name, ...options }) => {
 })
 
 // ── Git ──
-handle('git', async (_e, action, ...args) => {
-  if (!folder) throw new Error('작업 폴더가 없습니다')
+async function runGit(dir, action, ...args) {
   if (!Object.hasOwn(git.actions, action)) throw new Error('알 수 없는 Git 작업입니다')
   try {
-    return { value: await git.actions[action](folder, ...args) }
+    return { value: await git.actions[action](dir, ...args) }
   } catch (err) {
     return { error: err.message }
   }
-})
+}
+handle('git', withFolder(runGit))
 
 handle('terminal:create', async (_e, { command, resume, cwd, epic }) => {
   if (!folder) throw new Error('작업 폴더가 없습니다')
@@ -464,12 +471,33 @@ const remoteTerminal = {
   // 데스크톱에 이 세션의 탭이 없으면 이어서 연다.
   open: (_client, session, space) => callRenderer('open', [session, space]),
 }
-const remoteCall = (method, params, client) => {
+// 휴대폰이 작업 공간에서 하는 일. 첫 인자로 받은 폴더가 작업 공간 목록에 있는지 창에 물어 확인한다.
+// 데스크톱에서 버리기·브랜치 전환·파일 고치기는 휴대폰에서 열지 않는다.
+const REMOTE_GIT = ['load', 'stage', 'unstage', 'commit', 'commitFiles', 'fetch', 'pull', 'push', 'sync']
+const remoteSpace = {
+  epic: (dir, action, ...args) => {
+    if (!['add', 'rename', 'remove', 'close', 'assign'].includes(action)) throw new Error('알 수 없는 에픽 작업입니다')
+    return epicActions[action](dir, ...args)
+  },
+  renameSession: renameSession,
+  files: (dir, dirs) => listDirs(dir, Array.isArray(dirs) ? dirs : ['']),
+  file: (dir, file) => readText(dir, file).catch((err) => { throw new Error(err.code ? '파일을 읽지 못했습니다' : err.message) }),
+  git: (dir, action, ...args) => {
+    if (!REMOTE_GIT.includes(action)) throw new Error('휴대폰에서 할 수 없는 Git 작업입니다')
+    return runGit(dir, action, ...args)
+  },
+}
+const CHANGING = ['epic', 'renameSession', 'git', 'newSession', 'closeSession', 'move', 'read']
+async function remoteCall(method, params, client) {
   if (method === 'ping') return true
   if (Object.hasOwn(remoteTerminal, method)) return remoteTerminal[method](client, ...params)
-  if (['answer', 'spaces', 'state'].includes(method)) return callRenderer(method, params) // 작업 공간 목록은 화면 쪽이 가진다
-  if (!Object.hasOwn(REMOTE, method)) throw new Error('알 수 없는 요청입니다')
-  return handlers.get(REMOTE[method])(null, ...params)
+  let result
+  if (Object.hasOwn(remoteSpace, method)) result = await remoteSpace[method](await callRenderer('space', [params[0]]), ...params.slice(1))
+  else if (['answer', 'spaces', 'state', 'newSession', 'closeSession'].includes(method)) result = await callRenderer(method, params) // 작업 공간 목록과 탭은 화면 쪽이 가진다
+  else if (Object.hasOwn(REMOTE, method)) result = await handlers.get(REMOTE[method])(null, ...params)
+  else throw new Error('알 수 없는 요청입니다')
+  if (CHANGING.includes(method)) remote?.broadcast('changed') // 다른 기기와 화면도 다시 읽게 한다
+  return result
 }
 handle('remote:set', async (_e, enabled) => {
   remote?.close()
