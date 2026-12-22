@@ -80,6 +80,15 @@ test('그래프의 선이 갈라졌다가 합쳐진다', () => {
   ])
 })
 
+test('줄 중간 커밋을 가리키는 브랜치는 옆 칸으로 짧은 가지를 낸다', () => {
+  const rows = layoutGraph([
+    { hash: 'c', parents: ['b'], refs: ['HEAD -> feature'] },
+    { hash: 'b', parents: ['a'], refs: ['main', 'tag: v1'] },
+    { hash: 'a', parents: [], refs: ['tag: v0'] },
+  ])
+  assert.deepEqual(rows.map((r) => r.stub), [null, 1, null])
+})
+
 test('전부 커밋, 되돌리기, 동기화, 커밋의 파일', async (t) => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-')))
   t.after(() => fs.rmSync(root, { recursive: true }))

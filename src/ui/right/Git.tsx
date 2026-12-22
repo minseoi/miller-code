@@ -172,7 +172,7 @@ function shortTime(time: number) {
 
 export function Graph({ git, shown }: { git: Git; shown: boolean }) {
   const commits = git.data?.commits ?? []
-  const lanes = Math.max(1, ...commits.map((c) => Math.max(c.column, ...c.top, ...c.pass, ...c.bottom) + 1))
+  const lanes = Math.max(1, ...commits.map((c) => Math.max(c.column, ...c.top, ...c.pass, ...c.bottom, c.stub ?? 0) + 1))
   return (
     <div id="graph" role="tabpanel" aria-labelledby="graph-tab" hidden={!shown}>
       <label id="graph-all"><input type="checkbox" checked={git.all} onChange={(e) => git.setAll(e.currentTarget.checked)} />모든 브랜치</label>
@@ -202,6 +202,10 @@ function CommitRow({ commit, lanes, open, onToggle }: { commit: Commit; lanes: n
           {commit.pass.map((lane) => line(lane, 0, lane, ROW, lane, `p${lane}`))}
           {commit.top.map((lane) => line(lane, 0, commit.column, middle, lane, `t${lane}`))}
           {commit.bottom.map((lane) => line(commit.column, middle, lane, ROW, lane, `b${lane}`))}
+          {commit.stub !== null && <>
+            {line(commit.column, middle, commit.stub, 4, commit.stub, 'stub')}
+            <circle cx={laneX(commit.stub)} cy={4} r={2.5} stroke={laneColor(commit.stub)} />
+          </>}
           <circle cx={laneX(commit.column)} cy={middle} r={3.5} fill={laneColor(commit.column)} />
         </svg>
         <span className="commit-subject">{commit.subject}</span>

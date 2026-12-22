@@ -71,7 +71,14 @@ function layoutGraph(commits) {
       return lane
     })
     while (lanes.length && !lanes.at(-1)) lanes.pop()
-    return { ...commit, column, top, pass, bottom }
+    // 다른 브랜치가 줄 중간 커밋을 가리키면 거기서 옆으로 짧은 가지를 그려 갈라지는 자리를 보여 준다.
+    const used = new Set([column, ...top, ...pass, ...bottom])
+    let stub = null
+    if (top.length && commit.refs?.some((r) => !r.startsWith('tag: ') && !r.startsWith('HEAD'))) {
+      stub = column + 1
+      while (used.has(stub)) stub++
+    }
+    return { ...commit, column, top, pass, bottom, stub }
   })
 }
 
