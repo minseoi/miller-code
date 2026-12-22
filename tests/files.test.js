@@ -74,5 +74,5 @@ test('복제는 겹치지 않는 이름으로 하고, 작업 폴더 자체는 �
   assert.equal((await duplicateEntry(folder, 'v1.0')).name, 'v1.0 복사본')
   assert.equal(fs.readFileSync(path.join(folder, 'v1.0 복사본', 'a 복사본 2.md'), 'utf8'), 'a')
   for (const file of ['', '.', 'v1.0/..', '../x']) assert.throws(() => entryPath(folder, file))
-  await assert.rejects(duplicateEntry(folder, ''), /작업 폴더/)
+  await assert.rejects(duplicateEntry(folder, ''), /작업 공간/)
 })

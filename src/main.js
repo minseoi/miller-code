@@ -188,7 +188,7 @@ const epicActions = {
   },
 }
 const withFolder = (fn) => (_e, ...args) => {
-  if (!folder) throw new Error('작업 폴더가 없습니다')
+  if (!folder) throw new Error('열린 작업 공간이 없습니다')
   return fn(folder, ...args)
 }
 for (const [name, fn] of Object.entries(epicActions)) handle(`epics:${name}`, withFolder(fn))
@@ -287,7 +287,7 @@ async function runGit(dir, action, ...args) {
 handle('git', withFolder(runGit))
 
 handle('terminal:create', async (_e, { command, resume, cwd, epic }) => {
-  if (!folder) throw new Error('작업 폴더가 없습니다')
+  if (!folder) throw new Error('열린 작업 공간이 없습니다')
   if (resume && !await findSession({ id: resume, cwd: cwd ?? folder })) resume = undefined // 아직 대화가 없던 세션은 새로 시작한다
   // 실행 명령을 다른 도구로 바꿨다면 모르는 옵션이 되므로 claude일 때만 붙인다.
   if (command && /claude/i.test(command)) command += ` --plugin-dir '${pluginDir.replaceAll("'", "'\\''")}'`
@@ -377,7 +377,7 @@ const menu = [
   {
     label: '파일',
     submenu: [
-      command('작업 폴더 열기…', 'CmdOrCtrl+O', 'open-folder'),
+      command('작업 공간 열기…', 'CmdOrCtrl+O', 'open-folder'),
       command('새 탭', 'CmdOrCtrl+T', 'new-tab'),
       command('저장', 'CmdOrCtrl+S', 'save'),
       command('탭 닫기', 'CmdOrCtrl+W', 'close-tab'),

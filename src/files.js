@@ -8,14 +8,14 @@ const MAX_SIZE = 1024 * 1024
 function inside(folder, name) {
   const target = path.resolve(folder, String(name))
   const relative = path.relative(folder, target)
-  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) throw new Error('작업 폴더 밖의 경로입니다')
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) throw new Error('작업 공간 밖의 경로입니다')
   return target
 }
 
 // 작업 폴더 자체는 바꾸거나 지우지 못하게 한다.
 function entryPath(folder, file) {
   const target = inside(folder, file)
-  if (target === path.resolve(folder)) throw new Error('작업 폴더는 바꿀 수 없습니다')
+  if (target === path.resolve(folder)) throw new Error('작업 공간 폴더는 바꿀 수 없습니다')
   return target
 }
 

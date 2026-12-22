@@ -20,7 +20,7 @@ export function Files({ space }: { space: string }) {
       contentContainerStyle={styles.list}
       ListHeaderComponent={
         <View style={styles.crumbs}>
-          <Pressable onPress={() => setDir('')}><Text style={[styles.crumb, !dir && styles.here]}>작업 폴더</Text></Pressable>
+          <Pressable onPress={() => setDir('')}><Text style={[styles.crumb, !dir && styles.here]}>작업 공간</Text></Pressable>
           {parts.map((part, i) => (
             <Pressable key={i} onPress={() => setDir(parts.slice(0, i + 1).join('/'))}>
               <Text style={[styles.crumb, i === parts.length - 1 && styles.here]}>/ {part}</Text>
