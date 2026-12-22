@@ -75,8 +75,9 @@ function layoutGraph(commits) {
   })
 }
 
-async function log(root, limit) {
-  const out = await run(root, ['log', '--branches', '--remotes', '--tags', 'HEAD', '--date-order', `--max-count=${limit}`,
+// all이 아니면 지금 브랜치(HEAD)의 커밋만 본다.
+async function log(root, limit, all) {
+  const out = await run(root, ['log', ...(all ? ['--branches', '--remotes', '--tags'] : []), 'HEAD', '--date-order', `--max-count=${limit}`,
     '--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e'])
   return layoutGraph(out.split('\x1e\n').filter(Boolean).map((row) => {
     const [hash, parents, author, time, refs, subject] = row.split('\x1f')
@@ -122,7 +123,7 @@ const branchName = (name) => {
 
 const actions = {
   // 저장소가 아니면 null
-  async load(folder, limit) {
+  async load(folder, limit, all = false) {
     let root
     try {
       root = await rootOf(folder)
@@ -131,7 +132,7 @@ const actions = {
       throw err
     }
     const status = parseStatus(await run(root, ['status', '--porcelain=v2', '--branch', '-z']))
-    const [commits, list] = await Promise.all([status.empty ? [] : log(root, Number(limit) + 1), branches(root)])
+    const [commits, list] = await Promise.all([status.empty ? [] : log(root, Number(limit) + 1, all === true), branches(root)])
     return { ...status, commits: commits.slice(0, limit), more: commits.length > limit, branches: list }
   },
   stage: async (folder, paths) => { await run(await rootOf(folder), ['add', '-A', '--', ...paths]) },

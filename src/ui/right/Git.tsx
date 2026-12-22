@@ -175,6 +175,7 @@ export function Graph({ git, shown }: { git: Git; shown: boolean }) {
   const lanes = Math.max(1, ...commits.map((c) => Math.max(c.column, ...c.top, ...c.pass, ...c.bottom) + 1))
   return (
     <div id="graph" role="tabpanel" aria-labelledby="graph-tab" hidden={!shown}>
+      <label id="graph-all"><input type="checkbox" checked={git.all} onChange={(e) => git.setAll(e.currentTarget.checked)} />모든 브랜치</label>
       <ol id="git-commits" style={{ '--graph': `${lanes * LANE}px` } as React.CSSProperties}>
         {commits.flatMap((c) => [
           <CommitRow key={c.hash} commit={c} lanes={lanes} open={c.hash === git.openCommit} onToggle={() => git.toggleCommit(c.hash)} />,

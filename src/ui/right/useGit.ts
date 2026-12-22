@@ -20,6 +20,8 @@ export function useGit(active: boolean) {
   const request = useRef(0)
   const limit = useRef(COMMITS_STEP)
   const folder = useRef<string | null>(null)
+  const [all, setAllState] = useState(localStorage.getItem('graphAll') === '1') // 그래프에 모든 브랜치를 보는지
+  const allRef = useRef(all)
   const failed = useRef(false)
 
   const load = useCallback(async () => {
@@ -32,7 +34,7 @@ export function useGit(active: boolean) {
       setError('')
     }
     const current = ++request.current
-    const { value, error } = await api.git<GitState | null>('load', limit.current)
+    const { value, error } = await api.git<GitState | null>('load', limit.current, allRef.current)
     if (current !== request.current || busyRef.current) return // 더 최근 요청이 있거나 작업 중에 읽은 오래된 상태
     if (error) {
       failed.current = true
@@ -69,7 +71,13 @@ export function useGit(active: boolean) {
   }
 
   const more = () => { limit.current += COMMITS_STEP; load() }
+  const setAll = (on: boolean) => {
+    localStorage.setItem('graphAll', on ? '1' : '')
+    allRef.current = on
+    setAllState(on)
+    load()
+  }
 
-  return { data, repo: known ? !!data : true, error, busy, run, openCommit, commitFiles, toggleCommit, more }
+  return { data, repo: known ? !!data : true, error, busy, run, openCommit, commitFiles, toggleCommit, more, all, setAll }
 }
 export type Git = ReturnType<typeof useGit>

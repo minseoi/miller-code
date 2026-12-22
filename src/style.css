@@ -240,6 +240,8 @@ h3:hover .row-action, h3:focus-within .row-action { opacity: 1; }
 /* 그래프 탭 */
 #graph { flex: 1; min-height: 0; overflow-y: auto; container-type: inline-size; }
 #git-commits { list-style: none; padding: 6px 0; }
+#graph-all { display: flex; align-items: center; gap: 6px; padding: 8px 12px 2px; color: var(--muted); font-size: 12px; }
+#graph-all input { accent-color: var(--accent); }
 .commit { display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 10px 0 8px; border-radius: 0; text-align: left; white-space: nowrap; }
 .commit[aria-expanded="true"] { background: var(--raised); }
 #git-commits svg { flex: none; fill: none; stroke-width: 1.6; }

@@ -1,6 +1,6 @@
 // 작업 공간의 Git: 변경(넣기·빼기·커밋·동기화)과 커밋 목록. 되돌리기와 브랜치 바꾸기는 데스크톱에서 한다.
 import { useState } from 'react'
-import { FlatList, Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native'
+import { FlatList, Pressable, SectionList, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 import { COMMITS_STEP, stagePaths } from '../../../shared/git'
 import { type ChangedFile, type Commit, type GitFile, type GitState, call, useRemote } from '../remote'
 import { type Colors, useStyles } from '../theme'
@@ -12,8 +12,8 @@ const fileName = (file: string) => file.slice(file.lastIndexOf('/') + 1)
 const fileDir = (file: string) => file.slice(0, Math.max(0, file.lastIndexOf('/')))
 
 // 저장소 상태를 읽고, 작업을 하나씩 실행한다.
-function useGit(space: string, limit: number) {
-  const { data, error, reload } = useRemote<Result<GitState | null>>('git', space, 'load', limit)
+function useGit(space: string, limit: number, all = false) {
+  const { data, error, reload } = useRemote<Result<GitState | null>>('git', space, 'load', limit, all)
   const [busy, setBusy] = useState('')
   const [failure, setFailure] = useState('')
   const run = async (action: string, ...args: unknown[]) => {
@@ -130,7 +130,8 @@ export function Changes({ space }: { space: string }) {
 export function Graph({ space }: { space: string }) {
   const styles = useStyles(makeStyles)
   const [limit, setLimit] = useState(COMMITS_STEP)
-  const { state, loaded, error } = useGit(space, limit)
+  const [all, setAll] = useState(false)
+  const { state, loaded, error } = useGit(space, limit, all)
   const [open, setOpen] = useState<string | null>(null)
   if (loaded && state === null) return <Text style={styles.notice}>Git 저장소가 아닙니다</Text>
   if (!state) return <Text style={styles.notice}>{error || '읽는 중…'}</Text>
@@ -141,6 +142,12 @@ export function Graph({ space }: { space: string }) {
       data={state.commits}
       keyExtractor={(c) => c.hash}
       contentContainerStyle={styles.list}
+      ListHeaderComponent={(
+        <View style={styles.row}>
+          <Text style={[styles.small, { flex: 1 }]}>모든 브랜치</Text>
+          <Switch value={all} onValueChange={setAll} />
+        </View>
+      )}
       ListEmptyComponent={<Text style={styles.notice}>커밋이 없습니다</Text>}
       ListFooterComponent={state.more ? (
         <Pressable style={styles.button} onPress={() => setLimit(limit + COMMITS_STEP)}><Text style={[styles.buttonText, { textAlign: 'center' }]}>더 보기</Text></Pressable>
