@@ -87,47 +87,6 @@ function wasSaved(t, content, { file, name }) {
   refreshFiles()
 }
 
-let saving = null // { t, dir, force }
-function openSave(t, error = '') {
-  saving = { t, dir: t.folder, force: false }
-  $('save-name').value = /\.\w+$/.test(t.name) ? t.name : `${t.name}.md`
-  $('save-dir').textContent = $('save-dir').title = saving.dir
-  showSaveError(error)
-  $('save').showModal()
-  $('save-name').focus()
-  $('save-name').setSelectionRange(0, $('save-name').value.lastIndexOf('.'))
-}
-
-function showSaveError(message, force = false) {
-  saving.force = force
-  $('save-error').textContent = message
-  $('save-ok').textContent = force ? '덮어쓰기' : '확인'
-}
-
-$('save-name').oninput = () => showSaveError('')
-$('save-pick').onclick = async () => {
-  const dir = await millerCode.pickFolder(saving.dir)
-  if (!dir || !saving) return
-  saving.dir = $('save-dir').textContent = $('save-dir').title = dir
-  showSaveError('')
-}
-$('save-cancel').onclick = () => $('save').close()
-$('save').onclose = () => {
-  saving = null
-  tabs.get(activeId)?.term.focus()
-}
-$('save-form').onsubmit = async (e) => {
-  e.preventDefault()
-  const { t, dir, force } = saving
-  const content = t.term.getText()
-  const result = await millerCode.saveDocument({ dir, name: $('save-name').value, content, base: null, force })
-  if (!saving) return
-  if (result.conflict) return showSaveError('같은 이름의 파일이 있습니다', true)
-  if (result.error) return showSaveError(result.error)
-  wasSaved(t, content, result)
-  $('save').close()
-}
-
 // 고치지 않은 문서는 Claude 등이 파일을 바꾸면 따라간다.
 setInterval(async () => {
   for (const t of tabs.values()) {

@@ -1,6 +1,7 @@
 // 오른쪽 사이드바의 변경 탭(스테이지·커밋·동기화)과 그래프 탭
 import { useRef, useState } from 'react'
 import type { ChangedFile, Commit, GitFile } from '../api'
+import { ask } from '../dialogs'
 import { legacy } from '../legacy'
 import type { Git } from './useGit'
 
@@ -63,7 +64,7 @@ export function Changes({ git, shown }: { git: Git; shown: boolean }) {
     if (await run('commit', sent, commitAll)) setMessage((now) => (now === sent ? '' : now))
   }
   const discard = async (file: GitFile) => {
-    const ok = await legacy.ask(`${splitPath(file)[0]}의 변경을 되돌릴까요?`, file.work === 'U' ? '새 파일은 휴지통으로 옮깁니다.' : '스테이지하지 않은 변경이 사라집니다.', '되돌리기')
+    const ok = await ask(`${splitPath(file)[0]}의 변경을 되돌릴까요?`, file.work === 'U' ? '새 파일은 휴지통으로 옮깁니다.' : '스테이지하지 않은 변경이 사라집니다.', '되돌리기')
     if (ok) run('discard', [file.path])
   }
   const change = (file: GitFile, isStaged: boolean) => (

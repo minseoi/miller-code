@@ -227,13 +227,6 @@ function addTab(id, options) {
 // name, content, cols, resume, cwd는 저장된 탭을 되살릴 때만 넘어온다.
 // 터미널은 앱 테마와 상관없이 늘 같은 색이다. 셸과 Claude가 어두운 배경을 기준으로 색을 고른다.
 const TERMINAL_THEME = { background: '#16181b', foreground: '#d9dce1', cursor: '#e2a65a', selectionBackground: '#3d4652' }
-const systemDark = matchMedia('(prefers-color-scheme: dark)')
-function applyTheme() {
-  const theme = localStorage.getItem('theme') ?? 'system'
-  document.documentElement.dataset.theme = (theme === 'system' ? systemDark.matches : theme === 'dark') ? 'dark' : 'light'
-}
-systemDark.addEventListener('change', applyTheme)
-applyTheme()
 
 async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder, name, content, cols, resume, cwd, epic } = {}) {
   if (!floatEnabled()) area = 'main' // 플로팅에 있던 탭도 메인에서 되살린다
@@ -355,20 +348,6 @@ async function confirmClose(id) {
   if (!ok) return
   if (!text) millerCode.kill(id)
   removeTab(id)
-}
-
-function ask(title, detail, action) {
-  $('confirm-title').textContent = title
-  $('confirm-detail').textContent = detail
-  $('confirm-ok').textContent = action
-  $('confirm').returnValue = 'cancel'
-  $('confirm').showModal()
-  return new Promise((done) => {
-    $('confirm').onclose = () => {
-      tabs.get(activeId)?.term.focus()
-      done($('confirm').returnValue === 'ok')
-    }
-  })
 }
 
 millerCode.onData((id, data) => {
@@ -523,40 +502,6 @@ const claudeProgram = () => localStorage.getItem('claudeProgram') || 'claude'
 const newClaude = (epic, resume) => {
   const program = claudeProgram()
   return newTab({ kind: 'Claude', epic, resume, command: /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program })
-}
-
-function showSettingsTab(name) {
-  for (const tab of ['agent', 'look', 'lab']) {
-    $(tab).hidden = tab !== name
-    $(`${tab}-tab`).setAttribute('aria-selected', tab === name)
-  }
-}
-$('agent-tab').onclick = () => showSettingsTab('agent')
-$('lab-tab').onclick = () => showSettingsTab('lab')
-$('look-tab').onclick = () => showSettingsTab('look')
-
-function openSettings() {
-  showSettingsTab('agent')
-  $('claude-program').value = claudeProgram()
-  $('float-enabled').checked = floatEnabled()
-  $('theme').value = localStorage.getItem('theme') ?? 'system'
-  $('remote-enabled').checked = remoteEnabled()
-  $('settings').returnValue = ''
-  $('settings').showModal()
-}
-$('settings').onclose = () => {
-  if ($('settings').returnValue === 'save') {
-    localStorage.setItem('claudeProgram', $('claude-program').value.trim())
-    if ($('float-enabled').checked !== floatEnabled()) enableFloat($('float-enabled').checked)
-    localStorage.setItem('theme', $('theme').value)
-    millerCode.setTheme($('theme').value) // 창 테두리와 기본 대화상자 색
-    applyTheme()
-    if ($('remote-enabled').checked !== remoteEnabled()) {
-      localStorage.setItem('remoteEnabled', $('remote-enabled').checked ? '1' : '0')
-      applyRemote()
-    }
-  }
-  tabs.get(activeId)?.term.focus()
 }
 
 // ── 하단바: 시스템 사용량 ──────────────────────────────────
@@ -840,12 +785,6 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 // ponytail: Claude Code 2.1.353의 선택창 모양을 읽는다. 모양이 바뀌면 엉뚱한 답을 넣는 대신 오류를 보여 준다.
 // ── 원격(휴대폰 웹앱) ──
 
-const remoteEnabled = () => localStorage.getItem('remoteEnabled') === '1'
-async function applyRemote() {
-  const status = await millerCode.setRemote(remoteEnabled())
-  $('remote-status').textContent = !status ? '' : status.error ?? (status.served ? status.url : `tailscale serve --bg ${status.port} 실행 필요`)
-}
-applyRemote()
 
 const remoteMethods = {
   answer: remoteAnswer,
@@ -1020,8 +959,7 @@ for (const [button, open] of [['new-terminal', () => newTab()], ['new-claude', (
   $(button).onclick = () => { $('new-menu').hidePopover(); open() }
 }
 $('rename-tab').onclick = () => { $('tab-menu').hidePopover(); renameTab(menuTabId) }
-$('open-settings').onclick = openSettings
-$('settings-cancel').onclick = () => $('settings').close()
+$('open-settings').onclick = () => openSettings()
 $('back').onclick = showSessions
 $('board-search').oninput = renderBoard
 millerCode.onCommand((name) => {

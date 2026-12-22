@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { type Entry, api } from '../api'
+import { ask } from '../dialogs'
 import { legacy } from '../legacy'
 import { useRefresh } from '../refresh'
 
@@ -152,7 +153,7 @@ export function Files({ active, shown }: { active: boolean; shown: boolean }) {
     load()
   }
   const trashFile = async (file: string) => {
-    if (!await legacy.ask(`‘${file.slice(file.lastIndexOf('/') + 1)}’ 항목을 삭제할까요?`, '휴지통으로 옮깁니다.', '삭제')) return
+    if (!await ask(`‘${file.slice(file.lastIndexOf('/') + 1)}’ 항목을 삭제할까요?`, '휴지통으로 옮깁니다.', '삭제')) return
     const { target, error } = await api.trashFile(file)
     setError(error ?? '')
     if (error) return

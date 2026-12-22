@@ -128,69 +128,9 @@
     <symbol id="icon-file" viewBox="0 0 16 16"><path d="M3.5 2.7c0-.7.5-1.2 1.2-1.2h4.5l3.3 3.3v8.5c0 .7-.5 1.2-1.2 1.2H4.7c-.7 0-1.2-.5-1.2-1.2zM9 1.7V5h3.3"/></symbol>
   </svg>
 
-  <dialog id="settings" aria-labelledby="settings-title">
-    <form method="dialog">
-      <div class="settings-side">
-        <h2 id="settings-title">설정</h2>
-        <div role="tablist" aria-orientation="vertical">
-          <button type="button" id="agent-tab" role="tab" aria-controls="agent">에이전트</button>
-          <button type="button" id="look-tab" role="tab" aria-controls="look">화면</button>
-          <button type="button" id="lab-tab" role="tab" aria-controls="lab">실험실</button>
-        </div>
-      </div>
-      <div id="agent" role="tabpanel" aria-labelledby="agent-tab">
-        <label for="claude-program">Claude 프로그램</label>
-        <input id="claude-program" placeholder="claude" spellcheck="false" autocomplete="off" autofocus>
-      </div>
-      <div id="look" role="tabpanel" aria-labelledby="look-tab" hidden>
-        <label for="theme">테마</label>
-        <select id="theme">
-          <option value="system">시스템</option>
-          <option value="dark">다크</option>
-          <option value="light">라이트</option>
-        </select>
-      </div>
-      <div id="lab" role="tabpanel" aria-labelledby="lab-tab" hidden>
-        <label class="switch">플로팅 디스플레이<input id="float-enabled" type="checkbox" role="switch"></label>
-        <label class="switch">휴대폰 원격 접속<input id="remote-enabled" type="checkbox" role="switch"></label>
-        <p id="remote-status"></p>
-      </div>
-      <div class="actions">
-        <button type="button" id="settings-cancel">취소</button>
-        <button value="save" class="primary">저장</button>
-      </div>
-    </form>
-  </dialog>
-
   <dialog id="epic-pick" aria-label="에픽 변경">
     <input id="epic-pick-search" type="search" placeholder="에픽 검색" aria-label="에픽 검색" spellcheck="false" autocomplete="off">
     <ul id="epic-pick-list" role="listbox" aria-label="에픽"></ul>
-  </dialog>
-
-  <dialog id="confirm" aria-labelledby="confirm-title">
-    <form method="dialog">
-      <h2 id="confirm-title"></h2>
-      <p id="confirm-detail"></p>
-      <div class="actions">
-        <button value="cancel">취소</button>
-        <button id="confirm-ok" value="ok" class="danger">닫기</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="save" aria-labelledby="save-title">
-    <form id="save-form">
-      <h2 id="save-title">저장</h2>
-      <label for="save-name">파일 이름</label>
-      <input id="save-name" spellcheck="false" autocomplete="off">
-      <label for="save-pick">저장 위치</label>
-      <div class="save-place"><span id="save-dir"></span><button id="save-pick" type="button">변경</button></div>
-      <p id="save-error" role="alert"></p>
-      <div class="actions">
-        <button type="button" id="save-cancel">취소</button>
-        <button id="save-ok" class="primary">확인</button>
-      </div>
-    </form>
   </dialog>
 
   <dialog id="detail" aria-labelledby="detail-title">
