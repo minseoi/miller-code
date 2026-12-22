@@ -29,6 +29,7 @@ function Spaces() {
   const [target, setTarget] = useState<Space | null>(null)
   const menu = useRef<HTMLDivElement>(null)
   const current = currentFolder()
+  const name = spaces.find((s) => s.path === current)?.name
 
   const choose = async (space: Space) => {
     if (space.path === current) return
@@ -40,7 +41,7 @@ function Spaces() {
       localStorage.setItem('spacesOpen', e.currentTarget.open ? '1' : '0')
     }}>
       {/* summary 안의 버튼이라 목록이 접히지 않게 막는다 */}
-      <summary><span className="spaces-title">작업 공간</span><button id="add-space" className="icon" aria-label="작업 공간 추가" title="작업 공간 추가" onClick={(e) => { e.preventDefault(); openFolder() }}>+</button></summary>
+      <summary><span className="spaces-title">작업 공간{name && ` (${name})`}</span><button id="add-space" className="icon" aria-label="작업 공간 추가" title="작업 공간 추가" onClick={(e) => { e.preventDefault(); openFolder() }}>+</button></summary>
       <ul id="space-list">
         {spaces.map((space) => (
           <li key={space.path}>
