@@ -1,0 +1,30 @@
+const test = require('node:test')
+const assert = require('node:assert')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { readDocument, documentPath, saveDocument } = require('../src/documents')
+
+test('새 문서와 밖에서 바뀐 문서를 말없이 덮어쓰지 않는다', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  const file = documentPath(dir, ' 메모 ')
+  assert.equal(file, path.join(dir, '메모.md'))
+  assert.equal(documentPath(dir, 'a.txt'), path.join(dir, 'a.txt'))
+  for (const name of ['', '../a', 'a/b', '..']) assert.throws(() => documentPath(dir, name))
+
+  assert.equal(await readDocument(file), null)
+  assert.deepEqual(await saveDocument({ file, content: '1', base: null }), { file, name: '메모.md' })
+  assert.deepEqual(await saveDocument({ file, content: '2', base: null }), { conflict: true })
+  await saveDocument({ file, content: '2', base: '1' })
+  fs.writeFileSync(file, 'Claude\r\n')
+  assert.deepEqual(await saveDocument({ file, content: '3', base: '2' }), { conflict: true })
+  assert.equal(await readDocument(file), 'Claude\n')
+  await saveDocument({ file, content: '3', base: 'Claude\n' })
+  await saveDocument({ file, content: '4', base: '?', force: true })
+  assert.equal(await readDocument(file), '4')
+
+  fs.writeFileSync(file, '가\r\n나\r\n')
+  await saveDocument({ file, content: '가\n다\n', base: '가\n나\n' })
+  assert.equal(fs.readFileSync(file, 'utf8'), '가\r\n다\r\n') // 쓰던 줄바꿈을 지킨다
+})
