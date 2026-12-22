@@ -4,6 +4,7 @@ const { execFile } = require('node:child_process')
 const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
+const zlib = require('node:zlib')
 const { WebSocketServer } = require('ws')
 
 const PORT = Number(process.env.MILLER_CODE_PORT) || 6780 // 한 맥에서 둘을 띄울 때(테스트 등) 바꾼다
@@ -32,9 +33,23 @@ function serveFile(req, res) {
   if (!file.startsWith(WEB_DIR) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) file = path.join(WEB_DIR, 'index.html') // 화면 주소는 모두 웹앱이 처리한다
   fs.readFile(file, (err, body) => {
     if (err) return res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('웹앱이 빌드되지 않았습니다 (npm run build:mobile)')
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': file.endsWith('index.html') ? 'no-cache' : 'max-age=3600' })
-    res.end(req.method === 'HEAD' ? undefined : body)
+    // 휴대폰은 tailnet 중계를 거칠 수 있어 느리다. 압축하고, 이름에 해시가 붙은 파일은 다시 받지 않게 한다.
+    const gzip = /\bgzip\b/.test(req.headers['accept-encoding'] ?? '') && /\.(js|css|html|json|svg)$/.test(file)
+    res.writeHead(200, {
+      'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream',
+      'cache-control': file.endsWith('index.html') ? 'no-cache' : file.includes(`${path.sep}_expo${path.sep}`) ? 'max-age=31536000, immutable' : 'max-age=3600',
+      ...(gzip && { 'content-encoding': 'gzip' }),
+      vary: 'accept-encoding',
+    })
+    res.end(req.method === 'HEAD' ? undefined : gzip ? gzipped(file, body) : body)
   })
+}
+// ponytail: 압축본은 파일 수만큼 메모리에 둔다. 웹앱을 다시 빌드하면 수정 시각이 바뀌어 새로 만든다.
+const zipCache = new Map()
+function gzipped(file, body) {
+  const key = `${file}:${fs.statSync(file).mtimeMs}`
+  if (!zipCache.has(key)) zipCache.set(key, zlib.gzipSync(body, { level: 9 }))
+  return zipCache.get(key)
 }
 
 // call(method, params, client)는 main이 정한 원격 메서드를 실행한다. client.push로 그 기기에만 알림을 보낸다.

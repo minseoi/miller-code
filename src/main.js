@@ -465,6 +465,7 @@ const remoteTerminal = {
   open: (_client, session, space) => callRenderer('open', [session, space]),
 }
 const remoteCall = (method, params, client) => {
+  if (method === 'ping') return true
   if (Object.hasOwn(remoteTerminal, method)) return remoteTerminal[method](client, ...params)
   if (['answer', 'spaces', 'state'].includes(method)) return callRenderer(method, params) // 작업 공간 목록은 화면 쪽이 가진다
   if (!Object.hasOwn(REMOTE, method)) throw new Error('알 수 없는 요청입니다')
