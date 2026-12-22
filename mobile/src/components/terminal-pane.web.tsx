@@ -4,11 +4,10 @@ import '@xterm/xterm/css/xterm.css'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { TERMINAL_THEME } from '../../../shared/board'
 import { type TerminalEvent, call, onTerminalEvent, useConnected } from '../remote'
 import { type Colors, useStyles } from '../theme'
 
-// 데스크톱 터미널과 같은 색. 앱 테마와 상관없이 늘 어둡다.
-const TERMINAL_THEME = { background: '#16181b', foreground: '#d9dce1', cursor: '#e2a65a', selectionBackground: '#3d4652' }
 const KEYS: [string, string][] = [['Esc', '\x1b'], ['Tab', '\t'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C'], ['Enter', '\r'], ['Ctrl+C', '\x03']]
 
 type Snapshot = { terminal: number; data: string; cols: number; rows: number } | null

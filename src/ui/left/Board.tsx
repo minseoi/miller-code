@@ -3,19 +3,11 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { api, type Card, type Session } from '../api'
 import { activate, activeId, floatOpen, openFloat, tabs } from '../workspace'
-import { cardNumber, sendAnswer, sleep } from '../remote'
+import { STATUSES, cardMatches, cardNumber, cardQuestions, type Status } from '../../../shared/board'
+import { sendAnswer, sleep } from '../remote'
 import { getState, openBoard, refreshSessions, useStore } from './store'
 
-const STATUSES = { needs_decision: '결정 필요', waiting: '대기', working: '작업 중', done: '완료' } as const
-type Status = keyof typeof STATUSES
 const focusCard = (id: string | null) => (id ? document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`)?.focus() : undefined)
-
-// 번호(#3), 제목, 본문, 질문, 답, 결과, 단계에서 찾는다.
-function cardMatches(card: Card, query: string) {
-  if (!query) return true
-  const text = [cardNumber(card), card.title, card.body, card.question, card.answer, card.result, ...(card.steps ?? []).map((s) => s.text)]
-  return text.some((t) => typeof t === 'string' && t.toLowerCase().includes(query))
-}
 
 // 이 세션이 열려 있는 탭이 있으면 그 탭으로 바꾸고, 바로 입력할 수 있게 터미널에 포커스를 둔다.
 export function showBoard(session: Pick<Session, 'id' | 'title'>) {
@@ -112,7 +104,7 @@ export function Board({ board }: { board: { id: string; title: string } }) {
       </div>
       <input id="board-search" type="search" placeholder="카드 검색" aria-label="카드 검색" spellCheck={false} value={query} onChange={(e) => setQuery(e.target.value)} />
       <div id="board">
-        {(Object.entries(STATUSES) as [Status, string][]).map(([status, label]) => {
+        {STATUSES.map(([status, label]) => {
           const own = columnCards(status)
           return (
             <section
@@ -189,7 +181,7 @@ function Detail({ card, open, session, onMove, onRead, onClose }: {
           <div className="property">
             <label htmlFor="detail-status">상태</label>
             <select id="detail-status" value={card.status} onChange={(e) => onMove(e.target.value as Status)}>
-              {Object.entries(STATUSES).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
+              {STATUSES.map(([status, label]) => <option key={status} value={status}>{label}</option>)}
             </select>
           </div>
           <hr />
@@ -220,7 +212,7 @@ type AnswerState = { picks: number[][]; texts: string[]; sending: boolean; error
 const answers = new Map<string, AnswerState>()
 
 function Answer({ id, session, card }: { id: string; session: string; card: Card }) {
-  const questions = card.questions ?? [{ question: card.question!, options: card.options ?? [] }]
+  const questions = cardQuestions(card)
   const fresh = (): AnswerState => ({ picks: questions.map(() => []), texts: questions.map(() => ''), sending: false, error: '' })
   const [state, setLocal] = useState(() => answers.get(id) ?? fresh())
   const mounted = useRef(true)

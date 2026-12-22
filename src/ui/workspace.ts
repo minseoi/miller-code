@@ -2,6 +2,7 @@
 // 탭 줄과 창 틀은 React가 그리고, 터미널(xterm)과 편집기는 탭마다 만든 칸(pane)에 직접 붙인다.
 import { useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
+import { TERMINAL_THEME } from '../../shared/board'
 import { api } from './api'
 import { ask, openSave } from './dialogs'
 import { refreshSessions, showSessions, refreshSpaces } from './left/store'
@@ -73,9 +74,6 @@ function addTab(id: TabId, options: Omit<Tab, 'pane' | 'session' | 'sessionTitle
   changed()
   return t
 }
-
-// 터미널은 앱 테마와 상관없이 늘 같은 색이다. 셸과 Claude가 어두운 배경을 기준으로 색을 고른다.
-const TERMINAL_THEME = { background: '#16181b', foreground: '#d9dce1', cursor: '#e2a65a', selectionBackground: '#3d4652' }
 
 // name, content, cols, resume, cwd는 저장된 탭을 되살릴 때만 넘어온다.
 type NewTab = { area?: Area; kind?: string; command?: string; folder?: string; name?: string; content?: string; cols?: number; resume?: string; cwd?: string; epic?: string }

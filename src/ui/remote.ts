@@ -1,8 +1,8 @@
 // 결정에 답하기(상세 창과 휴대폰)와 휴대폰 원격 요청
-import { api, type Card, type Question } from './api'
+import { cardNumber, cardQuestions, type Question } from '../../shared/board'
+import { api } from './api'
 import { folder, newClaude, openFolder, spaces, tabs } from './workspace'
 
-export const cardNumber = (card: Card) => `#${card.id.slice(1)}`
 export const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 // Claude 화면에 선택창이 떠 있으면 사람이 누르듯 번호를 누르고, 없으면 답을 메시지로 보낸다.
@@ -68,7 +68,7 @@ export async function sendAnswer(session: string, number: string, questions: Que
 async function remoteAnswer(session: string, cardId: string, picks: unknown, texts: unknown) {
   const card = (await api.loadBoard(session)).find((c) => c.id === cardId)
   if (card?.status !== 'needs_decision' || !card.question) throw new Error('결정을 기다리는 카드가 아닙니다')
-  const questions = card.questions ?? [{ question: card.question, options: card.options ?? [] }]
+  const questions = cardQuestions(card)
   const valid = Array.isArray(picks) && Array.isArray(texts) && questions.every((q, i) => Array.isArray(picks[i])
     && picks[i].every((n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < q.options.length) && typeof (texts[i] ?? '') === 'string')
   if (!valid) throw new Error('잘못된 답입니다')

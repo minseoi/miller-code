@@ -3,13 +3,8 @@ import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native'
 import { TerminalPane } from '../../components/terminal-pane'
-import { type Card, STATUSES, cardNumber, useRemote } from '../../remote'
+import { type Card, STATUSES, cardMatches, cardNumber, useRemote } from '../../remote'
 import { type Colors, useStyles } from '../../theme'
-
-// 데스크톱 보드 검색과 같은 범위: 번호, 제목, 본문, 질문, 답, 결과, 단계
-const matches = (card: Card, query: string) =>
-  !query || [cardNumber(card), card.title, card.body, card.question, card.answer, card.result, ...(card.steps ?? []).map((s) => s.text)]
-    .some((t) => t?.toLowerCase().includes(query))
 
 export default function SessionScreen() {
   const styles = useStyles(makeStyles)
@@ -39,7 +34,7 @@ function Board({ session }: { session: string }) {
   const { data, error } = useRemote<Card[]>('board', session)
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
-  const sections = STATUSES.map(([status, label]) => ({ status, label, data: (data ?? []).filter((c) => c.status === status && matches(c, q)) }))
+  const sections = STATUSES.map(([status, label]) => ({ status, label, data: (data ?? []).filter((c) => c.status === status && cardMatches(c, q)) }))
 
   return (
     <>

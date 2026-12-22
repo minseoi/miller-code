@@ -1,0 +1,32 @@
+// 데스크톱 화면(src/ui)과 휴대폰 앱(mobile)이 같이 쓰는 작업보드 모양과 규칙
+export type Status = 'needs_decision' | 'waiting' | 'working' | 'done'
+export type Question = { question: string; options: string[]; multi?: boolean }
+export type Card = {
+  id: string
+  status: Status
+  title: string
+  body?: string
+  steps?: { text: string; done: boolean }[]
+  question?: string
+  questions?: Question[]
+  options?: string[]
+  answer?: string
+  result?: string
+  read?: boolean
+}
+export type Session = { id: string; title: string; updatedAt: number; decisions: number; unread: number; epic?: string | null }
+export type Epic = { id: string; title: string; closed?: boolean }
+
+// 표시 순서대로
+export const STATUSES: [Status, string][] = [['needs_decision', '결정 필요'], ['waiting', '대기'], ['working', '작업 중'], ['done', '완료']]
+export const cardNumber = (card: Card) => `#${card.id.slice(1)}`
+// 질문이 하나뿐인 카드는 question/options에 적힌다.
+export const cardQuestions = (card: Card): Question[] => card.questions ?? [{ question: card.question ?? '', options: card.options ?? [] }]
+
+// 번호(#3), 제목, 본문, 질문, 답, 결과, 단계에서 찾는다. query는 소문자로 넘긴다.
+export const cardMatches = (card: Card, query: string) =>
+  !query || [cardNumber(card), card.title, card.body, card.question, card.answer, card.result, ...(card.steps ?? []).map((s) => s.text)]
+    .some((t) => t?.toLowerCase().includes(query))
+
+// 터미널은 앱 테마와 상관없이 늘 같은 색이다. 셸과 Claude가 어두운 배경을 기준으로 색을 고른다.
+export const TERMINAL_THEME = { background: '#16181b', foreground: '#d9dce1', cursor: '#e2a65a', selectionBackground: '#3d4652' }

@@ -2,7 +2,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { type Card, type Question, STATUSES, call, cardNumber, useRemote } from '../../remote'
+import { type Card, type Question, STATUSES, call, cardNumber, cardQuestions, useRemote } from '../../remote'
 import { type Colors, useStyles } from '../../theme'
 
 export default function CardDetail() {
@@ -16,7 +16,7 @@ export default function CardDetail() {
   if (!card) return <Stack.Screen options={{ title: '' }} />
 
   const run = (promise: Promise<unknown>) => promise.then(() => { setError(''); reload() }, (err: Error) => setError(err.message))
-  const questions: Question[] = card.questions ?? [{ question: card.question ?? '', options: card.options ?? [] }]
+  const questions = cardQuestions(card)
   const deciding = card.status === 'needs_decision' && !!card.question
 
   return (

@@ -1,29 +1,13 @@
 // Miller Code 데스크톱 앱의 원격 서버(src/remote.js)와 주고받는다.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState, Platform } from 'react-native'
+import type { Epic, Session } from '../../shared/board'
 
-export type Status = 'needs_decision' | 'waiting' | 'working' | 'done'
-export type Question = { question: string; options: string[]; multi?: boolean }
-export type Card = {
-  id: string
-  status: Status
-  title: string
-  body?: string
-  steps?: { text: string; done: boolean }[]
-  question?: string
-  questions?: Question[]
-  options?: string[]
-  answer?: string
-  result?: string
-  read?: boolean
-}
-export type Session = { id: string; title: string; updatedAt: number; decisions: number; unread: number; epic: string | null }
+export { STATUSES, cardMatches, cardNumber, cardQuestions } from '../../shared/board'
+export type { Card, Epic, Question, Session, Status } from '../../shared/board'
 export type Space = { path: string; name: string; decisions: number; unread: number; current: boolean }
-export type Epic = { id: string; title: string; closed?: boolean }
 export type State = { folder: string | null; sessions: Session[]; epics: Epic[] }
 
-export const STATUSES: [Status, string][] = [['needs_decision', '결정 필요'], ['waiting', '대기'], ['working', '작업 중'], ['done', '완료']]
-export const cardNumber = (card: Card) => `#${card.id.slice(1)}`
 
 // 웹은 이 웹앱을 내려준 서버에 붙는다. 앱으로 빌드하면 EXPO_PUBLIC_MILLER_URL(https://<맥>.ts.net)을 쓴다.
 // ponytail: 앱의 서버 주소는 빌드할 때 정한다. 여러 맥에 붙게 되면 설정 화면에서 받을 것.
