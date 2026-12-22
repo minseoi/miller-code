@@ -89,7 +89,8 @@ async function log(root, limit, all) {
   return layoutGraph(out.split('\x1e\n').filter(Boolean).map((row) => {
     const [hash, parents, author, time, refs, subject] = row.split('\x1f')
     return { hash, parents: parents.split(' ').filter(Boolean), author, time: time * 1000,
-      refs: refs.split(', ').filter((r) => r && !r.endsWith('/HEAD')), subject: subject.replace(/\x1e$/, '') }
+      // 지금 브랜치만 볼 때는 다른 브랜치 이름표(와 그 가지)를 빼고 HEAD와 태그만 남긴다.
+      refs: refs.split(', ').filter((r) => r && !r.endsWith('/HEAD') && (all || r.startsWith('HEAD') || r.startsWith('tag: '))), subject: subject.replace(/\x1e$/, '') }
   }))
 }
 
