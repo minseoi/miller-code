@@ -164,7 +164,11 @@ async function openSessions(dir, current, names) {
 
 function countCards(session) {
   const cards = readCards(boardsDir(), session)
-  return { decisions: cards.filter((c) => c.status === 'needs_decision').length, unread: cards.filter((c) => c.status === 'done' && !c.read).length }
+  const count = (f) => cards.filter(f).length
+  return {
+    waiting: count((c) => c.status === 'waiting'), working: count((c) => c.status === 'working'), done: count((c) => c.status === 'done'),
+    decisions: count((c) => c.status === 'needs_decision'), unread: count((c) => c.status === 'done' && !c.read),
+  }
 }
 
 // 작업 공간 목록의 배지. 공간마다 그 폴더 세션들의 카드 수를 더한다.

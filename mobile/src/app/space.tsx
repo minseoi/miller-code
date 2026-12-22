@@ -134,8 +134,11 @@ function SessionRow({ session, space, onMenu }: { session: Session; space: strin
           <Text style={styles.title} numberOfLines={2}>{session.title}</Text>
           <View style={styles.info}>
             <Text style={styles.muted}>{time.format(session.updatedAt)}</Text>
-            {session.decisions > 0 && <Text style={[styles.badge, { color: color.accent, borderColor: color.accent }]}>결정 필요 {session.decisions}</Text>}
-            {session.unread > 0 && <Text style={[styles.badge, { color: color.done, borderColor: color.done }]}>완료 {session.unread}</Text>}
+            {session.waiting > 0 && <Text style={styles.badge}>대기 {session.waiting}</Text>}
+            {session.working > 0 && <Text style={styles.badge}>작업 중 {session.working}</Text>}
+            {session.done > 0 && <Text style={styles.badge}>완료 {session.done}</Text>}
+            {session.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>{session.unread}</Text>}
+            {session.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent }]}>{session.decisions}</Text>}
           </View>
         </Pressable>
       </Link>
@@ -169,5 +172,6 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   title: { fontSize: 16, color: color.text },
   info: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   muted: { fontSize: 13, color: color.muted },
-  badge: { fontSize: 12, paddingHorizontal: 7, borderWidth: 1, borderRadius: 9, overflow: 'hidden' },
+  badge: { fontSize: 12, paddingHorizontal: 7, borderWidth: 1, borderRadius: 9, overflow: 'hidden', color: color.muted, borderColor: color.muted },
+  circle: { minWidth: 20, paddingHorizontal: 6, borderRadius: 10, lineHeight: 20, textAlign: 'center', fontSize: 12, fontWeight: '600', color: color.bg, overflow: 'hidden' },
 })

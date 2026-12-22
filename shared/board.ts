@@ -14,7 +14,7 @@ export type Card = {
   result?: string
   read?: boolean
 }
-export type Session = { id: string; title: string; updatedAt: number; decisions: number; unread: number; epic?: string | null }
+export type Session = { id: string; title: string; updatedAt: number; waiting: number; working: number; done: number; decisions: number; unread: number; epic?: string | null }
 export type Epic = { id: string; title: string; closed?: boolean }
 
 // 표시 순서대로

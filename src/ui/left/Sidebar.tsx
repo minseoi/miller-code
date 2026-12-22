@@ -59,8 +59,8 @@ function Spaces() {
               }}
             >
               <span className="space-name">{space.name}</span>
-              {!!counts[space.path]?.decisions && <span className="badge decision">결정 필요 {counts[space.path].decisions}</span>}
-              {!!counts[space.path]?.unread && <span className="badge done">완료 {counts[space.path].unread}</span>}
+              {!!counts[space.path]?.unread && <span className="dot done" title="안 읽은 완료">{counts[space.path].unread}</span>}
+              {!!counts[space.path]?.decisions && <span className="dot decision" title="결정 필요">{counts[space.path].decisions}</span>}
             </button>
           </li>
         ))}

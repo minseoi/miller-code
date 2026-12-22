@@ -32,8 +32,8 @@ export default function Spaces() {
           <Link href={{ pathname: '/space', params: { path: item.path, name: item.name } }} asChild>
             <Pressable style={styles.space}>
               <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
-              {item.decisions > 0 && <Text style={[styles.badge, { color: color.accent, borderColor: color.accent }]}>결정 필요 {item.decisions}</Text>}
-              {item.unread > 0 && <Text style={[styles.badge, { color: color.done, borderColor: color.done }]}>완료 {item.unread}</Text>}
+              {item.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>{item.unread}</Text>}
+              {item.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent }]}>{item.decisions}</Text>}
             </Pressable>
           </Link>
         )}
@@ -48,5 +48,5 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   notice: { padding: 16, color: color.muted, textAlign: 'center' },
   space: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 14, borderRadius: 8, backgroundColor: color.bar },
   name: { flex: 1, fontSize: 16, color: color.text },
-  badge: { fontSize: 12, paddingHorizontal: 7, borderWidth: 1, borderRadius: 9, overflow: 'hidden' },
+  circle: { minWidth: 20, paddingHorizontal: 6, borderRadius: 10, lineHeight: 20, textAlign: 'center', fontSize: 12, fontWeight: '600', color: color.bg, overflow: 'hidden' },
 })
