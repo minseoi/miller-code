@@ -1,4 +1,6 @@
-// 오른쪽 사이드바: 파일과 Git 탭
+// 오른쪽 사이드바: 파일, 변경, 그래프 탭
+
+const RIGHT_TABS = ['files', 'git', 'graph']
 
 function showRight(open) {
   $('right').hidden = !open
@@ -8,19 +10,19 @@ function showRight(open) {
   refreshGit()
 }
 
-function showRightTab(name) {
-  for (const tab of ['files', 'git']) {
+// remember가 false면 저장소가 아니어서 잠시 파일 탭으로 돌린 것이라 고른 탭을 바꿔 적지 않는다
+function showRightTab(name, remember = true) {
+  for (const tab of RIGHT_TABS) {
     $(tab).hidden = tab !== name
     $(`${tab}-tab`).setAttribute('aria-selected', tab === name)
   }
-  localStorage.setItem('rightTab', name)
+  if (remember) localStorage.setItem('rightTab', name)
   refreshFiles()
   refreshGit()
 }
 
 $('toggle-right').onclick = () => showRight($('right').hidden)
-$('files-tab').onclick = () => showRightTab('files')
-$('git-tab').onclick = () => showRightTab('git')
+for (const tab of RIGHT_TABS) $(`${tab}-tab`).onclick = () => showRightTab(tab)
 makeResizable($('right-resizer'), $('right'), 'rightWidth', (x) => innerWidth - x)
-showRightTab(localStorage.getItem('rightTab') === 'git' ? 'git' : 'files')
+showRightTab(RIGHT_TABS.includes(localStorage.getItem('rightTab')) ? localStorage.getItem('rightTab') : 'files')
 showRight(localStorage.getItem('rightOpen') === '1')

@@ -79,3 +79,56 @@ test('그래프의 선이 갈라졌다가 합쳐진다', () => {
     { column: 1, top: [1], pass: [], bottom: [] },
   ])
 })
+
+test('전부 커밋, 되돌리기, 동기화, 커밋의 파일', async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-')))
+  t.after(() => fs.rmSync(root, { recursive: true }))
+  fs.writeFileSync(path.join(root, 'config'), '[user]\nname = 시험\nemail = t@example.com\n[init]\ndefaultBranch = main\n[pull]\nrebase = false\n')
+  Object.assign(process.env, { GIT_CONFIG_GLOBAL: path.join(root, 'config'), GIT_CONFIG_NOSYSTEM: '1', GIT_CEILING_DIRECTORIES: root })
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' })
+  const [a, b, remote] = ['a', 'b', 'remote.git'].map((name) => path.join(root, name))
+  const write = (dir, name, text) => fs.writeFileSync(path.join(dir, name), text)
+  const files = async (dir) => (await actions.load(dir, 100)).files.map((f) => `${f.index ?? '.'}${f.work} ${f.path}`).sort()
+
+  git(root, 'init', '-q', a)
+  write(a, 'a.txt', '1\n')
+  await actions.commit(a, '처음', true) // 스테이지한 게 없어도 새 파일까지 모두 커밋
+  assert.deepEqual(await files(a), [])
+
+  write(a, 'a.txt', '2\n')
+  await actions.stage(a, ['a.txt'])
+  write(a, 'a.txt', '3\n')
+  fs.mkdirSync(path.join(a, '새 폴더'))
+  write(a, '새 폴더/x.txt', 'x')
+  assert.deepEqual(await files(a), ['.U 새 폴더/', 'MM a.txt'])
+  const trashed = []
+  await actions.discard(a, ['a.txt', '새 폴더/'], async (file) => { trashed.push(path.relative(a, file)); fs.rmSync(file, { recursive: true }) })
+  assert.deepEqual([await files(a), trashed], [['M. a.txt'], ['새 폴더']]) // 스테이지한 2는 남는다
+  assert.equal(fs.readFileSync(path.join(a, 'a.txt'), 'utf8'), '2\n')
+  await actions.commit(a, '둘째')
+
+  git(a, 'mv', 'a.txt', 'b.txt')
+  write(a, 'c.txt', 'c')
+  await actions.commit(a, '셋째', true)
+  const [third, second, first] = (await actions.load(a, 10)).commits
+  assert.deepEqual(await actions.commitFiles(a, first.hash), [{ state: 'A', path: 'a.txt' }])
+  assert.deepEqual(await actions.commitFiles(a, third.hash), [{ state: 'R', from: 'a.txt', path: 'b.txt' }, { state: 'A', path: 'c.txt' }])
+  assert.equal(second.subject, '둘째')
+  await assert.rejects(actions.commitFiles(a, '--all'), /올바르지 않습니다/)
+
+  git(root, 'init', '-q', '--bare', remote)
+  git(a, 'remote', 'add', 'origin', remote)
+  await actions.sync(a) // 원격 브랜치가 없으면 올린다
+  assert.equal((await actions.load(a, 1)).upstream, 'origin/main')
+  git(root, 'clone', '-q', remote, b)
+  write(b, 'd.txt', 'd')
+  await actions.commit(b, 'b에서', true)
+  await actions.sync(b) // 보낼 것만 있으면 푸시
+  write(a, 'e.txt', 'e')
+  await actions.commit(a, 'a에서', true)
+  assert.deepEqual([(await actions.load(a, 1)).ahead, (await actions.load(a, 1)).behind], [1, 0]) // 아직 b의 커밋을 모른다
+  await actions.sync(a) // 페치하고, 받아 합친 뒤 보낸다
+  const state = await actions.load(a, 1)
+  assert.deepEqual([state.ahead, state.behind], [0, 0])
+  assert.ok(fs.existsSync(path.join(a, 'd.txt')))
+})

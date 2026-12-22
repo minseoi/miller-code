@@ -1,5 +1,6 @@
 // 작업 폴더의 Git. 사용자의 git과 설정을 그대로 쓰고, 실패하면 git이 낸 메시지를 그대로 던진다.
 const { execFile } = require('node:child_process')
+const path = require('node:path')
 
 const NETWORK_TIMEOUT = 120000
 
@@ -33,14 +34,15 @@ function parseStatus(text) {
     else if (row === '# branch.oid (initial)') status.empty = true
     else if (row.startsWith('# branch.upstream ')) status.upstream = row.slice(18)
     else if (row.startsWith('# branch.ab ')) [status.ahead, status.behind] = row.slice(12).split(' ').map((n) => Math.abs(n))
-    else if (row[0] === '?') status.files.push({ path: row.slice(2), state: 'U', staged: false, unstaged: true })
+    else if (row[0] === '?') status.files.push({ path: row.slice(2), state: 'U', work: 'U', staged: false, unstaged: true })
     else if ('12u'.includes(row[0] || ' ')) {
       // 경로 앞에 있는 칸 수가 종류마다 다르다. 경로에는 빈칸이 있을 수 있다.
       const [, index, work] = row.match(/^. (.)(.)/)
       const path = row.split(' ').slice({ 1: 8, 2: 9, u: 10 }[row[0]]).join(' ')
+      // index: 스테이지된 쪽 상태, work: 아직 스테이지하지 않은 쪽 상태 ('.'은 바뀐 것 없음)
       const file = row[0] === 'u'
-        ? { path, state: 'C', staged: false, unstaged: true }
-        : { path, state: index === '.' ? work : index, staged: index !== '.', unstaged: work !== '.' }
+        ? { path, state: 'C', work: 'C', staged: false, unstaged: true }
+        : { path, state: index === '.' ? work : index, index, work, staged: index !== '.', unstaged: work !== '.' }
       if (row[0] === '2') file.from = rows[++i]
       status.files.push(file)
     }
@@ -97,6 +99,22 @@ async function rootOf(folder) {
   return (await run(folder, ['rev-parse', '--show-toplevel'])).replace(/\n$/, '')
 }
 
+const commitHash = (hash) => {
+  if (!/^[0-9a-f]{4,64}$/.test(hash)) throw new Error('커밋이 올바르지 않습니다')
+  return hash
+}
+
+// name-status -z 출력: 상태, 경로(이름 바뀜이면 옛 경로, 새 경로) 순서
+function parseNameStatus(text) {
+  const parts = text.split('\0').filter(Boolean)
+  const files = []
+  for (let i = 0; i < parts.length; i++) {
+    const state = parts[i][0]
+    files.push('RC'.includes(state) ? { state, from: parts[++i], path: parts[++i] } : { state, path: parts[++i] })
+  }
+  return files
+}
+
 const branchName = (name) => {
   if (typeof name !== 'string' || !name || name.startsWith('-')) throw new Error('브랜치 이름이 올바르지 않습니다')
   return name
@@ -118,7 +136,35 @@ const actions = {
   },
   stage: async (folder, paths) => { await run(await rootOf(folder), ['add', '-A', '--', ...paths]) },
   unstage: async (folder, paths) => { await run(await rootOf(folder), ['reset', '-q', '--', ...paths]) },
-  commit: async (folder, message) => { await run(folder, ['commit', '-F', '-'], { input: message }) },
+  // all이면 스테이지하지 않은 변경까지 모두 넣고 커밋한다
+  async commit(folder, message, all) {
+    if (all) await run(await rootOf(folder), ['add', '-A'])
+    await run(folder, ['commit', '-F', '-'], { input: message })
+  },
+  // 작업 중인 변경을 버린다. 스테이지한 내용은 남기고, 새 파일은 휴지통으로 보낸다.
+  async discard(folder, paths, trash = (file) => require('electron').shell.trashItem(file)) {
+    const root = await rootOf(folder)
+    const untracked = (await run(root, ['ls-files', '--others', '--exclude-standard', '--directory', '-z', '--', ...paths])).split('\0').filter(Boolean)
+    const tracked = paths.filter((p) => !untracked.includes(p))
+    if (tracked.length) await run(root, ['restore', '--worktree', '--', ...tracked])
+    for (const file of untracked) await trash(path.join(root, file))
+  },
+  // 원격 소식을 받은 뒤 받을 게 있으면 풀, 보낼 게 있으면 푸시. 원격 브랜치가 없으면 올린다.
+  async sync(folder) {
+    const status = async () => parseStatus(await run(folder, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=no']))
+    if (!(await status()).upstream) return actions.push(folder)
+    await actions.fetch(folder)
+    if ((await status()).behind) await actions.pull(folder)
+    if ((await status()).ahead) await actions.push(folder)
+  },
+  // 커밋에서 바뀐 파일. 병합 커밋은 첫 부모와 비교한다.
+  async commitFiles(folder, hash) {
+    const root = await rootOf(folder)
+    const [, parent] = (await run(root, ['rev-list', '--parents', '-n', '1', commitHash(hash)])).trim().split(' ')
+    return parseNameStatus(parent
+      ? await run(root, ['diff', '-M', '--name-status', '-z', parent, hash])
+      : await run(root, ['diff-tree', '-r', '--root', '--no-commit-id', '--name-status', '-z', hash]))
+  },
   fetch: async (folder) => { await run(folder, ['fetch', '--all'], { timeout: NETWORK_TIMEOUT }) },
   pull: async (folder) => { await run(folder, ['pull'], { timeout: NETWORK_TIMEOUT }) },
   async push(folder) {

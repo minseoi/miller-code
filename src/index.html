@@ -65,7 +65,8 @@
         <div id="right-resizer" class="resizer" role="separator" aria-orientation="vertical" aria-label="오른쪽 사이드바 너비 조절" tabindex="0"></div>
         <div class="side-tabs" role="tablist">
           <button id="files-tab" role="tab" aria-controls="files">파일</button>
-          <button id="git-tab" role="tab" aria-controls="git">Git</button>
+          <button id="git-tab" role="tab" aria-controls="git">변경</button>
+          <button id="graph-tab" role="tab" aria-controls="graph">그래프</button>
         </div>
         <div id="files" role="tabpanel" aria-labelledby="files-tab">
           <p id="file-error" role="alert"></p>
@@ -73,25 +74,36 @@
         </div>
         <div id="git" role="tabpanel" aria-labelledby="git-tab" hidden>
           <p id="git-error" role="alert" hidden></p>
-          <p id="git-none" hidden>Git 저장소가 아닙니다</p>
           <div id="git-view" hidden>
             <div class="git-bar">
-              <button id="git-branch" popovertarget="branch-menu"><span id="git-branch-name"></span></button>
-              <button id="git-fetch">페치</button>
-              <button id="git-pull">풀</button>
-              <button id="git-push">푸시</button>
+              <button id="git-branch" popovertarget="branch-menu" title="브랜치">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 3-7 2-7 4"/></svg>
+                <span id="git-branch-name"></span>
+              </button>
+              <button id="git-sync"></button>
+              <button id="git-actions" class="icon" popovertarget="git-menu" aria-label="원격 작업" title="원격 작업">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/></svg>
+              </button>
             </div>
-            <h3><label><input id="git-all" type="checkbox"> 변경 내역<span id="git-count" class="count"></span></label></h3>
-            <ul id="git-files"></ul>
             <div class="git-commit">
-              <textarea id="git-message" rows="2" placeholder="커밋 메시지" aria-label="커밋 메시지"></textarea>
+              <textarea id="git-message" rows="1" placeholder="커밋 메시지" aria-label="커밋 메시지"></textarea>
               <button id="git-commit" class="primary">커밋</button>
             </div>
-            <h3>로그</h3>
-            <div id="git-log">
-              <ol id="git-commits"></ol>
-              <button id="git-more" hidden>더 보기</button>
+            <div id="git-changes">
+              <section id="git-staged-group">
+                <h3><button class="group" aria-expanded="true">스테이지됨<span id="git-staged-count" class="count"></span></button><button id="git-unstage-all" class="icon row-action" aria-label="모두 빼기" title="모두 빼기">−</button></h3>
+                <ul id="git-staged"></ul>
+              </section>
+              <section id="git-unstaged-group">
+                <h3><button class="group" aria-expanded="true">변경<span id="git-unstaged-count" class="count"></span></button><button id="git-stage-all" class="icon row-action" aria-label="모두 넣기" title="모두 넣기">+</button></h3>
+                <ul id="git-unstaged"></ul>
+              </section>
             </div>
+          </div>
+          <div id="git-menu" class="menu" popover>
+            <button id="git-fetch">페치</button>
+            <button id="git-pull">풀</button>
+            <button id="git-push">푸시</button>
           </div>
           <div id="branch-menu" class="menu" popover>
             <div id="branch-list"></div>
@@ -100,6 +112,10 @@
               <button>만들기</button>
             </form>
           </div>
+        </div>
+        <div id="graph" role="tabpanel" aria-labelledby="graph-tab" hidden>
+          <ol id="git-commits"></ol>
+          <button id="git-more" hidden>더 보기</button>
         </div>
       </aside>
     </div>

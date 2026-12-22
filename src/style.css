@@ -34,7 +34,7 @@ h2 { font-size: 14px; }
 body::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: var(--titlebar); -webkit-app-region: drag; }
 button, .tabs, .resizer, #float, dialog { -webkit-app-region: no-drag; }
 #brand { position: absolute; z-index: 1; top: 9px; left: calc(var(--window-buttons) + 8px); display: flex; align-items: center; }
-#brand span { width: 48px; font-weight: 600; }
+#brand span { margin-right: 8px; white-space: nowrap; font-weight: 600; }
 
 /* 시작 화면 */
 #welcome { height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; }
@@ -127,7 +127,7 @@ footer { flex: none; display: flex; align-items: center; justify-content: flex-e
 .rich .selectedCell { background: #3d4652; }
 #no-terminal { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
 
-#sidebar[hidden] + #main header { padding-left: calc(var(--window-buttons) + 92px); }
+#sidebar[hidden] + #main header { padding-left: calc(var(--window-buttons) + 136px); }
 #sidebar { position: relative; flex: none; display: flex; flex-direction: column; padding-top: var(--titlebar); width: clamp(200px, var(--width, 300px), 100vw - 360px); background: var(--bar); border-right: 1px solid var(--line); }
 .resizer { position: absolute; z-index: 1; top: 0; bottom: 0; right: -4px; width: 7px; cursor: col-resize; touch-action: none; }
 .resizer::after { content: ""; position: absolute; inset: 0 2px; }
@@ -142,7 +142,7 @@ footer { flex: none; display: flex; align-items: center; justify-content: flex-e
 #help-menu { position-anchor: --help; bottom: calc(anchor(top) + 6px); left: anchor(left); }
 #apply-update:disabled { opacity: .45; pointer-events: none; }
 #session-view h2 { padding: 14px 16px 8px; }
-#files, #git { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#files, #git, #graph { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* 제목 표시줄 높이에 맞추고, 오른쪽 끝의 사이드바 버튼 자리를 비운다 */
 .side-tabs { flex: none; display: flex; gap: 2px; height: var(--titlebar); padding: 0 calc(var(--window-buttons-right) + 44px) 0 12px; border-bottom: 1px solid var(--line); }
 .side-tabs button { padding: 2px 8px 0; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); }
@@ -178,37 +178,66 @@ footer { flex: none; display: flex; align-items: center; justify-content: flex-e
 #body:has(#right:not([hidden])) #sidebar { max-width: calc(100vw - 600px); }
 #right { position: relative; flex: none; display: flex; flex-direction: column; width: clamp(260px, var(--width, 340px), 50vw); background: var(--bar); border-left: 1px solid var(--line); }
 #right-resizer { left: -4px; right: auto; }
-#git-none { padding: 14px 16px; color: var(--muted); }
 #git-error { flex: none; max-height: 30%; margin: 8px 12px 0; overflow-y: auto; white-space: pre-wrap; font-size: 12px; color: #f0857d; user-select: text; }
 #git-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#git-view h3 { flex: none; padding: 10px 14px 6px; font-size: 13px; }
-#git-view label { display: flex; align-items: center; }
-#git input[type="checkbox"] { flex: none; margin: 0 8px 0 0; accent-color: var(--accent); }
 #git :disabled { opacity: .5; pointer-events: none; }
-.git-bar { flex: none; display: flex; gap: 4px; padding: 10px 12px 4px; }
-.git-bar button { flex: none; padding: 5px 9px; background: var(--raised); }
-.git-bar button:hover { background: var(--hover); }
-.git-bar #git-branch { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; anchor-name: --branch; }
-#git-files { flex: 0 1 auto; min-height: 0; max-height: 34vh; overflow-y: auto; list-style: none; padding: 0 6px; }
-#git-files label { gap: 0; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
-#git-files label:hover { background: var(--hover); }
+.git-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 8px 8px 4px 10px; }
+.git-bar button { flex: none; display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.git-bar button:hover { color: var(--text); }
+.git-bar #git-branch { flex: 0 1 auto; min-width: 0; color: var(--text); anchor-name: --branch; }
+#git-branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#git-branch svg { flex: none; color: var(--muted); }
+#git-sync { margin-left: auto; }
+#git-actions { width: 28px; padding: 0; justify-content: center; anchor-name: --git-actions; }
+#git-menu { position-anchor: --git-actions; top: calc(anchor(bottom) + 4px); right: anchor(right); }
+.git-commit { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 10px; }
+.git-commit textarea { width: 100%; max-height: 140px; padding: 6px 10px; field-sizing: content; resize: none; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.git-commit textarea:focus { outline: none; border-color: var(--accent); }
+.git-commit .primary { padding: 5px 16px; }
+#git-changes { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 8px; border-top: 1px solid var(--line); }
+#git-changes h3 { display: flex; align-items: center; margin-top: 6px; padding-right: 4px; font-size: 12px; font-weight: 600; }
+#git-changes .group { flex: 1; display: flex; align-items: center; gap: 6px; padding: 4px 6px; text-align: left; }
+#git-changes .group:hover { background: none; }
+#git-changes .group::before { content: ""; width: 5px; height: 5px; margin: 0 3px 2px 2px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+#git-changes .group[aria-expanded="false"]::before { transform: rotate(-45deg); }
+#git-changes .group[aria-expanded="false"] + .row-action, #git-changes h3:has(.group[aria-expanded="false"]) + ul { display: none; }
+#git-changes ul { list-style: none; padding: 0; }
+#git-changes li { display: flex; align-items: center; height: 24px; padding: 0 4px 0 22px; border-radius: 4px; }
+#git-changes li:hover, #git-changes li:focus-within { background: var(--hover); }
+.file-line { flex: 1; min-width: 0; display: flex; align-items: center; white-space: nowrap; }
 .file-name { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
 .file-dir { flex: 1; min-width: 0; margin: 0 8px 0 6px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted); }
-.state { font: 12px Menlo, Consolas, monospace; color: var(--accent); }
+.state { flex: none; width: 14px; text-align: center; font: 12px Menlo, Consolas, monospace; color: var(--accent); }
 .state-U, .state-A { color: var(--done); }
 .state-D, .state-C { color: #f0857d; }
-.git-commit { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 12px; border-bottom: 1px solid var(--line); }
-.git-commit textarea { width: 100%; max-height: 140px; padding: 7px 10px; field-sizing: content; min-height: 52px; resize: none; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
-#git-log { flex: 1; min-height: 0; overflow-y: auto; }
-#git-commits { list-style: none; padding: 0 12px 0 10px; }
-#git-commits li { display: flex; gap: 8px; height: 44px; }
-#git-commits svg { flex: none; max-width: 40%; fill: none; stroke-width: 1.6; }
-.commit-text { flex: 1; min-width: 0; align-self: center; }
-.commit-subject, .commit-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.commit-info { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
-.commit-meta { min-width: 0; }
-.ref { flex: 0 1 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; line-height: 16px; font-size: 11px; }
-.ref.head { color: var(--accent); border-color: currentColor; }
+/* 줄의 단추는 마우스를 올리거나 키보드로 들어왔을 때만 보인다 */
+.row-action { width: 22px; height: 22px; font-size: 15px; border-radius: 4px; }
+.row-actions { flex: none; display: flex; margin-right: 2px; opacity: 0; }
+#git-changes li:hover .row-actions, #git-changes li:focus-within .row-actions { opacity: 1; }
+h3 .row-action { opacity: 0; }
+h3:hover .row-action, h3:focus-within .row-action { opacity: 1; }
+
+/* 그래프 탭 */
+#graph { flex: 1; min-height: 0; overflow-y: auto; container-type: inline-size; }
+#git-commits { list-style: none; padding: 6px 0; }
+.commit { display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 10px 0 8px; border-radius: 0; text-align: left; white-space: nowrap; }
+.commit[aria-expanded="true"] { background: var(--raised); }
+#git-commits svg { flex: none; fill: none; stroke-width: 1.6; }
+.commit-subject { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; }
+.refs { flex: 0 10 auto; min-width: 0; display: flex; gap: 4px; overflow: hidden; }
+.ref { flex: 0 1 auto; min-width: 20px; overflow: hidden; text-overflow: ellipsis; padding: 0 5px; border-radius: 4px; background: var(--raised); line-height: 16px; font-size: 11px; color: var(--muted); }
+.ref.head { background: none; box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.ref.tag { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.commit-author { display: none; flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted); }
+.commit-time { flex: none; margin-left: auto; padding-left: 4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@container (min-width: 440px) { .commit-author { display: block; margin-left: auto; } .commit-author + .commit-time { margin-left: 0; } }
+/* 펼친 커밋의 파일. 왼쪽 그래프 선은 이어 그린다 */
+.commit-files { display: flex; gap: 8px; padding: 0 10px 4px 8px; background: var(--raised); }
+.commit-files svg { width: var(--graph); height: auto; }
+.commit-files ul { flex: 1; min-width: 0; list-style: none; padding: 2px 0; }
+.commit-files li { display: flex; height: 22px; align-items: center; font-size: 12px; }
+.commit-files .muted { color: var(--muted); }
+.commit-files .error { color: #f0857d; white-space: normal; height: auto; }
 #git-more { width: calc(100% - 24px); margin: 4px 12px 12px; padding: 6px; color: var(--muted); }
 #branch-menu { position-anchor: --branch; top: calc(anchor(bottom) + 4px); left: anchor(left); width: 240px; }
 #branch-list { max-height: 50vh; overflow-y: auto; }
