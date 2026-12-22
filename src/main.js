@@ -72,8 +72,8 @@ function createWindow() {
     backgroundColor: windowColors().background,
     // 제목 표시줄 자리까지 화면을 쓰고, 창 버튼 위치는 CSS의 env(titlebar-area-*)로 받는다.
     titleBarStyle: 'hidden',
-    titleBarOverlay: { height: 42, ...windowColors().overlay },
-    trafficLightPosition: { x: 14, y: 16 },
+    titleBarOverlay: { height: 34, ...windowColors().overlay },
+    trafficLightPosition: { x: 12, y: 10 },
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

@@ -17,7 +17,7 @@
   --on-accent: #221604;
   --faint: rgb(255 255 255 / .04);
   --gutter: #6d747d;
-  --titlebar: 42px;
+  --titlebar: 34px;
   --window-buttons: env(titlebar-area-x, 0px);
   --window-buttons-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   font: 13px/1.5 -apple-system, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
@@ -62,7 +62,7 @@ h2 { font-size: 14px; }
 #root { height: 100%; }
 body::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: var(--titlebar); -webkit-app-region: drag; }
 button, .tabs, .resizer, #float, dialog { -webkit-app-region: no-drag; }
-#brand { position: absolute; z-index: 1; top: 9px; left: calc(var(--window-buttons) + 8px); display: flex; align-items: center; }
+#brand { position: absolute; z-index: 1; top: 7px; left: calc(var(--window-buttons) + 8px); display: flex; align-items: center; }
 #brand span { margin-right: 8px; white-space: nowrap; font-weight: 600; }
 
 /* 시작 화면 */
@@ -71,7 +71,7 @@ button, .tabs, .resizer, #float, dialog { -webkit-app-region: no-drag; }
 #workspace { height: 100%; display: flex; flex-direction: column; }
 header { flex: none; display: flex; align-items: center; gap: 6px; height: var(--titlebar); padding: 0 8px; background: var(--bar); border-bottom: 1px solid var(--line); }
 /* 활성 탭은 터미널과 같은 배경으로 헤더 아래 선을 1px 덮어 이어진 것처럼 보이게 한다 */
-.tabs { align-self: flex-end; height: 37px; margin-bottom: -1px; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs { align-self: flex-end; height: calc(var(--titlebar) - 5px); margin-bottom: -1px; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .tab { flex: none; display: flex; align-items: center; padding-right: 6px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; color: var(--muted); }
 .tab:hover { background: var(--raised); }
 .tab.active { background: var(--bg); border-color: var(--line); color: var(--text); }
