@@ -131,9 +131,16 @@ handle('spaces:counts', (_e, folders) => Promise.all(folders.map(async (dir) => 
 // 사이드바와 탭 이름이 어긋나지 않도록 한 번에 함께 돌려준다. dir은 휴대폰이 다른 작업 공간을 볼 때만 넘어온다.
 handle('sessions:list', async (_e, dir = folder) => {
   const names = readNames(namesFile())
-  const tabs = await Promise.all([...currentSessions()].map(async ([id, session]) =>
+  const current = currentSessions()
+  const tabs = await Promise.all([...current].map(async ([id, session]) =>
     [id, { session: session.id, title: titleOf(names, session.id, await findSession(session)) }]))
-  const sessions = (dir ? await listSessions(dir, names) : []).map((session) => ({ ...session, ...countCards(session.id) }))
+  const listed = dir ? await listSessions(dir, names) : []
+  // 대화 파일은 첫 메시지 뒤에 생기므로, 탭에 열린 새 세션은 따로 넣어 바로 보이게 한다.
+  for (const session of current.values()) {
+    if (!dir || session.cwd?.normalize('NFC') !== dir.normalize('NFC') || listed.some((s) => s.id === session.id)) continue
+    listed.unshift({ id: session.id, title: titleOf(names, session.id, null) || '새 세션', updatedAt: Date.now() })
+  }
+  const sessions = listed.map((session) => ({ ...session, ...countCards(session.id) }))
   // 확인할 것이 있는 세션을 위로 올린다. 결정 필요 → 안 읽은 완료 → 나머지, 같은 무리 안에서는 최신순 그대로.
   const rank = (s) => (s.decisions ? 0 : s.unread ? 1 : 2)
   sessions.sort((a, b) => rank(a) - rank(b))

@@ -108,6 +108,8 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
 const claudeProgram = () => localStorage.getItem('claudeProgram') || 'claude'
 export const newClaude = (epic?: string, resume?: string) => {
   const program = claudeProgram()
+  // Claude가 세션을 등록하는 데 1~2초 걸리니, 5초 주기를 기다리지 않고 목록을 한 번 더 읽는다.
+  setTimeout(refreshSessions, 2000)
   return newTab({ kind: 'Claude', epic, resume, command: /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program })
 }
 
