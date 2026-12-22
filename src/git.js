@@ -1,0 +1,136 @@
+// 작업 폴더의 Git. 사용자의 git과 설정을 그대로 쓰고, 실패하면 git이 낸 메시지를 그대로 던진다.
+const { execFile } = require('node:child_process')
+
+const NETWORK_TIMEOUT = 120000
+
+function run(cwd, args, { input, timeout } = {}) {
+  const env = {
+    ...process.env,
+    LANGUAGE: 'en', // 저장소가 아니라는 메시지를 알아볼 수 있게 한다
+    GIT_LITERAL_PATHSPECS: '1', // 파일 이름의 *나 [를 패턴으로 읽지 않는다
+    GIT_OPTIONAL_LOCKS: '0', // 자동 새로고침이 터미널의 git과 잠금을 다투지 않게 한다
+    // 입력할 터미널이 없으므로 암호나 편집기를 기다리며 멈추지 않고 바로 실패하거나 기본값을 쓴다.
+    GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', SSH_ASKPASS: '/usr/bin/false', SSH_ASKPASS_REQUIRE: 'force',
+  }
+  return new Promise((resolve, reject) => {
+    const child = execFile('git', args, { cwd, env, timeout, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (!err) return resolve(stdout)
+      if (err.code === 'ENOENT') return reject(new Error('git을 찾을 수 없습니다'))
+      if (err.killed) return reject(new Error('응답이 없어 중단했습니다'))
+      reject(new Error((stderr || stdout).trim() || err.message))
+    })
+    child.stdin.on('error', () => {}) // git이 입력을 읽기 전에 끝난 경우. 결과는 위에서 처리한다
+    child.stdin.end(input)
+  })
+}
+
+function parseStatus(text) {
+  const status = { branch: '', upstream: null, ahead: 0, behind: 0, empty: false, files: [] }
+  const rows = text.split('\0')
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    if (row.startsWith('# branch.head ')) status.branch = row.slice(14)
+    else if (row === '# branch.oid (initial)') status.empty = true
+    else if (row.startsWith('# branch.upstream ')) status.upstream = row.slice(18)
+    else if (row.startsWith('# branch.ab ')) [status.ahead, status.behind] = row.slice(12).split(' ').map((n) => Math.abs(n))
+    else if (row[0] === '?') status.files.push({ path: row.slice(2), state: 'U', staged: false, unstaged: true })
+    else if ('12u'.includes(row[0] || ' ')) {
+      // 경로 앞에 있는 칸 수가 종류마다 다르다. 경로에는 빈칸이 있을 수 있다.
+      const [, index, work] = row.match(/^. (.)(.)/)
+      const path = row.split(' ').slice({ 1: 8, 2: 9, u: 10 }[row[0]]).join(' ')
+      const file = row[0] === 'u'
+        ? { path, state: 'C', staged: false, unstaged: true }
+        : { path, state: index === '.' ? work : index, staged: index !== '.', unstaged: work !== '.' }
+      if (row[0] === '2') file.from = rows[++i]
+      status.files.push(file)
+    }
+  }
+  return status
+}
+
+// 커밋마다 그래프에서 놓일 칸과 이어질 선을 정한다. 커밋은 자식이 부모보다 먼저 와야 한다.
+// top: 위에서 이 커밋으로 모이는 칸, pass: 그냥 지나가는 칸, bottom: 이 커밋에서 부모로 나가는 칸
+function layoutGraph(commits) {
+  let lanes = [] // 칸마다 다음에 나올 커밋
+  const free = () => {
+    const i = lanes.indexOf(null)
+    return i < 0 ? lanes.length : i
+  }
+  return commits.map((commit) => {
+    const top = lanes.flatMap((hash, i) => (hash === commit.hash ? [i] : []))
+    const pass = lanes.flatMap((hash, i) => (hash && hash !== commit.hash ? [i] : []))
+    const column = top[0] ?? free()
+    lanes = lanes.map((hash) => (hash === commit.hash ? null : hash))
+    if (column === lanes.length) lanes.push(null)
+    const bottom = commit.parents.map((parent, n) => {
+      let lane = lanes.indexOf(parent)
+      if (lane < 0) lane = n === 0 ? column : free()
+      lanes[lane] = parent
+      return lane
+    })
+    while (lanes.length && !lanes.at(-1)) lanes.pop()
+    return { ...commit, column, top, pass, bottom }
+  })
+}
+
+async function log(root, limit) {
+  const out = await run(root, ['log', '--branches', '--remotes', '--tags', 'HEAD', '--date-order', `--max-count=${limit}`,
+    '--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e'])
+  return layoutGraph(out.split('\x1e\n').filter(Boolean).map((row) => {
+    const [hash, parents, author, time, refs, subject] = row.split('\x1f')
+    return { hash, parents: parents.split(' ').filter(Boolean), author, time: time * 1000,
+      refs: refs.split(', ').filter((r) => r && !r.endsWith('/HEAD')), subject: subject.replace(/\x1e$/, '') }
+  }))
+}
+
+async function branches(root) {
+  const out = await run(root, ['for-each-ref', '--sort=-committerdate', '--format=%(refname) %(symref)', 'refs/heads', 'refs/remotes'])
+  const refs = out.split('\n').filter((r) => r.endsWith(' ')).map((r) => r.trim())
+  const local = refs.filter((r) => r.startsWith('refs/heads/')).map((r) => r.slice(11))
+  // 이미 받아 둔 브랜치는 원격 쪽을 따로 보여 주지 않는다.
+  const remote = refs.filter((r) => r.startsWith('refs/remotes/')).map((r) => r.slice(13))
+    .filter((r) => !local.includes(r.slice(r.indexOf('/') + 1)))
+  return { local, remote }
+}
+
+async function rootOf(folder) {
+  return (await run(folder, ['rev-parse', '--show-toplevel'])).replace(/\n$/, '')
+}
+
+const branchName = (name) => {
+  if (typeof name !== 'string' || !name || name.startsWith('-')) throw new Error('브랜치 이름이 올바르지 않습니다')
+  return name
+}
+
+const actions = {
+  // 저장소가 아니면 null
+  async load(folder, limit) {
+    let root
+    try {
+      root = await rootOf(folder)
+    } catch (err) {
+      if (/not a git repository/i.test(err.message)) return null
+      throw err
+    }
+    const status = parseStatus(await run(root, ['status', '--porcelain=v2', '--branch', '-z']))
+    const [commits, list] = await Promise.all([status.empty ? [] : log(root, Number(limit) + 1), branches(root)])
+    return { ...status, commits: commits.slice(0, limit), more: commits.length > limit, branches: list }
+  },
+  stage: async (folder, paths) => { await run(await rootOf(folder), ['add', '-A', '--', ...paths]) },
+  unstage: async (folder, paths) => { await run(await rootOf(folder), ['reset', '-q', '--', ...paths]) },
+  commit: async (folder, message) => { await run(folder, ['commit', '-F', '-'], { input: message }) },
+  fetch: async (folder) => { await run(folder, ['fetch', '--all'], { timeout: NETWORK_TIMEOUT }) },
+  pull: async (folder) => { await run(folder, ['pull'], { timeout: NETWORK_TIMEOUT }) },
+  async push(folder) {
+    const { upstream } = parseStatus(await run(folder, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=no']))
+    if (upstream) return void await run(folder, ['push'], { timeout: NETWORK_TIMEOUT })
+    const remotes = (await run(folder, ['remote'])).split('\n').filter(Boolean)
+    if (!remotes.length) throw new Error('원격 저장소가 없습니다')
+    await run(folder, ['push', '-u', remotes.includes('origin') ? 'origin' : remotes[0], 'HEAD'], { timeout: NETWORK_TIMEOUT })
+  },
+  switchTo: async (folder, name) => { await run(folder, ['switch', branchName(name)]) },
+  switchToRemote: async (folder, name) => { await run(folder, ['switch', '--track', branchName(name)]) },
+  createBranch: async (folder, name) => { await run(folder, ['switch', '-c', branchName(name)]) },
+}
+
+module.exports = { actions, layoutGraph }
