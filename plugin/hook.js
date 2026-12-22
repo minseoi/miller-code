@@ -1,0 +1,114 @@
+// Claude Code 훅. 지침을 넣고, Claude가 빠뜨린 상태 변경을 잡아 준다.
+const fs = require('node:fs')
+const { readCards, changeCards, addCard, terminalFile } = require('./board')
+
+const { MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: terminal } = process.env
+
+const GUIDE = `# Miller Code board
+You are running inside Miller Code, which shows the user a kanban board for this session. Every user message, including plain questions and chat, automatically becomes a card that starts as "working". You keep those cards accurate with update_card.
+
+- For real work, give the card a short title and steps, and mark steps done as you finish them.
+- When you cannot continue without the user's choice or input, set status "needs_decision" with a question and options, then ask the user and stop. Do not ask about things you can reasonably decide yourself.
+- When the answer is ready or the work is finished and checked, set status "done" with a short result before writing your final reply.
+- If one message contains clearly unrelated jobs, add a card for each extra one with create_card and do them one at a time.
+- The user sees card c3 as "#3" and may refer to it that way. "#3 결정: ..." is their decision on card c3. Use the same form when you mention a card to them.
+- Write card text in the user's language, briefly. Do not narrate board updates in your replies.`
+
+const line = (c) => `- ${c.id} [${c.status}] ${c.title}${c.status === 'needs_decision' && c.question ? ` (question: ${c.question})` : ''}`
+
+function handle(input) {
+  const session = input.session_id
+  const context = (text) => ({ hookSpecificOutput: { hookEventName: input.hook_event_name, additionalContext: text } })
+  const open = () => readCards(dir, session).filter((c) => c.status !== 'done')
+
+  switch (input.hook_event_name) {
+    case 'SessionStart':
+    case 'UserPromptSubmit': {
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(terminalFile(dir, terminal), session)
+      const lead = input.hook_event_name === 'SessionStart' ? GUIDE : cardFor(session, input.prompt ?? '')
+      const cards = open()
+      // 사용자가 보드에서 직접 옮긴 것도 여기서 Claude에게 전해진다.
+      const state = cards.length ? `Open Miller Code cards now (the user may have moved them):\n${cards.map(line).join('\n')}` : ''
+      return context([lead, state].filter(Boolean).join('\n\n'))
+    }
+    case 'PreToolUse': {
+      if (input.tool_name.startsWith('mcp__plugin_miller-code_board__')) {
+        return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'Miller Code board' } }
+      }
+      if (input.tool_name !== 'AskUserQuestion') return null
+      const questions = input.tool_input?.questions ?? []
+      const question = questions.map((q) => q.question).join('\n')
+      changeCards(dir, session, (cards) => {
+        const last = (status) => cards.findLast((c) => c.status === status)
+        const card = last('working') ?? last('needs_decision') ?? last('waiting') ?? addCard(cards, { title: titleFrom(question), body: '', steps: [] })
+        card.status = 'needs_decision'
+        card.question = question
+        card.questions = questions.map((q) => ({ question: q.question, options: (q.options ?? []).map((o) => o.label), multi: q.multiSelect === true }))
+        card.options = questions.flatMap((q) => (q.options ?? []).map((o) => o.label))
+        delete card.answer
+      })
+      return null
+    }
+    case 'PostToolUse': {
+      const answers = input.tool_response?.answers ?? input.tool_input?.answers ?? {}
+      const question = (input.tool_input?.questions ?? []).map((q) => q.question).join('\n')
+      answerCard(session, Object.values(answers).flat().join(', '), (pending) => pending.findLast((c) => c.question === question) ?? pending.at(-1))
+      return null
+    }
+    case 'Stop': {
+      // stop_hook_active: 이미 한 번 돌려보낸 뒤다. 계속 막으면 끝나지 않으니 한 번만 묻는다.
+      if (input.stop_hook_active || input.background_tasks?.length) return null
+      const left = open().filter((c) => c.status === 'working' || (c.status === 'waiting' && !c.parked))
+      if (!left.length) return null
+      return {
+        decision: 'block',
+        reason: `These Miller Code cards are still open:\n${left.map(line).join('\n')}\nUpdate each with update_card: "done" with a result if finished, "needs_decision" with a question if you are waiting for the user, or continue the work if it is unfinished. Do not repeat your previous reply.`,
+      }
+    }
+  }
+  return null
+}
+
+const titleFrom = (text) => {
+  const first = text.trim().split('\n')[0]
+  return first.length > 60 ? `${first.slice(0, 60)}…` : first || '(내용 없음)'
+}
+
+// 결정을 기다리던 카드에 답을 적고 다시 작업 중으로 옮긴다. pick은 기다리는 카드와 전체 카드를 받아 하나를 고른다.
+function answerCard(session, answer, pick) {
+  const choose = (cards) => pick(cards.filter((c) => c.status === 'needs_decision'), cards)
+  if (!choose(readCards(dir, session))) return null
+  return changeCards(dir, session, (cards) => {
+    const card = choose(cards)
+    card.status = 'working'
+    card.answer = answer
+    return card
+  })
+}
+
+// 어느 카드의 답인지 분명할 때만 연결한다: 번호를 썼거나, 기다리는 카드가 하나거나, 선택지가 한 카드에만 있을 때.
+function answerFrom(session, text) {
+  const [, number, decided, rest] = text.match(/^#(\d+)\s*(결정\s*:)?\s*([\s\S]*)$/) ?? []
+  if (number) return answerCard(session, rest, (pending, cards) => (decided ? cards : pending).find((c) => c.id === `c${number}`))
+  return answerCard(session, text, (pending) => {
+    const matching = pending.length > 1 ? pending.filter((c) => c.options?.includes(text)) : pending
+    return matching.length === 1 ? matching[0] : null
+  })
+}
+
+// 카드를 만들지 Claude가 판단하게 두면 빠뜨린다. 메시지가 오는 순간 여기서 만든다.
+function cardFor(session, prompt) {
+  if (/^\s*<task-notification>/.test(prompt)) return '' // 백그라운드 작업 알림은 사용자가 보낸 말이 아니다
+  const answered = answerFrom(session, prompt.trim())
+  if (answered) return `Miller Code board: this message was taken as the answer to card ${answered.id} "${answered.title}"${answered.question ? ` (question: ${answered.question})` : ''}, which is "working" again. If it is not an answer, set ${answered.id} back to "needs_decision" and call create_card for this message. Before your final reply, set the card to "done" or "needs_decision".`
+  const pending = readCards(dir, session).filter((c) => c.status === 'needs_decision')
+  const card = changeCards(dir, session, (cards) => addCard(cards, { status: 'working', title: titleFrom(prompt), body: prompt.trim(), steps: [] }))
+  return `Miller Code board: this message is card ${card.id}, already "working". Do not create another card for it. Before your final reply, call update_card on it: "done" with a short result, or "needs_decision" with a question if you need something from the user.${pending.length > 1 ? ` Several cards are waiting for a decision (${pending.map((c) => c.id).join(', ')}). If this message answers one of them, set that card to "working" with the answer and ${card.id} to "done"; if you cannot tell which one, ask.` : ''}`
+}
+
+// Miller Code 밖에서 불렸으면 아무 일도 하지 않는다.
+if (dir && terminal) {
+  const output = handle(JSON.parse(fs.readFileSync(0, 'utf8')))
+  if (output) process.stdout.write(JSON.stringify(output))
+}

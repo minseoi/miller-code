@@ -1,0 +1,92 @@
+const test = require('node:test')
+const assert = require('node:assert')
+const { spawnSync } = require('node:child_process')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { readCards, changeCards } = require('../plugin/board')
+
+test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완료로 움직인다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  const run = (script, input) => {
+    const out = spawnSync(process.execPath, [path.join(__dirname, '../plugin', script)], { input, encoding: 'utf8', env: { ...process.env, MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: 't1' } })
+    assert.equal(out.status, 0, out.stderr)
+    return out.stdout
+  }
+  const hook = (name, extra) => {
+    const out = run('hook.js', JSON.stringify({ session_id: 's1', hook_event_name: name, ...extra }))
+    return out ? JSON.parse(out) : null
+  }
+  const tool = (name, args) => JSON.parse(run('server.js', `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })}\n`)).result
+  const status = () => readCards(dir, 's1').map((c) => c.status)
+
+  const say = (prompt) => hook('UserPromptSubmit', { prompt }).hookSpecificOutput.additionalContext
+  const ask = (question) => hook('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question, options: [{ label: 'A' }, { label: 'B' }] }] } })
+  const answer = (value) => hook('PostToolUse', { tool_name: 'AskUserQuestion', tool_response: { answers: { q: value } } })
+
+  assert.match(hook('SessionStart').hookSpecificOutput.additionalContext, /update_card/)
+  assert.equal(hook('Stop'), null)
+
+  // 단순한 질문도 보내는 순간 카드가 된다
+  assert.match(say('1+x가 뭔지 대답해\nx는 물어봐'), /card c1, already "working"/)
+  assert.deepStrictEqual(readCards(dir, 's1'), [{ id: 'c1', status: 'working', title: '1+x가 뭔지 대답해', body: '1+x가 뭔지 대답해\nx는 물어봐', steps: [] }])
+  assert.equal(hook('PreToolUse', { tool_name: 'Edit' }), null)
+  assert.equal(hook('Stop').decision, 'block')
+  assert.equal(hook('Stop', { stop_hook_active: true }), null)
+  assert.equal(hook('Stop', { background_tasks: [{}] }), null)
+
+  // 선택창으로 물으면 결정 필요, 답하면 작업 중
+  ask('x는?')
+  assert.deepStrictEqual(status(), ['needs_decision'])
+  assert.deepStrictEqual(readCards(dir, 's1')[0].questions, [{ question: 'x는?', options: ['A', 'B'], multi: false }])
+  assert.equal(hook('Stop'), null)
+  answer('B')
+  assert.equal(readCards(dir, 's1')[0].answer, 'B')
+  assert.deepStrictEqual(status(), ['working'])
+
+  // 글로 물었을 때는 다음 메시지가 답이다. 새 카드를 만들지 않는다
+  tool('update_card', { id: 'c1', status: 'needs_decision', question: '정말?' })
+  assert.match(say('응'), /answer to card c1/)
+  assert.equal(readCards(dir, 's1')[0].answer, '응')
+  assert.deepStrictEqual(status(), ['working'])
+  say('<task-notification>끝</task-notification>')
+  assert.deepStrictEqual(status(), ['working'])
+
+  assert.equal(tool('update_card', { id: 'c1', status: 'done' }).isError, true)
+  assert.equal(tool('update_card', { id: 'c1', status: 'needs_decision' }).isError, true)
+  assert.equal(tool('update_card', { id: 'c9', status: 'done', result: 'x' }).isError, true)
+  assert.deepStrictEqual(status(), ['working'])
+  tool('update_card', { id: 'c1', title: '1+x 계산', status: 'done', result: '3' })
+  assert.equal(readCards(dir, 's1')[0].title, '1+x 계산')
+  changeCards(dir, 's1', (cards) => { cards[0].read = true }) // 읽은 카드도 다시 끝내면 읽지 않은 것이 된다
+  tool('update_card', { id: 'c1', status: 'done', result: '4' })
+  assert.equal(readCards(dir, 's1')[0].read, undefined)
+  assert.equal(hook('Stop'), null)
+
+  assert.match(tool('create_card', { title: '다른 일', description: '별도' }).content[0].text, /c2/)
+  assert.deepStrictEqual(status(), ['done', 'waiting'])
+  tool('update_card', { id: 'c2', status: 'done', result: '끝' })
+  for (const [title, options] of [['첫째', ['가', '나']], ['둘째', ['다', '라']]]) {
+    const id = tool('create_card', { title, description: '-' }).content[0].text.match(/c\d+/)[0]
+    tool('update_card', { id, status: 'needs_decision', question: title, options })
+  }
+  assert.match(say('나'), /answer to card c3/) // 여럿이 기다리면 선택지가 맞는 카드의 답으로 본다
+  // 번호를 쓰면 그 카드의 답이다. 번호도 맞는 선택지도 없으면 추측하지 않는다
+  const waiting = () => { for (const id of ['c3', 'c4']) tool('update_card', { id, status: 'needs_decision', question: '할까?', options: ['예', '아니오'] }) }
+  const card = (id) => readCards(dir, 's1').find((c) => c.id === id)
+  waiting()
+  assert.match(say('#3 결정: 직접\n쓴 답'), /answer to card c3 "첫째" \(question: 할까\?\)/)
+  assert.deepStrictEqual([card('c3').answer, card('c3').status, card('c4').status], ['직접\n쓴 답', 'working', 'needs_decision'])
+  waiting()
+  assert.match(say('#4 예'), /answer to card c4/)
+  waiting()
+  assert.match(say('예'), /this message is card c5.*Several cards are waiting for a decision \(c3, c4\)/)
+  assert.deepStrictEqual([card('c3').status, card('c4').status], ['needs_decision', 'needs_decision'])
+  assert.match(say('#1 이어서 해 줘'), /this message is card c6/) // 결정을 기다리지 않는 카드 이야기는 새 요청이다
+  assert.equal(tool('update_card', { id: '#5', status: 'done', result: '끝' }).isError, undefined)
+  tool('update_card', { id: 'c6', status: 'done', result: '끝' })
+  for (const id of ['c3', 'c4']) tool('update_card', { id, status: 'done', result: '끝' })
+  ask('카드 없이 물으면?') // 옮길 카드가 없어도 보드에 나온다
+  assert.deepStrictEqual(status(), [...Array(6).fill('done'), 'needs_decision'])
+})

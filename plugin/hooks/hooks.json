@@ -1,0 +1,61 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ELECTRON_RUN_AS_NODE=1 \"$MILLER_CODE_NODE\" \"${CLAUDE_PLUGIN_ROOT}/hook.js\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ELECTRON_RUN_AS_NODE=1 \"$MILLER_CODE_NODE\" \"${CLAUDE_PLUGIN_ROOT}/hook.js\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion|mcp__plugin_miller-code_board__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ELECTRON_RUN_AS_NODE=1 \"$MILLER_CODE_NODE\" \"${CLAUDE_PLUGIN_ROOT}/hook.js\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ELECTRON_RUN_AS_NODE=1 \"$MILLER_CODE_NODE\" \"${CLAUDE_PLUGIN_ROOT}/hook.js\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ELECTRON_RUN_AS_NODE=1 \"$MILLER_CODE_NODE\" \"${CLAUDE_PLUGIN_ROOT}/hook.js\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

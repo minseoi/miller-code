@@ -1,0 +1,5 @@
+{
+  "name": "miller-code",
+  "version": "0.1.0",
+  "description": "Miller Code 칸반보드와 Claude의 작업을 연결한다. Miller Code가 --plugin-dir로 붙인다."
+}

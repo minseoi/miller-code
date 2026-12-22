@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "board": {
+      "command": "${MILLER_CODE_NODE}",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server.js"],
+      "env": { "ELECTRON_RUN_AS_NODE": "1" },
+      "alwaysLoad": true
+    }
+  }
+}

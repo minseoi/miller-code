@@ -1,0 +1,104 @@
+// Claude에게 카드 도구를 주는 MCP 서버(stdio, 줄 단위 JSON-RPC).
+const fs = require('node:fs')
+const readline = require('node:readline')
+const { STATUSES, changeCards, addCard, terminalFile } = require('./board')
+
+const { MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: terminal } = process.env
+
+const text = { type: 'string' }
+const steps = {
+  type: 'array',
+  description: 'Full checklist, replacing the previous one',
+  items: { type: 'object', properties: { text, done: { type: 'boolean' } }, required: ['text'] },
+}
+const TOOLS = [
+  {
+    name: 'create_card',
+    description: 'Add one more card. Each user message already has its own card, so use this only for extra, unrelated jobs in one message. It starts as "waiting". Returns the card id.',
+    inputSchema: {
+      type: 'object',
+      properties: { title: text, description: { ...text, description: 'What was asked and what done looks like' }, steps },
+      required: ['title', 'description'],
+    },
+  },
+  {
+    name: 'update_card',
+    description: 'Move a card or update it. "needs_decision" requires question; "done" requires result.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: text,
+        title: { ...text, description: 'Short title replacing the raw user message' },
+        status: { type: 'string', enum: Object.keys(STATUSES) },
+        steps,
+        question: { ...text, description: 'What the user must decide' },
+        options: { type: 'array', items: text, description: 'Choices for the question' },
+        answer: { ...text, description: 'What the user decided' },
+        result: { ...text, description: 'Short summary of what was done' },
+      },
+      required: ['id'],
+    },
+  },
+]
+
+const string = (value, name) => {
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`${name} is required`)
+  return value.trim()
+}
+const checklist = (value) => value.map((s) => ({ text: string(s?.text, 'step text'), done: s.done === true }))
+
+function callTool(name, args) {
+  const session = fs.readFileSync(terminalFile(dir, terminal), 'utf8')
+  if (name === 'create_card') {
+    const card = { status: 'waiting', title: string(args.title, 'title'), body: string(args.description, 'description'), steps: checklist(args.steps ?? []) }
+    const { id } = changeCards(dir, session, (cards) => addCard(cards, card))
+    return `Created ${id} (waiting). Set it to "working" when you start.`
+  }
+  if (name !== 'update_card') throw new Error(`Unknown tool: ${name}`)
+  return changeCards(dir, session, (cards) => {
+    const card = cards.find((c) => c.id === String(args.id).replace(/^#?(?=\d)/, 'c')) // 사용자에게는 c3이 #3으로 보인다
+    if (!card) throw new Error(`No card ${args.id}. Cards: ${cards.map((c) => `${c.id} ${c.title}`).join(', ') || 'none'}`)
+    if (args.status && !Object.hasOwn(STATUSES, args.status)) throw new Error(`Unknown status: ${args.status}`)
+    if (args.status === 'needs_decision') {
+      card.question = string(args.question, 'question')
+      card.options = (args.options ?? []).map(String)
+      delete card.answer
+      delete card.questions // 선택창으로 물었던 이전 질문
+    }
+    if (args.status === 'done') card.result = string(args.result, 'result')
+    if (args.title) card.title = string(args.title, 'title')
+    if (args.answer) card.answer = String(args.answer)
+    if (args.steps) card.steps = checklist(args.steps)
+    if (args.status) {
+      card.status = args.status
+      delete card.parked
+      delete card.read // 새로 끝낸 결과는 다시 읽어야 한다
+    }
+    return `${card.id} is ${card.status}.`
+  })
+}
+
+function respond({ method, params }) {
+  if (method === 'initialize') {
+    return { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'miller-code-board', version: '0.1.0' } }
+  }
+  if (method === 'ping') return {}
+  if (method === 'tools/list') return { tools: TOOLS }
+  if (method === 'tools/call') {
+    try {
+      return { content: [{ type: 'text', text: callTool(params.name, params.arguments ?? {}) }] }
+    } catch (err) {
+      return { content: [{ type: 'text', text: err.message }], isError: true }
+    }
+  }
+  return null
+}
+
+readline.createInterface({ input: process.stdin }).on('line', (row) => {
+  if (!row.trim()) return
+  const request = JSON.parse(row)
+  if (request.id === undefined) return // 알림에는 답하지 않는다
+  const result = respond(request)
+  const reply = result ? { result } : { error: { code: -32601, message: `Unknown method: ${request.method}` } }
+  process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: request.id, ...reply })}\n`)
+})
