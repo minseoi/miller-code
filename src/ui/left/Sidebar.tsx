@@ -1,0 +1,91 @@
+// 왼쪽 사이드바: 작업 공간 목록, 세션 목록 또는 칸반보드
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import type { Space } from '../api'
+import { legacy } from '../legacy'
+import { Board } from './Board'
+import { Sessions } from './Sessions'
+import { useStore } from './store'
+
+export const Icon = ({ label, children, className, ...props }: { label: string; children: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button className={className ? `icon ${className}` : 'icon'} title={label} aria-label={label} {...props}>
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">{children}</svg>
+  </button>
+)
+
+// 우클릭이나 버튼 아래에 메뉴를 띄운다.
+export function showMenu(menu: HTMLElement | null, x: number, y: number) {
+  if (!menu) return
+  menu.style.left = `${Math.min(x, innerWidth - 180)}px`
+  menu.style.top = `${Math.min(y, innerHeight - menu.offsetHeight - 8)}px`
+  menu.showPopover()
+}
+
+function Spaces() {
+  const { spaces, counts } = useStore()
+  const [open, setOpen] = useState(localStorage.getItem('spacesOpen') !== '0')
+  const [missing, setMissing] = useState(new Set<string>())
+  const [target, setTarget] = useState<Space | null>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const current = legacy.folder()
+
+  const choose = async (space: Space) => {
+    if (space.path === current) return
+    if (!await legacy.openFolder(space)) setMissing(new Set(missing).add(space.path))
+  }
+  return (
+    <details id="spaces" open={open} onToggle={(e) => {
+      setOpen(e.currentTarget.open)
+      localStorage.setItem('spacesOpen', e.currentTarget.open ? '1' : '0')
+    }}>
+      {/* summary 안의 버튼이라 목록이 접히지 않게 막는다 */}
+      <summary><span className="spaces-title">작업 공간</span><button id="add-space" className="icon" aria-label="작업 공간 추가" title="작업 공간 추가" onClick={(e) => { e.preventDefault(); legacy.openFolder() }}>+</button></summary>
+      <ul id="space-list">
+        {spaces.map((space) => (
+          <li key={space.path}>
+            <button
+              className={[space.path === current && 'active', missing.has(space.path) && 'missing'].filter(Boolean).join(' ')}
+              data-path={space.path}
+              title={space.path}
+              onClick={() => choose(space)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                setTarget(space)
+                const box = menu.current!
+                box.style.left = `${Math.min(e.clientX, innerWidth - 150)}px`
+                box.style.top = `${e.clientY}px`
+                box.showPopover()
+              }}
+            >
+              <span className="space-name">{space.name}</span>
+              {!!counts[space.path]?.decisions && <span className="badge decision">결정 필요 {counts[space.path].decisions}</span>}
+              {!!counts[space.path]?.unread && <span className="badge done">완료 {counts[space.path].unread}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {createPortal(
+        <div id="space-menu" className="menu" popover="auto" ref={menu}>
+          <button id="space-remove" onClick={() => { menu.current!.hidePopover(); if (target) legacy.removeSpace(target) }}>목록에서 빼기</button>
+        </div>,
+        document.body,
+      )}
+    </details>
+  )
+}
+
+export function Sidebar() {
+  const { board } = useStore()
+  const aside = document.getElementById('sidebar')!
+  const resizer = useRef<HTMLDivElement>(null)
+  useEffect(() => { legacy.makeResizable(resizer.current!, aside, 'sidebarWidth', (x) => x) }, [aside])
+  return createPortal(
+    <>
+      <Spaces />
+      <Sessions hidden={!!board} />
+      {board && <Board key={board.id} board={board} />}
+      <div id="resizer" ref={resizer} className="resizer" role="separator" aria-orientation="vertical" aria-label="사이드바 너비 조절" tabIndex={0} />
+    </>,
+    aside,
+  )
+}

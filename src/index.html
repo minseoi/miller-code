@@ -23,33 +23,7 @@
       <span>Miller Code</span>
     </div>
     <div id="body">
-      <aside id="sidebar">
-        <details id="spaces">
-          <summary><span class="spaces-title">작업 공간</span><button id="add-space" class="icon" aria-label="작업 공간 추가" title="작업 공간 추가">+</button></summary>
-          <ul id="space-list"></ul>
-        </details>
-        <section id="session-view">
-          <div class="epic-bar">
-            <input id="epic-search" type="search" placeholder="검색" aria-label="에픽·세션 검색" spellcheck="false">
-            <button id="epic-filter" class="icon" popovertarget="epic-filter-menu" aria-label="에픽 필터" title="에픽 필터">
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2 3h12l-4.5 5.5V13l-3 1.5v-6z"/></svg>
-            </button>
-            <button id="add-epic" class="icon" aria-label="에픽 추가" title="에픽 추가">+</button>
-          </div>
-          <div id="epic-filter-menu" class="menu" popover></div>
-          <p id="session-message" hidden></p>
-          <ul id="sessions"></ul>
-        </section>
-        <section id="board-view" hidden>
-          <div class="board-head">
-            <button id="back" class="icon" aria-label="세션 목록으로 돌아가기" title="뒤로">←</button>
-            <h2 id="board-title"></h2>
-          </div>
-          <input id="board-search" type="search" placeholder="카드 검색" aria-label="카드 검색" spellcheck="false">
-          <div id="board"></div>
-        </section>
-        <div id="resizer" class="resizer" role="separator" aria-orientation="vertical" aria-label="사이드바 너비 조절" tabindex="0"></div>
-      </aside>
+      <aside id="sidebar"></aside>
       <div id="main">
         <header>
           <div id="tabs" class="tabs" role="tablist" aria-label="메인 탭"></div>
@@ -102,22 +76,6 @@
     <div id="float-terminals" class="terminals"></div>
   </section>
 
-  <div id="session-menu" class="menu" popover>
-    <button id="session-rename">이름 변경</button>
-    <button id="session-close">닫기</button>
-    <button id="session-epic">에픽 변경</button>
-  </div>
-  <div id="epic-menu" class="menu" popover>
-    <button id="epic-doc">안내 문서 열기</button>
-    <button id="epic-new-session">새 Claude 세션</button>
-    <hr>
-    <button id="epic-rename">이름 변경</button>
-    <button id="epic-state"></button>
-    <button id="epic-remove">삭제</button>
-  </div>
-  <div id="space-menu" class="menu" popover>
-    <button id="space-remove">목록에서 빼기</button>
-  </div>
   <div id="tab-menu" class="menu" popover>
     <button id="rename-tab">이름 변경</button>
   </div>
@@ -128,29 +86,12 @@
     <symbol id="icon-file" viewBox="0 0 16 16"><path d="M3.5 2.7c0-.7.5-1.2 1.2-1.2h4.5l3.3 3.3v8.5c0 .7-.5 1.2-1.2 1.2H4.7c-.7 0-1.2-.5-1.2-1.2zM9 1.7V5h3.3"/></symbol>
   </svg>
 
-  <dialog id="epic-pick" aria-label="에픽 변경">
-    <input id="epic-pick-search" type="search" placeholder="에픽 검색" aria-label="에픽 검색" spellcheck="false" autocomplete="off">
-    <ul id="epic-pick-list" role="listbox" aria-label="에픽"></ul>
-  </dialog>
-
-  <dialog id="detail" aria-labelledby="detail-title">
-    <button id="detail-close" class="icon" aria-label="상세 창 닫기" title="닫기">×</button>
-    <article>
-      <h1 id="detail-title"></h1>
-      <div class="property"><label for="detail-status">상태</label><select id="detail-status"></select></div>
-      <hr>
-      <div id="detail-body"></div>
-      <button id="mark-read" class="primary">읽었어요</button>
-    </article>
-  </dialog>
-
   <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
   <script src="../node_modules/@xterm/addon-serialize/lib/addon-serialize.js"></script>
   <script src="../build/editor.js"></script>
   <script src="renderer.js"></script>
   <script src="text-panel.js"></script>
-  <script src="epic-panel.js"></script>
   <script src="../build/ui.js"></script>
 </body>
 </html>

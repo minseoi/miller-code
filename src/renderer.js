@@ -37,11 +37,10 @@ async function openFolder(recent) {
   document.title = `${folder.name} — Miller Code`
   $('welcome').hidden = true
   $('workspace').hidden = false
-  $('sessions').replaceChildren()
   showSessions()
   currentFolder = folder.path
   for (const t of tabs.values()) t.tab.hidden = t.folder !== currentFolder
-  renderSpaces()
+  refreshSpaces()
   refreshGit()
   refreshFiles()
   await restoreTabs(folder.path)
@@ -99,48 +98,8 @@ const recentFolders = () => JSON.parse(localStorage.getItem('recentFolders') ?? 
 
 // ── 작업 공간 목록 ──
 const spaces = () => JSON.parse(localStorage.getItem('spaces') ?? '[]')
-$('spaces').open = localStorage.getItem('spacesOpen') !== '0'
-$('spaces').ontoggle = () => localStorage.setItem('spacesOpen', $('spaces').open ? '1' : '0')
-$('add-space').onclick = (e) => { e.preventDefault(); openFolder() } // summary 안의 버튼이라 목록이 접히지 않게 막는다
-let menuSpace = null
-function renderSpaces() {
-  $('space-list').replaceChildren(...spaces().map((space) => {
-    const button = el('button', space.path === currentFolder ? 'active' : '')
-    button.dataset.path = space.path
-    button.title = space.path
-    button.append(el('span', 'space-name', space.name))
-    button.onclick = async () => {
-      if (space.path === currentFolder) return
-      if (!await openFolder(space)) button.classList.add('missing')
-    }
-    button.oncontextmenu = (e) => {
-      e.preventDefault()
-      menuSpace = space
-      $('space-menu').style.left = `${Math.min(e.clientX, innerWidth - 150)}px`
-      $('space-menu').style.top = `${e.clientY}px`
-      $('space-menu').showPopover()
-    }
-    const item = el('li')
-    item.append(button)
-    return item
-  }))
-  refreshSpaceCounts()
-}
-async function refreshSpaceCounts() {
-  const list = spaces()
-  const counts = await millerCode.spaceCounts(list.map((s) => s.path)).catch(() => [])
-  list.forEach((space, i) => {
-    const button = [...$('space-list').querySelectorAll('button')].find((b) => b.dataset.path === space.path)
-    if (!button || !counts[i]) return
-    button.querySelectorAll('.badge').forEach((b) => b.remove())
-    if (counts[i].decisions) button.append(el('span', 'badge decision', `결정 필요 ${counts[i].decisions}`))
-    if (counts[i].unread) button.append(el('span', 'badge done', `완료 ${counts[i].unread}`))
-  })
-}
 // 빼면 그 공간의 탭을 저장하고 닫는다. 다시 추가하면 그대로 되살아난다.
-$('space-remove').onclick = async () => {
-  $('space-menu').hidePopover()
-  const space = menuSpace
+async function removeSpace(space) {
   const own = [...tabs].filter(([, t]) => t.folder === space.path)
   if (own.length && !await ask(`‘${space.name}’을 목록에서 뺄까요?`, '이 작업 공간의 탭이 모두 닫힙니다. 다시 추가하면 되살아납니다.', '빼기')) return
   if (restoredFolders.has(space.path)) millerCode.saveTabsSync(tabStates())
@@ -152,7 +111,7 @@ $('space-remove').onclick = async () => {
   folderActive.delete(space.path)
   const rest = spaces().filter((s) => s.path !== space.path)
   localStorage.setItem('spaces', JSON.stringify(rest))
-  if (space.path !== currentFolder) return renderSpaces()
+  if (space.path !== currentFolder) return refreshSpaces()
   currentFolder = null
   if (rest.length) return openFolder(rest[0])
   $('workspace').hidden = true
@@ -515,9 +474,7 @@ async function refreshUsage() {
 refreshUsage()
 setInterval(refreshUsage, 2000)
 
-// ── 사이드바: 세션 목록 ────────────────────────────────────
-
-const timeFormat = new Intl.DateTimeFormat('ko', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+// ── 사이드바 너비 ──────────────────────────────────────────
 
 // 최소·최대 너비는 CSS의 clamp가 정한다.
 function makeResizable(handle, panel, key, widthAt) {
@@ -534,257 +491,13 @@ function makeResizable(handle, panel, key, widthAt) {
     if (step) resize(panel.offsetWidth + widthAt(step) - widthAt(0)) // 오른쪽 패널은 왼쪽으로 갈수록 넓어진다
   }
 }
-makeResizable($('resizer'), $('sidebar'), 'sidebarWidth', (x) => x)
 
-function showSessions() {
-  $('session-view').hidden = false
-  $('board-view').hidden = true
-  refreshSessions()
-}
-
-let request = 0
-async function refreshSessions() {
-  if ($('workspace').hidden) return
-  const current = ++request
-  let sessions = []
-  let epics = []
-  let running = null
-  let message = ''
-  try {
-    ({ sessions, tabs: running, epics } = await millerCode.listSessions())
-  } catch (err) {
-    console.error(err)
-    message = '세션 목록을 읽지 못했습니다.'
-  }
-  if (current !== request) return // 더 최근 요청이 있음
-  if (running) {
-    for (const [id, t] of tabs) {
-      t.session = running[id]?.session ?? null
-      t.sessionTitle = running[id]?.title ?? null
-      showTitle(t)
-    }
-  }
-  const opened = sessions.find((s) => s.id === boardSession)
-  if (opened) $('board-title').textContent = $('board-title').title = opened.title
-  $('session-message').textContent = message
-  $('session-message').hidden = !message // 세션이 없어도 '에픽 없음' 묶음이 늘 보인다
-  sessionList = { sessions, epics }
-  renderSessions()
-  refreshSpaceCounts()
-}
-setInterval(refreshSessions, 5000)
-
-function sessionItem(session) {
-  const button = el('button', 'session')
-  button.dataset.session = session.id
-  const info = el('span', 'session-info')
-  info.append(el('time', '', timeFormat.format(session.updatedAt)))
-  if (session.decisions) info.append(el('span', 'badge decision', `결정 필요 ${session.decisions}`))
-  if (session.unread) info.append(el('span', 'badge done', `완료 ${session.unread}`))
-  button.classList.toggle('decision', session.decisions > 0)
-  button.classList.toggle('done', session.unread > 0)
-  button.append(el('span', 'session-title', session.title), info)
-  button.onclick = () => showBoard(session)
-  button.oncontextmenu = (e) => openMenu(e, $('session-menu'), () => sessionMenu(session))
-  button.draggable = true
-  button.ondragstart = (e) => e.dataTransfer.setData('miller/session', session.id)
-  const more = iconButton('세션 메뉴', '<path d="M3 4.5h10M3 8h10M3 11.5h10"/>')
-  more.classList.add('session-more')
-  more.onclick = (e) => {
-    const box = more.getBoundingClientRect()
-    openMenu({ preventDefault() {}, clientX: box.left, clientY: box.bottom + 4 }, $('session-menu'), () => sessionMenu(session))
-  }
-  const item = el('li')
-  item.append(button, more)
-  return item
-}
-
-// ── 사이드바: 칸반보드 ─────────────────────────────────────
-
-const STATUSES = { needs_decision: '결정 필요', waiting: '대기', working: '작업 중', done: '완료' }
-let cards = [] // 배열 순서가 곧 표시 순서
-let boardSession = null
-
-async function showBoard(session) {
-  if (boardSession !== session.id) $('board-search').value = ''
-  boardSession = session.id
-  cards = []
-  $('board-title').textContent = session.title
-  $('board-title').title = session.title
-  $('session-view').hidden = true
-  $('board-view').hidden = false
-  // 이 세션이 열려 있는 탭이 있으면 그 탭으로 바꾸고, 바로 입력할 수 있게 터미널에 포커스를 둔다.
-  const open = [...tabs].filter(([, t]) => t.session === session.id).map(([id]) => id)
-  if (open.length) {
-    const id = open.includes(activeId) ? activeId : open[0]
-    if (tabs.get(id).area === 'float' && !floatOpen()) openFloat()
-    activate(id)
-  }
-  else $('back').focus()
-  await loadBoard()
-  renderBoard()
-}
-
-// Claude가 카드를 바꾸면 화면도 따라간다.
-async function loadBoard() {
-  const session = boardSession
-  if (!session || $('board-view').hidden) return
-  const loaded = await millerCode.loadBoard(session)
-  // 끄는 중에 다시 그리면 드래그가 끊긴다. 놓을 때 다시 읽는다.
-  if (session !== boardSession || dragged || JSON.stringify(loaded) === JSON.stringify(cards)) return
-  const focused = document.activeElement?.dataset.card
-  cards = loaded
-  renderBoard()
-  if (focused) focusCard(focused)
-  if ($('detail').open) renderDetail()
-}
-let boardsTimer
-millerCode.onBoardsChanged(() => {
-  loadBoard()
-  clearTimeout(boardsTimer) // 한 번 바뀔 때 알림이 여러 번 온다
-  boardsTimer = setTimeout(refreshSessions, 200)
-})
-
-// 번호(#3), 제목, 본문, 질문, 답, 결과, 단계에서 찾는다.
-function cardMatches(card, query) {
-  if (!query) return true
-  const text = [cardNumber(card), card.title, card.body, card.question, card.answer, card.result, ...(card.steps ?? []).map((s) => s.text)]
-  return text.some((t) => typeof t === 'string' && t.toLowerCase().includes(query))
-}
-
-function renderBoard() {
-  const query = $('board-search').value.trim().toLowerCase()
-  $('board').replaceChildren(...Object.entries(STATUSES).map(([status, label]) => {
-    const own = cards.filter((c) => c.status === status && cardMatches(c, query))
-    const column = el('section', 'column')
-    column.dataset.status = status
-    const heading = el('h3', '', label)
-    heading.append(el('span', 'count', String(own.length)))
-    const list = el('div', 'cards')
-    list.append(...own.map(renderCard))
-    column.append(heading, list)
-    column.ondragover = (e) => dragOver(e, list)
-    column.ondrop = (e) => drop(e, status)
-    return column
-  }))
-}
+// ── 결정에 답하기 ──
 
 const cardNumber = (card) => `#${card.id.slice(1)}`
-
-function renderCard(card) {
-  const node = el('button', 'card')
-  node.append(el('span', 'card-number', cardNumber(card)), card.title)
-  const steps = card.steps ?? []
-  const note = card.status === 'needs_decision' ? card.question : steps.length && `${steps.filter((s) => s.done).length}/${steps.length}`
-  if (note) node.append(el('small', '', note))
-  node.dataset.card = card.id
-  if (card.status === 'done' && !card.read) node.classList.add('unread')
-  node.draggable = true
-  node.onclick = () => showDetail(card.id)
-  node.ondragstart = (e) => {
-    e.dataTransfer.effectAllowed = 'move'
-    e.dataTransfer.setData('text/plain', card.title)
-    // 드래그 이미지가 만들어진 다음에 원본을 흐리게 한다.
-    requestAnimationFrame(() => node.classList.add('dragging'))
-    dragged = node
-  }
-  node.ondragend = () => { dragged = null; renderBoard(); loadBoard() } // 취소하면 원래 자리로 돌아간다
-  return node
-}
-
-const focusCard = (id) => document.querySelector(`[data-card="${id}"]`)?.focus()
-
-// ── 상세 창에서 답하기 ────────────────────────────────────────
-
-// 다시 그려도 쓰던 글과 고른 것이 남도록 질문마다 폼을 한 번만 만든다.
-const answerForms = new Map()
-
-function answerForm(card) {
-  if (card.status !== 'needs_decision' || !card.question) return []
-  const key = `${boardSession}/${card.id}/${card.question}`
-  if (!answerForms.has(key)) {
-    const session = boardSession
-    const questions = card.questions ?? [{ question: card.question, options: card.options ?? [] }]
-    answerForms.set(key, createAnswerForm(questions, async (picks, texts) => {
-      await sendAnswer(session, cardNumber(card), questions, picks, texts)
-      await sleep(5000) // 카드가 옮겨질 때까지 두 번 보내지 않게 한다
-      answerForms.delete(key)
-      if ($('detail').open) renderDetail()
-    }))
-  }
-  return [answerForms.get(key)]
-}
-
-function createAnswerForm(questions, onSend) {
-  const picks = questions.map(() => [])
-  const texts = questions.map(() => '')
-  const instant = questions.length === 1 && !questions[0].multi // 하나만 고르면 끝나는 질문은 누르는 즉시 보낸다
-  const complete = () => questions.every((_, i) => picks[i].length || texts[i].trim())
-  const form = el('div', 'answer')
-  const send = el('button', 'primary', '답 보내기')
-  const error = el('p', 'error')
-  error.setAttribute('role', 'alert')
-  const update = (sending = false) => {
-    for (const control of form.querySelectorAll('button, textarea')) control.disabled = sending
-    for (const button of form.querySelectorAll('.options button')) button.setAttribute('aria-pressed', picks[button.dataset.question].includes(Number(button.dataset.option)))
-    form.querySelectorAll('textarea').forEach((area, i) => { if (area.value !== texts[i]) area.value = texts[i] })
-    send.disabled = sending || !complete()
-  }
-  const submit = async () => {
-    error.textContent = ''
-    update(true)
-    try {
-      await onSend(picks, texts)
-    } catch (err) {
-      error.textContent = err.message
-      update()
-    }
-  }
-
-  questions.forEach((q, i) => {
-    const options = el('div', 'options')
-    options.setAttribute('role', 'group')
-    options.setAttribute('aria-label', q.question)
-    options.append(...q.options.map((label, n) => {
-      const button = el('button', '', label)
-      Object.assign(button.dataset, { question: i, option: n })
-      button.onclick = () => {
-        if (!q.multi) { picks[i] = [n]; texts[i] = '' }
-        else picks[i] = picks[i].includes(n) ? picks[i].filter((x) => x !== n) : [...picks[i], n].sort()
-        if (instant) submit()
-        else update()
-      }
-      return button
-    }))
-    const area = el('textarea')
-    area.rows = 2
-    area.placeholder = '직접 입력'
-    area.setAttribute('aria-label', `${q.question} 직접 입력`)
-    area.oninput = () => {
-      texts[i] = area.value
-      if (!q.multi && area.value.trim()) picks[i] = []
-      update()
-    }
-    area.onkeydown = (e) => {
-      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return // 한글 조합을 끝내는 Enter로는 보내지 않는다
-      e.preventDefault()
-      if (complete()) submit()
-    }
-    if (questions.length > 1) form.append(el('p', '', q.question))
-    form.append(options, area)
-  })
-  send.onclick = submit
-  form.append(send, error)
-  update()
-  return form
-}
-
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
-// Claude 화면에 선택창이 떠 있으면 사람이 누르듯 번호를 누르고, 없으면 답을 메시지로 보낸다.
-// ponytail: Claude Code 2.1.353의 선택창 모양을 읽는다. 모양이 바뀌면 엉뚱한 답을 넣는 대신 오류를 보여 준다.
 // ── 원격(휴대폰 웹앱) ──
-
 
 const remoteMethods = {
   answer: remoteAnswer,
@@ -830,6 +543,8 @@ async function remoteAnswer(session, cardId, picks, texts) {
   await sendAnswer(session, cardNumber(card), questions, picks, questions.map((_, i) => texts[i] ?? ''))
 }
 
+// Claude 화면에 선택창이 떠 있으면 사람이 누르듯 번호를 누르고, 없으면 답을 메시지로 보낸다.
+// ponytail: Claude Code 2.1.353의 선택창 모양을 읽는다. 모양이 바뀌면 엉뚱한 답을 넣는 대신 오류를 보여 준다.
 async function sendAnswer(session, number, questions, picks, typed) {
   const [id, tab] = [...tabs].find(([, t]) => t.session === session) ?? []
   if (!tab) throw new Error('이 대화가 탭에 열려 있지 않아 답을 보낼 수 없습니다.')
@@ -887,81 +602,14 @@ async function sendAnswer(session, number, questions, picks, typed) {
   }
 }
 
-let dragged = null
-function dragOver(e, list) {
-  if (!dragged) return
-  e.preventDefault()
-  const next = [...list.children].find((c) => {
-    const { top, height } = c.getBoundingClientRect()
-    return c !== dragged && e.clientY < top + height / 2
-  }) ?? null
-  if (dragged.parentElement !== list || dragged.nextElementSibling !== next) list.insertBefore(dragged, next)
-}
-
-function drop(e, status) {
-  if (!dragged) return
-  e.preventDefault()
-  moveCard(dragged.dataset.card, status, dragged.nextElementSibling?.dataset.card)
-}
-
-function moveCard(id, status, beforeId) {
-  const [card] = cards.splice(cards.findIndex((c) => c.id === id), 1)
-  if (card.status !== status) card.read = status === 'done'
-  card.status = status
-  cards.splice(beforeId ? cards.findIndex((c) => c.id === beforeId) : cards.length, 0, card)
-  millerCode.moveCard(boardSession, id, status, beforeId).catch(console.error).then(loadBoard)
-}
-
-let detailCard = null
-function showDetail(id) {
-  detailCard = id
-  renderDetail()
-  $('detail').showModal()
-}
-
-function renderDetail() {
-  const card = cards.find((c) => c.id === detailCard)
-  if (!card) return $('detail').close()
-  $('detail-title').replaceChildren(el('span', 'card-number', cardNumber(card)), card.title)
-  $('detail-status').value = card.status
-  $('mark-read').hidden = card.status !== 'done' || !!card.read
-  const section = (title, ...nodes) => [el('h2', '', title), ...nodes]
-  const list = (className, items) => {
-    const ul = el('ul', className)
-    ul.append(...items)
-    return ul
-  }
-  const focused = document.activeElement
-  $('detail-body').replaceChildren(
-    ...(card.body ? section('요청 내용', el('p', 'request', card.body)) : []),
-    ...(card.question ? section('결정할 것', ...(card.status === 'needs_decision' && card.questions?.length > 1 ? [] : [el('p', '', card.question)]), ...(card.status === 'needs_decision' ? answerForm(card) : [list('', (card.options ?? []).map((o) => el('li', '', o)))])) : []),
-    ...(card.answer ? section('결정한 내용', el('p', '', card.answer)) : []),
-    ...(card.result ? section('결과', el('p', '', card.result)) : []),
-    ...(card.steps?.length ? section('할 일', list('steps', card.steps.map((s) => el('li', s.done ? 'done' : '', s.text)))) : []),
-  )
-  if (focused?.matches('.answer *')) focused.focus() // 답을 쓰는 중에 다시 그려도 이어서 쓸 수 있게 한다
-}
-$('detail-status').onchange = (e) => { moveCard(detailCard, e.target.value); renderBoard() }
-$('detail').onclose = () => focusCard(detailCard)
-
 // ── 연결 ───────────────────────────────────────────────────
 
-$('detail-status').append(...Object.entries(STATUSES).map(([status, label]) => new Option(label, status)))
-$('detail-close').onclick = () => $('detail').close()
-$('mark-read').onclick = async () => {
-  await millerCode.markRead(boardSession, detailCard)
-  await loadBoard()
-  $('detail').close()
-}
-$('detail').onclick = (e) => { if (e.target === $('detail')) $('detail').close() } // 바깥 클릭
 $('welcome-open').onclick = () => openFolder()
 for (const [button, open] of [['new-terminal', () => newTab()], ['new-claude', () => newClaude()], ['new-text', () => newText()]]) {
   $(button).onclick = () => { $('new-menu').hidePopover(); open() }
 }
 $('rename-tab').onclick = () => { $('tab-menu').hidePopover(); renameTab(menuTabId) }
 $('open-settings').onclick = () => openSettings()
-$('back').onclick = showSessions
-$('board-search').oninput = renderBoard
 millerCode.onCommand((name) => {
   if (document.querySelector('dialog[open]')) return
   if (name === 'open-folder') openFolder()

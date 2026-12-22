@@ -15,7 +15,35 @@ export type GitState = {
 }
 export type ChangedFile = { path: string; from?: string; state: string }
 
+export type Session = { id: string; title: string; updatedAt: number; decisions: number; unread: number; epic?: string | null }
+export type Epic = { id: string; title: string; closed?: boolean }
+export type SessionList = { sessions: Session[]; epics: Epic[]; tabs: Record<string, { session: string; title: string } | undefined> }
+export type Question = { question: string; options: string[]; multi?: boolean }
+export type Card = {
+  id: string
+  title: string
+  status: 'needs_decision' | 'waiting' | 'working' | 'done'
+  body?: string
+  question?: string
+  questions?: Question[]
+  options?: string[]
+  answer?: string
+  result?: string
+  steps?: { text: string; done: boolean }[]
+  read?: boolean
+}
+export type Space = { path: string; name: string }
+export type SpaceCounts = { decisions: number; unread: number }
+
 type Api = {
+  listSessions(folder?: string): Promise<SessionList>
+  spaceCounts(folders: string[]): Promise<(SpaceCounts | null)[]>
+  renameSessionById(id: string, name: string): Promise<void>
+  loadBoard(session: string): Promise<Card[]>
+  moveCard(session: string, id: string, status: Card['status'], beforeId?: string | null): Promise<void>
+  markRead(session: string, id: string): Promise<void>
+  epics(action: string, ...args: unknown[]): Promise<any>
+  onBoardsChanged(listener: () => void): void
   listFiles(dirs: string[]): Promise<Record<string, Entry[]>>
   readFile(file: string): Promise<{ value?: string; file?: string; error?: string }>
   createFile(dir: string, name: string, isFolder: boolean): Promise<{ error?: string }>
