@@ -62,7 +62,7 @@ h2 { font-size: 14px; }
 #root { height: 100%; }
 body::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: var(--titlebar); -webkit-app-region: drag; }
 button, .tabs, .resizer, #float, dialog { -webkit-app-region: no-drag; }
-#brand { position: absolute; z-index: 1; top: 7px; left: calc(var(--window-buttons) + 8px); display: flex; align-items: center; }
+#brand { position: absolute; z-index: 1; top: 9px; left: calc(var(--window-buttons) + 8px); display: flex; align-items: center; }
 #brand span { margin-right: 8px; white-space: nowrap; font-weight: 600; }
 
 /* 시작 화면 */
