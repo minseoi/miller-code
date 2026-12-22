@@ -32,8 +32,8 @@ export default function Spaces() {
           <Link href={{ pathname: '/space', params: { path: item.path, name: item.name } }} asChild>
             <Pressable style={styles.space}>
               <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
-              {item.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>{item.unread}</Text>}
               {item.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent }]}>{item.decisions}</Text>}
+              {item.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>{item.unread}</Text>}
             </Pressable>
           </Link>
         )}

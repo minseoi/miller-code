@@ -137,8 +137,8 @@ function SessionRow({ session, space, onMenu }: { session: Session; space: strin
             {session.waiting > 0 && <Text style={styles.badge}>대기 {session.waiting}</Text>}
             <Text style={styles.badge}>작업 중 {session.working}</Text>
             {session.done > 0 && <Text style={styles.badge}>완료 {session.done}</Text>}
-            {session.unread > 0 && <View style={styles.alert}><Text style={{ fontSize: 13, color: color.done }}>완료된 작업:</Text><Text style={[styles.circle, { backgroundColor: color.done }]}>{session.unread}</Text></View>}
-            {session.decisions > 0 && <View style={styles.alert}><Text style={{ fontSize: 13, color: color.accent }}>결정 필요:</Text><Text style={[styles.circle, { backgroundColor: color.accent }]}>{session.decisions}</Text></View>}
+            {session.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent }]}>결정 필요: {session.decisions}</Text>}
+            {session.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>완료된 작업: {session.unread}</Text>}
           </View>
         </Pressable>
       </Link>
@@ -173,6 +173,5 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   info: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   muted: { fontSize: 13, color: color.muted },
   badge: { fontSize: 12, paddingHorizontal: 7, borderWidth: 1, borderRadius: 9, overflow: 'hidden', color: color.muted, borderColor: color.muted },
-  alert: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   circle: { minWidth: 20, paddingHorizontal: 6, borderRadius: 10, lineHeight: 20, textAlign: 'center', fontSize: 12, fontWeight: '600', color: color.bg, overflow: 'hidden' },
 })
