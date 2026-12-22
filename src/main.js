@@ -112,6 +112,19 @@ function currentSessions() {
 }
 
 // 확인할 카드 수: 결정 필요, 안 읽은 완료
+// 세션 목록에는 Miller Code 탭에 열린 세션만 넣는다.
+// 대화 파일은 첫 메시지 뒤에 생기므로, 아직 대화가 없는 세션은 제목 없이 따로 넣는다.
+async function openSessions(dir, current, names) {
+  if (!dir) return []
+  const cwd = dir.normalize('NFC')
+  const open = [...current.values()].filter((s) => s.cwd?.normalize('NFC') === cwd)
+  const listed = (await listSessions(dir, names)).filter((s) => open.some((o) => o.id === s.id))
+  for (const session of open) {
+    if (!listed.some((s) => s.id === session.id)) listed.unshift({ id: session.id, title: titleOf(names, session.id, null) || '새 세션', updatedAt: Date.now() })
+  }
+  return listed
+}
+
 function countCards(session) {
   const cards = readCards(boardsDir(), session)
   return { decisions: cards.filter((c) => c.status === 'needs_decision').length, unread: cards.filter((c) => c.status === 'done' && !c.read).length }
@@ -120,7 +133,7 @@ function countCards(session) {
 // 작업 공간 목록의 배지. 공간마다 그 폴더 세션들의 카드 수를 더한다.
 handle('spaces:counts', (_e, folders) => Promise.all(folders.map(async (dir) => {
   const total = { decisions: 0, unread: 0 }
-  for (const session of await listSessions(dir, {}).catch(() => [])) {
+  for (const session of await openSessions(dir, currentSessions(), {}).catch(() => [])) {
     const count = countCards(session.id)
     total.decisions += count.decisions
     total.unread += count.unread
@@ -134,13 +147,7 @@ handle('sessions:list', async (_e, dir = folder) => {
   const current = currentSessions()
   const tabs = await Promise.all([...current].map(async ([id, session]) =>
     [id, { session: session.id, title: titleOf(names, session.id, await findSession(session)) }]))
-  const listed = dir ? await listSessions(dir, names) : []
-  // 대화 파일은 첫 메시지 뒤에 생기므로, 탭에 열린 새 세션은 따로 넣어 바로 보이게 한다.
-  for (const session of current.values()) {
-    if (!dir || session.cwd?.normalize('NFC') !== dir.normalize('NFC') || listed.some((s) => s.id === session.id)) continue
-    listed.unshift({ id: session.id, title: titleOf(names, session.id, null) || '새 세션', updatedAt: Date.now() })
-  }
-  const sessions = listed.map((session) => ({ ...session, ...countCards(session.id) }))
+  const sessions = (await openSessions(dir, current, names)).map((session) => ({ ...session, ...countCards(session.id) }))
   // 확인할 것이 있는 세션을 위로 올린다. 결정 필요 → 안 읽은 완료 → 나머지, 같은 무리 안에서는 최신순 그대로.
   const rank = (s) => (s.decisions ? 0 : s.unread ? 1 : 2)
   sessions.sort((a, b) => rank(a) - rank(b))

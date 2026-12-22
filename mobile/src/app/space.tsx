@@ -50,7 +50,6 @@ function Sessions({ space }: { space: string }) {
   const epics = allEpics.filter((e) => showClosed || !e.closed)
   const known = new Set(allEpics.map((e) => e.id))
   const sessions = data?.sessions ?? []
-  const open = new Set(Object.values(data?.tabs ?? {}).map((t) => t.session))
   const sections = [...epics, { id: '', title: '에픽 없음' } as Epic]
     .map((epic) => ({ epic, data: sessions.filter((s) => (s.epic && known.has(s.epic) ? s.epic : '') === epic.id) }))
 
@@ -89,7 +88,7 @@ function Sessions({ space }: { space: string }) {
           onPress: () => run('epic', space, 'assign', session.id, epic.id || null),
         })),
       }) },
-      { label: '닫기', danger: true, hidden: !open.has(session.id), onPress: () => confirm(`‘${session.title}’ 탭을 닫을까요? 실행 중인 작업이 종료됩니다.`, '닫기', () => run('closeSession', session.id)) },
+      { label: '닫기', danger: true, onPress: () => confirm(`‘${session.title}’ 탭을 닫을까요? 실행 중인 작업이 종료됩니다.`, '닫기', () => run('closeSession', session.id)) },
     ],
   })
 
@@ -117,7 +116,7 @@ function Sessions({ space }: { space: string }) {
             <Text style={styles.epicAction}>{epic.id ? '⋯' : '＋'}</Text>
           </Pressable>
         )}
-        renderItem={({ item }) => <SessionRow session={item} space={space} open={open.has(item.id)} onMenu={() => sessionMenu(item)} />}
+        renderItem={({ item }) => <SessionRow session={item} space={space} onMenu={() => sessionMenu(item)} />}
       />
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
       <Prompt request={prompt} onClose={() => setPrompt(null)} />
@@ -125,7 +124,7 @@ function Sessions({ space }: { space: string }) {
   )
 }
 
-function SessionRow({ session, space, open, onMenu }: { session: Session; space: string; open: boolean; onMenu: () => void }) {
+function SessionRow({ session, space, onMenu }: { session: Session; space: string; onMenu: () => void }) {
   const styles = useStyles(makeStyles)
   const color = useStyles((c) => c)
   return (
@@ -135,7 +134,6 @@ function SessionRow({ session, space, open, onMenu }: { session: Session; space:
           <Text style={styles.title} numberOfLines={2}>{session.title}</Text>
           <View style={styles.info}>
             <Text style={styles.muted}>{time.format(session.updatedAt)}</Text>
-            {open && <Text style={styles.muted}>· 열림</Text>}
             {session.decisions > 0 && <Text style={[styles.badge, { color: color.accent, borderColor: color.accent }]}>결정 필요 {session.decisions}</Text>}
             {session.unread > 0 && <Text style={[styles.badge, { color: color.done, borderColor: color.done }]}>완료 {session.unread}</Text>}
           </View>
