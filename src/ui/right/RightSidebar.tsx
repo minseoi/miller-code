@@ -22,7 +22,7 @@ export function ToggleRight() {
     changed()
   }
   return (
-    <button id="toggle-right" className="icon" aria-label="오른쪽 사이드바" title="오른쪽 사이드바 열기/닫기" aria-expanded={open} aria-controls="right" onClick={toggle}>
+    <button id="toggle-right" hidden={!currentFolder()} className="icon" aria-label="오른쪽 사이드바" title="오른쪽 사이드바 열기/닫기" aria-expanded={open} aria-controls="right" onClick={toggle}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="M10 2.5v11" /></svg>
     </button>
   )
@@ -34,6 +34,7 @@ export function RightSidebar() {
   const resizer = useRef<HTMLDivElement>(null)
   const ready = open && !!currentFolder()
   const git = useGit(ready)
+  // 작업 폴더가 없으면 사이드바째 숨긴다.
   // 저장소가 아니면 변경·그래프 탭을 숨기고 파일 탭을 보여 준다. 고른 탭은 기억해 두었다가 저장소로 돌아오면 다시 연다.
   const shown = git.repo ? chosen : 'files'
   useEffect(() => { makeResizable(resizer.current!, aside.current!, 'rightWidth', (x) => innerWidth - x) }, [])
@@ -44,7 +45,7 @@ export function RightSidebar() {
   }
 
   return (
-    <aside id="right" aria-label="오른쪽 사이드바" hidden={!open} ref={aside}>
+    <aside id="right" aria-label="오른쪽 사이드바" hidden={!ready} ref={aside}>
       <div id="right-resizer" className="resizer" role="separator" aria-orientation="vertical" aria-label="오른쪽 사이드바 너비 조절" tabIndex={0} ref={resizer} />
       <div className="side-tabs" role="tablist">
         {TABS.map(([name, label]) => (
