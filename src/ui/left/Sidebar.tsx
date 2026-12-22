@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Space } from '../api'
-import { legacy } from '../legacy'
+import { folder as currentFolder, openFolder, removeSpace } from '../workspace'
+import { makeResizable } from '../resizable'
 import { Board } from './Board'
 import { Sessions } from './Sessions'
 import { useStore } from './store'
@@ -27,11 +28,11 @@ function Spaces() {
   const [missing, setMissing] = useState(new Set<string>())
   const [target, setTarget] = useState<Space | null>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const current = legacy.folder()
+  const current = currentFolder()
 
   const choose = async (space: Space) => {
     if (space.path === current) return
-    if (!await legacy.openFolder(space)) setMissing(new Set(missing).add(space.path))
+    if (!await openFolder(space)) setMissing(new Set(missing).add(space.path))
   }
   return (
     <details id="spaces" open={open} onToggle={(e) => {
@@ -39,7 +40,7 @@ function Spaces() {
       localStorage.setItem('spacesOpen', e.currentTarget.open ? '1' : '0')
     }}>
       {/* summary 안의 버튼이라 목록이 접히지 않게 막는다 */}
-      <summary><span className="spaces-title">작업 공간</span><button id="add-space" className="icon" aria-label="작업 공간 추가" title="작업 공간 추가" onClick={(e) => { e.preventDefault(); legacy.openFolder() }}>+</button></summary>
+      <summary><span className="spaces-title">작업 공간</span><button id="add-space" className="icon" aria-label="작업 공간 추가" title="작업 공간 추가" onClick={(e) => { e.preventDefault(); openFolder() }}>+</button></summary>
       <ul id="space-list">
         {spaces.map((space) => (
           <li key={space.path}>
@@ -66,7 +67,7 @@ function Spaces() {
       </ul>
       {createPortal(
         <div id="space-menu" className="menu" popover="auto" ref={menu}>
-          <button id="space-remove" onClick={() => { menu.current!.hidePopover(); if (target) legacy.removeSpace(target) }}>목록에서 빼기</button>
+          <button id="space-remove" onClick={() => { menu.current!.hidePopover(); if (target) removeSpace(target) }}>목록에서 빼기</button>
         </div>,
         document.body,
       )}
@@ -76,16 +77,15 @@ function Spaces() {
 
 export function Sidebar() {
   const { board } = useStore()
-  const aside = document.getElementById('sidebar')!
+  const aside = useRef<HTMLElement>(null)
   const resizer = useRef<HTMLDivElement>(null)
-  useEffect(() => { legacy.makeResizable(resizer.current!, aside, 'sidebarWidth', (x) => x) }, [aside])
-  return createPortal(
-    <>
+  useEffect(() => { makeResizable(resizer.current!, aside.current!, 'sidebarWidth', (x) => x) }, [])
+  return (
+    <aside id="sidebar" ref={aside}>
       <Spaces />
       <Sessions hidden={!!board} />
       {board && <Board key={board.id} board={board} />}
       <div id="resizer" ref={resizer} className="resizer" role="separator" aria-orientation="vertical" aria-label="사이드바 너비 조절" tabIndex={0} />
-    </>,
-    aside,
+    </aside>
   )
 }

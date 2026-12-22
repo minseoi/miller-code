@@ -1,7 +1,7 @@
 // 변경·그래프 탭이 함께 쓰는 Git 상태
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type ChangedFile, type GitState, api } from '../api'
-import { legacy } from '../legacy'
+import { folder as currentFolder } from '../workspace'
 import { useRefresh } from '../refresh'
 
 export const COMMITS_STEP = 200
@@ -23,8 +23,8 @@ export function useGit(active: boolean) {
 
   const load = useCallback(async () => {
     if (!activeRef.current || busyRef.current) return
-    if (folder.current !== legacy.folder()) {
-      folder.current = legacy.folder()
+    if (folder.current !== currentFolder()) {
+      folder.current = currentFolder()
       limit.current = COMMITS_STEP
       setOpenCommit(null)
       setCommitFiles(new Map())

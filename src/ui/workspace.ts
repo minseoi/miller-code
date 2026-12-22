@@ -1,0 +1,460 @@
+// 작업 공간 모델: 열린 폴더, 탭(터미널·텍스트), 플로팅 창.
+// 탭 줄과 창 틀은 React가 그리고, 터미널(xterm)과 편집기는 탭마다 만든 칸(pane)에 직접 붙인다.
+import { useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
+import { api } from './api'
+import { ask, openSave } from './dialogs'
+import { refreshSessions, showSessions, refreshSpaces } from './left/store'
+import { refreshFiles, refreshGit } from './right/RightSidebar'
+
+declare const Terminal: any
+declare const FitAddon: any
+declare const SerializeAddon: any
+declare const MillerCodeEditor: any
+
+// ── 바뀌면 다시 그리기 ──
+
+const listeners = new Set<() => void>()
+let version = 0
+export const changed = () => { version++; for (const fn of listeners) fn() }
+// DOM이 바로 필요할 때(스크롤, 포커스) 쓴다.
+const render = () => flushSync(changed)
+export const useWorkspace = () => useSyncExternalStore((fn) => { listeners.add(fn); return () => { listeners.delete(fn) } }, () => version)
+
+// ── 탭 ──
+
+export type Area = 'main' | 'float'
+export type TabId = number | string
+export type Tab = {
+  area: Area
+  folder: string
+  kind: string
+  name: string
+  session: string | null
+  sessionTitle: string | null
+  pending?: string // 이름을 바꾸는 동안 보여 줄 이름
+  command?: string
+  content?: string | null // 저장해 둔 터미널 내용. 출력이 오면 다음 저장 때 다시 만든다
+  term: any // xterm 또는 편집기
+  fit?: any
+  serialize?: any
+  file?: string | null // 텍스트 탭
+  saved?: string
+  dirty?: boolean
+  pane: HTMLDivElement
+}
+export const tabs = new Map<TabId, Tab>()
+export const areas: Record<Area, { active: TabId | null }> = { main: { active: null }, float: { active: null } }
+let active: TabId | null = null // 두 영역을 통틀어 마지막으로 쓴 탭
+export const activeId = () => active
+export const focusTerminal = () => { if (active !== null) tabs.get(active)?.term.focus() }
+export let renaming: TabId | null = null
+const tabCounts: Record<string, number> = {}
+
+// Claude가 돌고 있는 탭은 사이드바와 같은 세션 제목을, 아니면 탭 자체 이름을 보여준다.
+export const tabTitle = (t: Tab) => t.pending ?? t.sessionTitle ?? t.name
+
+function numberedName(kind: string, name?: string) {
+  if (!name) return `${kind} ${tabCounts[kind] = (tabCounts[kind] ?? 0) + 1}`
+  const [, number] = name.match(new RegExp(`^${kind} (\\d+)$`)) ?? [] // 새 탭 번호가 겹치지 않게 이어서 센다
+  tabCounts[kind] = Math.max(tabCounts[kind] ?? 0, Number(number ?? 0))
+  return name
+}
+
+export const panes = (area: Area) => document.getElementById(area === 'main' ? 'terminals' : 'float-terminals')!
+
+function addTab(id: TabId, options: Omit<Tab, 'pane' | 'session' | 'sessionTitle'>) {
+  const pane = document.createElement('div')
+  pane.className = 'pane'
+  panes(options.area).append(pane)
+  pane.addEventListener('focusin', () => { active = id })
+  const t: Tab = { ...options, session: null, sessionTitle: null, pane }
+  tabs.set(id, t)
+  changed()
+  return t
+}
+
+// 터미널은 앱 테마와 상관없이 늘 같은 색이다. 셸과 Claude가 어두운 배경을 기준으로 색을 고른다.
+const TERMINAL_THEME = { background: '#16181b', foreground: '#d9dce1', cursor: '#e2a65a', selectionBackground: '#3d4652' }
+
+// name, content, cols, resume, cwd는 저장된 탭을 되살릴 때만 넘어온다.
+type NewTab = { area?: Area; kind?: string; command?: string; folder?: string; name?: string; content?: string; cols?: number; resume?: string; cwd?: string; epic?: string }
+export async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder!, name, content, cols, resume, cwd, epic }: NewTab = {}) {
+  if (!floatEnabled()) area = 'main' // 플로팅에 있던 탭도 메인에서 되살린다
+  const term = new Terminal({
+    cols: cols ?? 80,
+    fontFamily: '"MesloLGS NF", Menlo, Consolas, monospace', // 셸 테마(powerlevel10k)의 아이콘은 Nerd Font에만 있다
+    fontSize: 13,
+    cursorBlink: true,
+    scrollback: 10000,
+    theme: TERMINAL_THEME,
+  })
+  // 저장할 때의 폭으로 먼저 써야 줄바꿈이 맞는다. 화면 폭에는 아래 fit이 다시 맞춘다.
+  if (content) await new Promise((done) => term.write(`${content}\x1b[0m\r\n\x1b[2m── 이전 터미널 내용 ──\x1b[0m\r\n`, done))
+  const id: number = await api.createTerminal({ command, resume, cwd: cwd ?? folder, epic })
+  const fit = new FitAddon.FitAddon()
+  term.loadAddon(fit)
+  const serialize = new SerializeAddon.SerializeAddon()
+  term.loadAddon(serialize)
+  term.onData((data: string) => api.write(id, data))
+  term.onResize(({ cols, rows }: { cols: number; rows: number }) => api.resize(id, cols, rows))
+  const { pane } = addTab(id, { area, folder, kind, name: numberedName(kind, name), command, content: null, term, fit, serialize })
+  activate(id)
+  term.open(pane)
+  fit.fit()
+  api.resize(id, term.cols, term.rows)
+  term.focus()
+  return id
+}
+
+const claudeProgram = () => localStorage.getItem('claudeProgram') || 'claude'
+export const newClaude = (epic?: string, resume?: string) => {
+  const program = claudeProgram()
+  return newTab({ kind: 'Claude', epic, resume, command: /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program })
+}
+
+export function activate(id: TabId) {
+  const current = tabs.get(id)
+  if (!current) return
+  // 최대화된 플로팅 창에 가려 메인 탭이 바뀐 걸 볼 수 없으면 비켜 준다.
+  if (current.area === 'main' && float.open && float.maximized) minimizeFloat()
+  active = areas[current.area].active = id
+  for (const [key, t] of tabs) {
+    if (t.area === current.area) t.pane.classList.toggle('active', key === id)
+  }
+  render()
+  document.querySelector(`.tab[data-tab="${CSS.escape(String(id))}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  if (!current.term?.element) return
+  current.fit?.fit()
+  current.term.focus()
+}
+
+export function renameTab(id: TabId | null) {
+  const t = id === null ? null : tabs.get(id)
+  if (!t || renaming !== null) return
+  renaming = id
+  render()
+}
+
+export async function finishRename(id: TabId, name: string | null) {
+  renaming = null
+  const t = tabs.get(id)
+  if (!t || !name || name === tabTitle(t)) return render()
+  t.pending = name // 저장을 기다리는 동안 옛 이름이 보이지 않게 한다
+  render()
+  try {
+    if (!await api.renameSession(id, name)) t.name = name
+  } catch (err) {
+    console.error(err)
+  }
+  await refreshSessions()
+  delete t.pending
+  changed()
+}
+
+export function removeTab(id: TabId) {
+  const t = tabs.get(id)
+  if (!t) return
+  const area = areas[t.area]
+  const ids = [...tabs.keys()].filter((key) => tabs.get(key)!.area === t.area && tabs.get(key)!.folder === t.folder)
+  const index = ids.indexOf(id)
+  t.term.dispose()
+  t.pane.remove()
+  tabs.delete(id)
+  const confirm = document.getElementById('confirm') as HTMLDialogElement | null
+  if (closingId === id && confirm?.open) confirm.close('cancel')
+  if (renaming === id) renaming = null
+  changed()
+  if (area.active !== id) return
+  area.active = null
+  const next = ids[index + 1] ?? ids[index - 1]
+  if (next !== undefined) return activate(next)
+  if (t.area === 'float') return minimizeFloat()
+  active = float.open ? areas.float.active : null
+  changed()
+}
+
+let closingId: TabId | null = null
+export async function confirmClose(id: TabId | null) {
+  const t = id === null ? null : tabs.get(id)
+  if (!t || document.querySelector('dialog[open]')) return
+  const text = t.saved !== undefined
+  closingId = id
+  const ok = (text && !isDirty(t)) || await ask(`‘${tabTitle(t)}’ 탭을 닫을까요?`, text ? '저장하지 않은 내용이 사라집니다.' : '이 터미널에서 실행 중인 작업이 종료됩니다.', '닫기')
+  closingId = null
+  if (!ok) return
+  if (!text) api.kill(id)
+  removeTab(id!)
+}
+
+api.onData((id: number, data: string) => {
+  const t = tabs.get(id)
+  if (!t) return
+  t.term.write(data, () => { t.content = null })
+})
+api.onExit(removeTab)
+
+// ── 텍스트 탭: 마크다운 편집과 저장. 저장하지 않은 글도 탭과 함께 되살린다. ──
+
+export const isDirty = (t: Tab) => t.saved !== undefined && t.term.getText() !== t.saved
+export const isMarkdown = (t: Tab) => !t.file || /\.(md|markdown)$/i.test(t.name)
+// 파일 이름이나 저장 상태가 바뀌면 부른다.
+export const retitle = (t: Tab) => { t.dirty = isDirty(t); changed() }
+
+// content, name, file, saved, rich는 저장된 탭을 되살릴 때만 넘어온다.
+type NewText = { folder?: string; name?: string; content?: string; file?: string | null; saved?: string; rich?: boolean }
+export function newText({ folder = currentFolder!, name, content = '', file = null, saved = '', rich = false }: NewText = {}) {
+  const id = `text-${crypto.randomUUID()}`
+  const t = addTab(id, { area: 'main', folder, kind: '텍스트', name: numberedName('텍스트', name), file, saved, term: null })
+  t.pane.classList.add('text')
+  const bar = document.createElement('div') // 도구 막대는 React가 그린다(TextBar)
+  bar.className = 'text-bar'
+  const body = document.createElement('div')
+  body.className = 'text-body'
+  t.pane.append(bar, body)
+  t.term = MillerCodeEditor.createEditor(body, {
+    text: content,
+    isMarkdown: isMarkdown(t),
+    onChange: () => { textNotice.delete(id); retitle(t) },
+    onSelect: () => { if (t.term?.isRich()) changed() },
+  })
+  setRich(id, rich)
+  t.dirty = isDirty(t)
+  activate(id)
+  return id
+}
+
+export const textNotice = new Map<TabId, string>()
+export function setRich(id: TabId, value: boolean) {
+  const t = tabs.get(id)!
+  if (t.term.setRich(value)) textNotice.delete(id)
+  else textNotice.set(id, '소스에서만 편집할 수 있는 문서입니다')
+  changed()
+}
+
+export function wasSaved(t: Tab, content: string, { file, name }: { file: string; name: string }) {
+  Object.assign(t, { file, name, saved: content })
+  retitle(t)
+  refreshFiles()
+}
+
+export async function saveText() {
+  const t = active === null ? undefined : tabs.get(active)
+  if (t?.saved === undefined) return
+  if (!t.file) return openSave(t)
+  const content: string = t.term.getText()
+  const save = (force: boolean) => api.saveDocument({ file: t.file, content, base: t.saved, force })
+  let result = await save(false)
+  if (result.conflict) {
+    if (!await ask(`‘${t.name}’ 파일이 다른 곳에서 바뀌었습니다`, '덮어쓰면 바뀐 내용이 사라집니다.', '덮어쓰기')) return
+    result = await save(true)
+  }
+  if (result.error) return openSave(t, result.error) // 폴더가 없어졌거나 쓸 수 없으면 다른 곳에 저장한다
+  wasSaved(t, content, result)
+}
+
+// 고치지 않은 문서는 Claude 등이 파일을 바꾸면 따라간다.
+setInterval(async () => {
+  for (const t of tabs.values()) {
+    if (!t.file || isDirty(t)) continue
+    const disk = await api.readDocument(t.file)
+    if (disk === null || disk === t.saved || isDirty(t)) continue
+    t.saved = disk
+    t.term.setText(disk)
+    retitle(t)
+  }
+}, 3000)
+
+// ── 플로팅 워크스페이스: 숨겨도 터미널은 계속 돌아간다 ──
+
+export const FLOAT_MIN = { width: 360, height: 220 }
+type Rect = { x: number; y: number; width: number; height: number }
+export const float = {
+  open: false,
+  maximized: localStorage.getItem('floatMaximized') === '1',
+  rect: JSON.parse(localStorage.getItem('floatRect') ?? 'null') as Rect | null,
+}
+export const floatEnabled = () => localStorage.getItem('floatEnabled') === '1'
+export const floatOpen = () => float.open
+
+// 움직일 수 있는 범위: 창 제목 줄 아래부터 하단바 위까지
+export function floatBounds() {
+  const top = document.querySelector<HTMLElement>('#main header')?.offsetHeight || 42
+  return { top, width: innerWidth, height: innerHeight - top - (document.querySelector<HTMLElement>('footer')?.offsetHeight || 26) }
+}
+
+// 크기를 창 안으로 맞춰 #float에 바로 적는다. 끄는 동안 매번 다시 그리지 않으려고 React를 거치지 않는다.
+export function layoutFloat(): Rect {
+  const bounds = floatBounds()
+  float.rect ??= { x: innerWidth - 740, y: bounds.top + bounds.height - 480, width: 720, height: 420 }
+  const width = Math.min(Math.max(float.rect.width, FLOAT_MIN.width), bounds.width)
+  const height = Math.min(Math.max(float.rect.height, FLOAT_MIN.height), bounds.height)
+  const shown = float.maximized ? { x: 0, y: bounds.top, width: bounds.width, height: bounds.height } : {
+    x: Math.min(Math.max(float.rect.x, 0), bounds.width - width),
+    y: Math.min(Math.max(float.rect.y, bounds.top), bounds.top + bounds.height - height),
+    width,
+    height,
+  }
+  const box = document.getElementById('float')
+  if (box) Object.assign(box.style, { left: `${shown.x}px`, top: `${shown.y}px`, width: `${shown.width}px`, height: `${shown.height}px` })
+  return shown
+}
+addEventListener('resize', () => layoutFloat())
+
+export function openFloat() {
+  layoutFloat()
+  float.open = true
+  render()
+  if (areas.float.active !== null) activate(areas.float.active)
+  else newTab({ area: 'float' })
+}
+
+export function minimizeFloat() {
+  float.open = false
+  active = areas.main.active
+  render()
+  focusTerminal()
+}
+
+export function maximizeFloat(maximized: boolean) {
+  float.maximized = maximized
+  localStorage.setItem('floatMaximized', maximized ? '1' : '')
+  render()
+  layoutFloat()
+}
+
+// 끄면 플로팅에 있던 탭은 실행 중인 채로 메인으로 옮긴다.
+export function enableFloat(enabled: boolean) {
+  localStorage.setItem('floatEnabled', enabled ? '1' : '')
+  if (enabled) return changed()
+  const moved = [...tabs].filter(([, t]) => t.area === 'float')
+  for (const [id, t] of moved) {
+    t.area = 'main'
+    t.pane.classList.remove('active')
+    panes('main').append(t.pane)
+    tabs.delete(id) // 저장 순서를 화면의 탭 순서와 맞춘다
+    tabs.set(id, t)
+  }
+  areas.float.active = null
+  areas.main.active ??= moved[0]?.[0] ?? null
+  minimizeFloat()
+  if (areas.main.active !== null) activate(areas.main.active)
+}
+
+// ── 작업 폴더 ──
+
+type Folder = { path: string; name: string }
+let currentFolder: string | null = null
+export const folder = () => currentFolder
+let shown = false // 작업 화면(아니면 첫 화면)
+export const workspaceShown = () => shown
+export let welcomeError = ''
+const restoredFolders = new Set<string>() // 복원이 끝나 저장해도 되는 폴더
+const folderActive = new Map<string, { main: TabId | null; float: TabId | null; floatOpen: boolean }>() // 다른 공간으로 옮길 때 보던 탭
+const activeOf = (dir: string, area: Area) => (dir === currentFolder ? areas[area].active : folderActive.get(dir)?.[area])
+export const recentFolders = (): Folder[] => JSON.parse(localStorage.getItem('recentFolders') ?? '[]')
+export const spaces = (): Folder[] => JSON.parse(localStorage.getItem('spaces') ?? '[]')
+
+// 작업 공간을 바꿔도 열린 터미널은 뒤에서 계속 돈다. 탭 줄에는 지금 공간의 탭만 보인다.
+export async function openFolder(recent?: Folder) {
+  welcomeError = ''
+  let opened: Folder | null
+  try {
+    opened = await api.openFolder(recent?.path)
+  } catch (err) {
+    console.error(err)
+    welcomeError = `‘${recent?.name ?? '선택한 폴더'}’ 폴더를 열 수 없습니다. 옮겼거나 삭제했는지 확인하세요.`
+    changed()
+    return false
+  }
+  if (!opened) return true
+  if (!spaces().some((s) => s.path === opened.path)) localStorage.setItem('spaces', JSON.stringify([...spaces(), opened]))
+  if (currentFolder) {
+    folderActive.set(currentFolder, { main: areas.main.active, float: areas.float.active, floatOpen: float.open })
+    if (float.open) minimizeFloat()
+    areas.main.active = areas.float.active = null
+    for (const t of tabs.values()) t.pane.classList.remove('active')
+  }
+  localStorage.setItem('recentFolders', JSON.stringify([opened, ...recentFolders().filter((f) => f.path !== opened.path)].slice(0, 8)))
+  document.title = `${opened.name} — Miller Code`
+  shown = true
+  currentFolder = opened.path
+  render()
+  showSessions()
+  refreshSpaces()
+  refreshGit()
+  refreshFiles()
+  await restoreTabs(opened.path)
+  return true
+}
+
+async function restoreTabs(dir: string) {
+  if (restoredFolders.has(dir)) {
+    const last = folderActive.get(dir)
+    const main = last?.main != null && tabs.has(last.main) ? last.main : [...tabs].find(([, t]) => t.folder === dir && t.area === 'main')?.[0]
+    if (main === undefined) await newTab({ folder: dir })
+    else activate(main)
+    if (last?.float != null && tabs.has(last.float)) areas.float.active = last.float
+    if (last?.floatOpen && areas.float.active !== null) {
+      openFloat()
+      if (!float.maximized && areas.main.active !== null) activate(areas.main.active)
+    }
+    return
+  }
+  const saved = await api.loadTabs(dir)
+  const ids: TabId[] = []
+  for (const tab of saved.tabs) ids.push(tab.kind === '텍스트' ? newText({ ...tab, folder: dir }) : await newTab({ ...tab, folder: dir }))
+  if (tabs.has(ids[saved.floatActive])) activate(ids[saved.floatActive])
+  const main = ids.filter((id) => tabs.get(id)?.area === 'main')
+  if (main.length) activate(main.includes(ids[saved.active]) ? ids[saved.active] : main[0])
+  else await newTab({ folder: dir })
+  if (saved.floatOpen && areas.float.active !== null) {
+    openFloat()
+    if (!float.maximized && areas.main.active !== null) activate(areas.main.active)
+  }
+  restoredFolders.add(dir)
+  await refreshSessions()
+}
+
+function tabStates() {
+  return Object.fromEntries([...restoredFolders].map((dir) => {
+    const own = [...tabs].filter(([, t]) => t.folder === dir)
+    return [dir, {
+      active: own.findIndex(([id]) => id === activeOf(dir, 'main')),
+      floatActive: own.findIndex(([id]) => id === activeOf(dir, 'float')),
+      floatOpen: dir === currentFolder ? float.open : !!folderActive.get(dir)?.floatOpen,
+      tabs: own.map(([id, t]) => {
+        if (t.saved !== undefined) return { id, area: t.area, name: t.name, kind: t.kind, content: t.term.getText(), file: t.file, saved: t.saved, rich: t.term.isRich() }
+        t.content ??= t.serialize.serialize({ scrollback: 1000, excludeAltBuffer: true, excludeModes: true })
+        return { id, area: t.area, name: t.name, kind: t.kind, command: t.command, content: t.content, cols: t.term.cols }
+      }),
+    }]
+  }))
+}
+// 정상 종료는 beforeunload에서, 강제 종료는 주기 저장으로 대비한다.
+setInterval(() => { if (restoredFolders.size) api.saveTabs(tabStates()) }, 10000)
+addEventListener('beforeunload', () => { if (restoredFolders.size) api.saveTabsSync(tabStates()) })
+
+// 빼면 그 공간의 탭을 저장하고 닫는다. 다시 추가하면 그대로 되살아난다.
+export async function removeSpace(space: Folder) {
+  const own = [...tabs].filter(([, t]) => t.folder === space.path)
+  if (own.length && !await ask(`‘${space.name}’을 목록에서 뺄까요?`, '이 작업 공간의 탭이 모두 닫힙니다. 다시 추가하면 되살아납니다.', '빼기')) return
+  if (restoredFolders.has(space.path)) api.saveTabsSync(tabStates())
+  for (const [id, t] of own) {
+    if (t.saved === undefined) api.kill(id)
+    removeTab(id)
+  }
+  restoredFolders.delete(space.path)
+  folderActive.delete(space.path)
+  const rest = spaces().filter((s) => s.path !== space.path)
+  localStorage.setItem('spaces', JSON.stringify(rest))
+  if (space.path !== currentFolder) return refreshSpaces()
+  currentFolder = null
+  if (rest.length) return void openFolder(rest[0])
+  shown = false
+  changed()
+}
+
+// 테스트가 화면 안의 값을 읽는다.
+Object.assign(window, { restoredFolders })
+Object.defineProperty(window, 'activeId', { get: () => active })

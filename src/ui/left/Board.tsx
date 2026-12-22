@@ -2,13 +2,12 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { api, type Card, type Session } from '../api'
-import { expose, legacy } from '../legacy'
+import { activate, activeId, floatOpen, openFloat, tabs } from '../workspace'
+import { cardNumber, sendAnswer, sleep } from '../remote'
 import { getState, openBoard, refreshSessions, useStore } from './store'
 
 const STATUSES = { needs_decision: '결정 필요', waiting: '대기', working: '작업 중', done: '완료' } as const
 type Status = keyof typeof STATUSES
-const cardNumber = (card: Card) => `#${card.id.slice(1)}`
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const focusCard = (id: string | null) => (id ? document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`)?.focus() : undefined)
 
 // 번호(#3), 제목, 본문, 질문, 답, 결과, 단계에서 찾는다.
@@ -21,14 +20,13 @@ function cardMatches(card: Card, query: string) {
 // 이 세션이 열려 있는 탭이 있으면 그 탭으로 바꾸고, 바로 입력할 수 있게 터미널에 포커스를 둔다.
 export function showBoard(session: Pick<Session, 'id' | 'title'>) {
   flushSync(() => openBoard({ id: session.id, title: session.title }))
-  const open = [...legacy.tabs()].filter(([, t]) => t.session === session.id).map(([id]) => id)
+  const open = [...tabs].filter(([, t]) => t.session === session.id).map(([id]) => id)
   if (!open.length) return document.getElementById('back')?.focus()
-  const active = legacy.activeId()
+  const active = activeId()
   const id = active !== null && open.includes(active) ? active : open[0]
-  if (legacy.tabs().get(id)!.area === 'float' && !legacy.floatOpen()) legacy.openFloat()
-  legacy.activate(id)
+  if (tabs.get(id)!.area === 'float' && !floatOpen()) openFloat()
+  activate(id)
 }
-expose({ showBoard })
 
 // Claude가 카드를 바꾸면 화면도 따라간다. 한 번 바뀔 때 알림이 여러 번 온다.
 let reload = () => {}
@@ -238,7 +236,7 @@ function Answer({ id, session, card }: { id: string; session: string; card: Card
   const submit = async (s: AnswerState) => {
     setState({ ...s, sending: true, error: '' })
     try {
-      await legacy.sendAnswer(session, cardNumber(card), questions, s.picks, s.texts)
+      await sendAnswer(session, cardNumber(card), questions, s.picks, s.texts)
     } catch (err) {
       return setState({ ...s, sending: false, error: (err as Error).message })
     }

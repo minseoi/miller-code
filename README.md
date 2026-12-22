@@ -58,7 +58,7 @@ Claude는 기본으로 `claude --dangerously-skip-permissions`로 실행됩니�
 ## 구조
 
 ```
-src/        Electron 앱 (main.js: 메인 프로세스, renderer.js: 화면, *-panel.js: 사이드바와 편집기)
+src/        Electron 앱 (main.js: 메인 프로세스, ui/: React 화면, editor.js: 텍스트 편집기)
 plugin/     Claude Code 플러그인. --plugin-dir로 Claude에 붙어 카드를 만들고 옮긴다
   hook.js     메시지·질문·종료 때마다 카드를 만들고 상태를 맞춘다
   server.js   Claude가 카드를 고치는 MCP 도구(create_card, update_card)

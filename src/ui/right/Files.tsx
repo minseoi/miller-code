@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { flushSync } from 'react-dom'
 import { type Entry, api } from '../api'
 import { ask } from '../dialogs'
-import { legacy } from '../legacy'
+import { activate, folder as currentFolder, newText, retitle, tabs } from '../workspace'
 import { useRefresh } from '../refresh'
 
 const INDENT = 14
@@ -27,9 +27,9 @@ export async function openFile(name: string, setError: (message: string) => void
   const { value, file, error } = await api.readFile(name)
   setError(error ?? '')
   if (error) return
-  const open = [...legacy.tabs()].find(([, t]) => t.file === file)
-  if (open) legacy.activate(open[0])
-  else legacy.newText({ name: name.slice(name.lastIndexOf('/') + 1), file, content: value, saved: value })
+  const open = [...tabs].find(([, t]) => t.file === file)
+  if (open) activate(open[0])
+  else newText({ name: name.slice(name.lastIndexOf('/') + 1), file, content: value, saved: value })
 }
 
 export function Files({ active, shown }: { active: boolean; shown: boolean }) {
@@ -46,9 +46,9 @@ export function Files({ active, shown }: { active: boolean; shown: boolean }) {
 
   const load = useCallback(async (opened = state.current.openDirs) => {
     const s = state.current
-    if (!s.active || !legacy.folder()) return
-    if (s.folder !== legacy.folder()) {
-      s.folder = legacy.folder()
+    if (!s.active || !currentFolder()) return
+    if (s.folder !== currentFolder()) {
+      s.folder = currentFolder()
       setDraft(null)
       opened = new Set()
       setOpenDirs(opened)
@@ -138,11 +138,11 @@ export function Files({ active, shown }: { active: boolean; shown: boolean }) {
     const next = new Set([...state.current.openDirs].map((open) => (open === file || open.startsWith(`${file}/`) ? renamed + open.slice(file.length) : open)))
     state.current.openDirs = next
     setOpenDirs(next)
-    for (const t of legacy.tabs().values()) {
+    for (const t of tabs.values()) {
       if (t.file !== from && !t.file?.startsWith(`${from}/`)) continue
       t.file = to + t.file!.slice(from.length)
       t.name = t.file.slice(t.file.lastIndexOf('/') + 1)
-      legacy.retitle(t)
+      retitle(t)
     }
   }
   const duplicateFile = async (file: string) => {
@@ -159,10 +159,10 @@ export function Files({ active, shown }: { active: boolean; shown: boolean }) {
     if (error) return
     await changeDirs((set) => { for (const open of [...set]) if (open === file || open.startsWith(`${file}/`)) set.delete(open) })
     // 열어 둔 문서는 글을 잃지 않게 저장하지 않은 문서로 남긴다.
-    for (const t of legacy.tabs().values()) {
+    for (const t of tabs.values()) {
       if (t.file !== target && !t.file?.startsWith(`${target}/`)) continue
       Object.assign(t, { file: null, saved: '' })
-      legacy.retitle(t, true)
+      retitle(t)
     }
   }
   const onMenu = (action: (file: string) => unknown) => () => { menuRef.current?.hidePopover(); action(menu.file) }

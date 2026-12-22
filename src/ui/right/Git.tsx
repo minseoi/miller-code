@@ -2,7 +2,6 @@
 import { useRef, useState } from 'react'
 import type { ChangedFile, Commit, GitFile } from '../api'
 import { ask } from '../dialogs'
-import { legacy } from '../legacy'
 import type { Git } from './useGit'
 
 const LANE = 12 // 그래프 한 칸의 너비

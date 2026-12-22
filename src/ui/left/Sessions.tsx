@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { api, type Epic, type Session } from '../api'
 import { ask } from '../dialogs'
-import { legacy } from '../legacy'
+import { activate, confirmClose, folder as currentFolder, newClaude, newText, retitle, tabs } from '../workspace'
 import { showBoard } from './Board'
 import { Icon, showMenu } from './Sidebar'
 import { refreshSessions, useStore } from './store'
@@ -13,7 +13,7 @@ const NO_EPIC_ITEM: Epic = { id: NO_EPIC, title: '에픽 없음' }
 const timeFormat = new Intl.DateTimeFormat('ko', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const savedSet = (key: string) => new Set<string>(JSON.parse(localStorage.getItem(key) ?? '[]'))
 const saveSet = (key: string, set: Set<string>) => localStorage.setItem(key, JSON.stringify([...set]))
-const sessionTabs = (id: string) => [...legacy.tabs()].filter(([, t]) => t.session === id).map(([tabId]) => tabId)
+const sessionTabs = (id: string) => [...tabs].filter(([, t]) => t.session === id).map(([tabId]) => tabId)
 const errorText = (err: Error) => err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 async function assignEpic(session: string, epic: string) {
@@ -25,10 +25,10 @@ async function assignEpic(session: string, epic: string) {
 async function openEpicDoc(id: string) {
   const file: string | null = await api.epics('doc', id)
   if (!file) return
-  const open = [...legacy.tabs()].find(([, t]) => t.file === file)
-  if (open) return legacy.activate(open[0])
+  const open = [...tabs].find(([, t]) => t.file === file)
+  if (open) return activate(open[0])
   const content = (await api.readDocument(file)) ?? ''
-  legacy.newText({ name: file.slice(file.lastIndexOf('/') + 1), file, content, saved: content })
+  newText({ name: file.slice(file.lastIndexOf('/') + 1), file, content, saved: content })
 }
 
 // 목록 안에서 이름을 받는다. submit이 실패하면 오류 문구를 보여 주고 그대로 둔다.
@@ -152,7 +152,7 @@ function SessionItem({ session, draft, menu }: { session: Session; draft: React.
 
 export function Sessions({ hidden }: { hidden: boolean }) {
   const { sessions, epics, message } = useStore()
-  const folder = legacy.folder()
+  const folder = currentFolder()
   const [query, setQuery] = useState('')
   const [, setSaved] = useState(0) // 에픽 필터와 접힘은 폴더마다 localStorage에 둔다
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -195,11 +195,11 @@ export function Sessions({ hidden }: { hidden: boolean }) {
       const file = await api.epics('doc', epic.id)
       await api.epics('rename', epic.id, name)
       // 열려 있는 안내 문서 탭도 새 파일을 가리키게 한다.
-      const open = [...legacy.tabs().values()].find((t) => t.file === file)
+      const open = [...tabs.values()].find((t) => t.file === file)
       if (open) {
         open.file = await api.epics('doc', epic.id)
         open.name = open.file!.slice(open.file!.lastIndexOf('/') + 1)
-        legacy.showTitle(open)
+        retitle(open)
       }
     }} />
   }
@@ -271,7 +271,7 @@ export function Sessions({ hidden }: { hidden: boolean }) {
                 )}
                 {/* 이 에픽에 배정된 새 Claude 세션을 연다. '에픽 없음'에서는 배정 없이 연다. */}
                 {!epic.closed && (
-                  <Icon label={epic.id === NO_EPIC ? '새 Claude 세션' : '이 에픽에서 새 Claude 세션'} className="epic-add" onClick={() => legacy.newClaude(epic.id || undefined)}><path d="M8 3v10M3 8h10" /></Icon>
+                  <Icon label={epic.id === NO_EPIC ? '새 Claude 세션' : '이 에픽에서 새 Claude 세션'} className="epic-add" onClick={() => newClaude(epic.id || undefined)}><path d="M8 3v10M3 8h10" /></Icon>
                 )}
               </div>
               {renaming && nameDraft(draft)}
@@ -296,13 +296,13 @@ export function Sessions({ hidden }: { hidden: boolean }) {
             {/* 탭에 열려 있을 때만 닫을 수 있다 */}
             <button id="session-close" disabled={!menuSession || !sessionTabs(menuSession.id).length} onClick={async () => {
               hideMenus()
-              for (const id of sessionTabs(menuSession!.id)) await legacy.confirmClose(id)
+              for (const id of sessionTabs(menuSession!.id)) await confirmClose(id)
             }}>닫기</button>
             <button id="session-epic" onClick={() => { hideMenus(); pickDialog.current!.showModal() }}>에픽 변경</button>
           </div>
           <div id="epic-menu" className="menu" popover="auto" ref={epicMenu}>
             <button id="epic-doc" onClick={() => { hideMenus(); openEpicDoc(menuEpic!.id) }}>안내 문서 열기</button>
-            <button id="epic-new-session" hidden={!!menuEpic?.closed} onClick={() => { hideMenus(); legacy.newClaude(menuEpic!.id) }}>새 Claude 세션</button>
+            <button id="epic-new-session" hidden={!!menuEpic?.closed} onClick={() => { hideMenus(); newClaude(menuEpic!.id) }}>새 Claude 세션</button>
             <hr />
             <button id="epic-rename" onClick={() => { hideMenus(); if (menuEpic) startDraft({ kind: 'epic', epic: menuEpic }) }}>이름 변경</button>
             <button id="epic-state" onClick={async () => {

@@ -1,7 +1,7 @@
 // 왼쪽 사이드바가 같이 쓰는 값: 세션 목록, 작업 공간 목록과 배지 수, 지금 보는 화면(세션 목록·보드)
 import { useSyncExternalStore } from 'react'
 import { api, type Epic, type Session, type Space, type SpaceCounts } from '../api'
-import { expose, legacy } from '../legacy'
+import { changed, tabs, workspaceShown } from '../workspace'
 
 type State = {
   sessions: Session[]
@@ -10,9 +10,8 @@ type State = {
   spaces: Space[]
   counts: Record<string, SpaceCounts>
   board: { id: string; title: string } | null // 보드를 연 세션
-  version: number // 폴더를 열거나 바꾸면 늘어난다
 }
-let state: State = { sessions: [], epics: [], message: '', spaces: [], counts: {}, board: null, version: 0 }
+let state: State = { sessions: [], epics: [], message: '', spaces: [], counts: {}, board: null }
 const listeners = new Set<() => void>()
 const set = (change: Partial<State>) => {
   state = { ...state, ...change }
@@ -32,7 +31,7 @@ export async function refreshCounts() {
 
 let request = 0
 export async function refreshSessions() {
-  if (document.getElementById('workspace')!.hidden) return
+  if (!workspaceShown()) return
   const current = ++request
   let list = null
   try {
@@ -42,11 +41,11 @@ export async function refreshSessions() {
   }
   if (current !== request) return // 더 최근 요청이 있음
   if (list) {
-    for (const [id, t] of legacy.tabs()) {
+    for (const [id, t] of tabs) {
       t.session = list.tabs[id]?.session ?? null
       t.sessionTitle = list.tabs[id]?.title ?? null
-      legacy.showTitle(t)
     }
+    changed()
   }
   set({ sessions: list?.sessions ?? [], epics: list?.epics ?? [], message: list ? '' : '세션 목록을 읽지 못했습니다.' })
   refreshCounts()
@@ -55,10 +54,13 @@ setInterval(refreshSessions, 5000)
 
 export const openBoard = (board: State['board']) => set({ board })
 
-// 옛 코드가 폴더를 열거나 목록을 바꾼 뒤 부른다.
-expose({
-  refreshSessions,
-  showSessions: () => { set({ board: null, sessions: [], epics: [], version: state.version + 1 }); refreshSessions() },
-  refreshSpaces: () => { set({ spaces: savedSpaces() }); refreshCounts() },
-})
+// 폴더를 열거나 바꾸면 세션 목록부터 다시 보여 준다.
+export function showSessions() {
+  set({ board: null, sessions: [], epics: [] })
+  refreshSessions()
+}
+export function refreshSpaces() {
+  set({ spaces: savedSpaces() })
+  refreshCounts()
+}
 state.spaces = savedSpaces()

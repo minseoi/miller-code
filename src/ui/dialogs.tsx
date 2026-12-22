@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { api } from './api'
-import { expose, legacy, type LegacyTab } from './legacy'
+import { enableFloat, floatEnabled, focusTerminal, wasSaved, type Tab } from './workspace'
 
 // 열 때 상태를 먼저 그려 놓고 띄운다.
 function useOpener<T>(setState: (value: T) => void) {
@@ -21,14 +21,13 @@ type Question = { title: string; detail: string; action: string; done: (ok: bool
 let askNow = (_: Question) => {}
 export const ask = (title: string, detail: string, action: string) =>
   new Promise<boolean>((done) => askNow({ title, detail, action, done }))
-expose({ ask })
 
 function Confirm() {
   const [question, setQuestion] = useState<Question | null>(null)
   const [ref, open] = useOpener(setQuestion)
   useEffect(() => { askNow = open })
   const close = () => {
-    legacy.focusTerminal()
+    focusTerminal()
     question?.done(ref.current!.returnValue === 'ok')
   }
   return (
@@ -64,13 +63,13 @@ const PAGES = [['agent', '에이전트'], ['look', '화면'], ['lab', '실험실
 type Values = { program: string; float: boolean; theme: string; remote: boolean }
 const current = (): Values => ({
   program: localStorage.getItem('claudeProgram') || 'claude',
-  float: legacy.floatEnabled(),
+  float: floatEnabled(),
   theme: localStorage.getItem('theme') ?? 'system',
   remote: remoteEnabled(),
 })
 
 let openSettingsNow = () => {}
-expose({ openSettings: () => openSettingsNow() })
+export const openSettings = () => openSettingsNow()
 
 function Settings() {
   const [page, setPage] = useState<(typeof PAGES)[number][0]>('agent')
@@ -86,7 +85,7 @@ function Settings() {
   const close = () => {
     if (ref.current!.returnValue === 'save') {
       localStorage.setItem('claudeProgram', values.program.trim())
-      if (values.float !== legacy.floatEnabled()) legacy.enableFloat(values.float)
+      if (values.float !== floatEnabled()) enableFloat(values.float)
       localStorage.setItem('theme', values.theme)
       api.setTheme(values.theme) // 창 테두리와 기본 대화상자 색
       applyTheme()
@@ -95,7 +94,7 @@ function Settings() {
         applyRemote()
       }
     }
-    legacy.focusTerminal()
+    focusTerminal()
   }
 
   return (
@@ -137,9 +136,9 @@ function Settings() {
 
 // ── 저장: 아직 파일이 없는 문서에 이름과 위치를 정한다 ──
 
-type Saving = { t: LegacyTab; dir: string; name: string; error: string; force: boolean }
+type Saving = { t: Tab; dir: string; name: string; error: string; force: boolean }
 let openSaveNow = (_: Saving) => {}
-expose({ openSave: (t: LegacyTab, error = '') => openSaveNow({ t, dir: t.folder, name: /\.\w+$/.test(t.name) ? t.name : `${t.name}.md`, error, force: false }) })
+export const openSave = (t: Tab, error = '') => openSaveNow({ t, dir: t.folder, name: /\.\w+$/.test(t.name) ? t.name : `${t.name}.md`, error, force: false })
 
 function Save() {
   const [saving, setSaving] = useState<Saving | null>(null)
@@ -169,12 +168,12 @@ function Save() {
     if (!live.current) return
     if (result.conflict) return update({ error: '같은 이름의 파일이 있습니다', force: true })
     if (result.error) return update({ error: result.error })
-    legacy.wasSaved(t, content, result)
+    wasSaved(t, content, result)
     ref.current!.close()
   }
 
   return (
-    <dialog id="save" ref={ref} aria-labelledby="save-title" onClose={() => { setSaving(null); legacy.focusTerminal() }}>
+    <dialog id="save" ref={ref} aria-labelledby="save-title" onClose={() => { setSaving(null); focusTerminal() }}>
       <form id="save-form" onSubmit={submit}>
         <h2 id="save-title">저장</h2>
         <label htmlFor="save-name">파일 이름</label>

@@ -59,6 +59,7 @@ h2 { font-size: 14px; }
 .primary:hover { background: var(--accent-hover); }
 
 /* 제목 표시줄: 빈 곳을 잡아 창을 옮긴다 */
+#root { height: 100%; }
 body::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: var(--titlebar); -webkit-app-region: drag; }
 button, .tabs, .resizer, #float, dialog { -webkit-app-region: no-drag; }
 #brand { position: absolute; z-index: 1; top: 9px; left: calc(var(--window-buttons) + 8px); display: flex; align-items: center; }
@@ -309,7 +310,7 @@ h3:hover .row-action, h3:focus-within .row-action { opacity: 1; }
   .column:first-child { max-height: none; }
 }
 
-/* 플로팅 워크스페이스: 앱 창 안에서만 움직이는 창. 위치와 크기는 renderer.js가 정한다 */
+/* 플로팅 워크스페이스: 앱 창 안에서만 움직이는 창. 위치와 크기는 ui/workspace.ts가 정한다 */
 #open-float { position: absolute; z-index: 1; right: 20px; bottom: 16px; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; background: var(--raised); color: var(--text); box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
 #open-float:hover { background: var(--hover); }
 #float { position: fixed; z-index: 2; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 16px 48px rgb(0 0 0 / .5); }
