@@ -16,7 +16,8 @@ function saveTabs(dir, folder, state) {
 }
 
 // alive는 터미널 호스트에 아직 살아 있는 터미널(id -> { meta })이다. 그런 탭은 새로 열지 않고 다시 붙는다(attach).
-async function loadTabs(dir, folder, alive = new Map()) {
+// running은 그 터미널들에서 지금 돌고 있는 Claude 세션이다. 이미 돌고 있는 세션을 또 이어 열면 한 대화가 둘로 갈린다.
+async function loadTabs(dir, folder, alive = new Map(), running = new Set()) {
   let state
   try {
     state = JSON.parse(await fs.promises.readFile(fileFor(dir, folder), 'utf8'))
@@ -24,16 +25,18 @@ async function loadTabs(dir, folder, alive = new Map()) {
     if (err.code !== 'ENOENT') console.error(err)
     state = { active: 0, tabs: [] }
   }
-  const tabs = await Promise.all(state.tabs.map(async ({ session, command, terminal, ...tab }) => {
+  const restored = await Promise.all(state.tabs.map(async ({ session, command, terminal, ...tab }) => {
     // 다시 붙지 못하면(그새 끝났으면) 아래 내용대로 새로 연다.
     const attach = alive.has(terminal) ? { attach: terminal } : {}
     if (!session) return { ...tab, ...attach } // Claude가 이미 끝나 있던 탭은 셸로 연다
+    if (!attach.attach && running.has(session.id)) return null // 다른 터미널에서 돌고 있으면 그 터미널을 붙인다(아래)
     if (await findSession(session)) {
       // 직접 입력해 켠 Claude에는 bypass 설정을 붙이지 않는다.
       return { ...tab, ...attach, content: '', command: command || 'claude', resume: session.id, cwd: session.cwd }
     }
     return { ...tab, ...attach, command } // 아직 대화가 없던 세션은 이어 열 수 없어 새로 시작한다
   }))
+  const tabs = restored.filter(Boolean)
   // 탭을 저장하기 전에 앱이 꺼졌던 터미널도 이 작업 공간의 것이면 탭으로 붙인다.
   const saved = new Set(tabs.map((t) => t.attach))
   for (const [id, { meta }] of alive) {

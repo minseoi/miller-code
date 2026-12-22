@@ -378,7 +378,7 @@ ipcMain.on('terminal:resize', (_e, id, cols, rows) => {
 ipcMain.on('terminal:kill', (_e, id) => hostSend('kill', { id }))
 
 const tabsDir = () => path.join(app.getPath('userData'), 'tabs')
-handle('tabs:load', (_e, target) => loadTabs(tabsDir(), target, terminals))
+handle('tabs:load', (_e, target) => loadTabs(tabsDir(), target, terminals, new Set([...currentSessions().values()].map((s) => s.id))))
 ipcMain.on('tabs:save', (e, states) => {
   try {
     const current = currentSessions()

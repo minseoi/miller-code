@@ -47,6 +47,19 @@ test('탭에서 돌던 Claude 대화는 이어 열고, 나머지는 셸로 되�
   assert.deepStrictEqual(await loadTabs(root, '/다른 폴더'), { active: 0, tabs: [] })
 })
 
+test('살아 있는 터미널에는 다시 붙고, 다른 터미널에서 돌고 있는 세션은 또 열지 않는다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(root, { recursive: true }))
+  const s = (id) => ({ id, cwd: '/w' })
+  saveTabs(root, '/w', { active: 0, tabs: [
+    { name: '붙음', session: s('a'), terminal: 1 },
+    { name: '이미 돎', session: s('b'), terminal: 9 },
+  ] })
+  const alive = new Map([[1, { meta: { space: '/w' } }], [2, { meta: { space: '/w', kind: 'Claude' } }], [3, { meta: { space: '/x' } }]])
+  const { tabs } = await loadTabs(root, '/w', alive, new Set(['a', 'b']))
+  assert.deepStrictEqual(tabs.map((x) => [x.name, x.attach]), [['붙음', 1], [undefined, 2]])
+})
+
 test('Miller Code에서 바꾼 이름을 쓰되, 그 뒤 Claude에서 /rename하면 그 이름을 따른다', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
   process.env.CLAUDE_CONFIG_DIR = root
