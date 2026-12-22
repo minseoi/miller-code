@@ -135,7 +135,7 @@ function SessionRow({ session, space, onMenu }: { session: Session; space: strin
           <View style={styles.info}>
             <Text style={styles.muted}>{time.format(session.updatedAt)}</Text>
             {session.waiting > 0 && <Text style={styles.badge}>대기 {session.waiting}</Text>}
-            {session.working > 0 && <Text style={styles.badge}>작업 중 {session.working}</Text>}
+            <Text style={styles.badge}>작업 중 {session.working}</Text>
             {session.done > 0 && <Text style={styles.badge}>완료 {session.done}</Text>}
             {session.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>{session.unread}</Text>}
             {session.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent }]}>{session.decisions}</Text>}

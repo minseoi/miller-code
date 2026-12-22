@@ -137,7 +137,7 @@ function SessionItem({ session, draft, menu }: { session: Session; draft: React.
           <span className="session-info">
             <time>{timeFormat.format(session.updatedAt)}</time>
             {!!session.waiting && <span className="badge">대기 {session.waiting}</span>}
-            {!!session.working && <span className="badge">작업 중 {session.working}</span>}
+            <span className="badge">작업 중 {session.working}</span>
             {!!session.done && <span className="badge">완료 {session.done}</span>}
             {!!session.unread && <span className="dot done" title="안 읽은 완료">{session.unread}</span>}
             {!!session.decisions && <span className="dot decision" title="결정 필요">{session.decisions}</span>}
