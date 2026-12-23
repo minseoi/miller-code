@@ -1,9 +1,14 @@
 // Miller Code 호스트(데스크톱 앱이나 헤드리스 서버, src/hosting.js)와 주고받는다. 여러 호스트에 동시에 붙는다.
-// 호스트는 https 주소(https://<컴퓨터>.ts.net)로 가리킨다. 각 호스트는 공유한 작업 공간만 보여 준다.
+// 호스트는 두 가지로 가리킨다:
+//   https 주소(https://<컴퓨터>.ts.net)  Tailscale로 바로 붙는다
+//   'relay:<호스트 ID>'                   연결 코드로 등록한 호스트. 내 릴레이를 거치고, 내용은 종단 간 암호화된다
+// 각 호스트는 공유한 작업 공간만 보여 준다.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState, Platform } from 'react-native'
+import nacl from 'tweetnacl'
 import type { Epic, Session } from '../../shared/board'
+import { type Channel, type SignKey, createE2ee } from '../../shared/e2ee'
 
 export { STATUSES, cardMatches, cardNumber, cardQuestions } from '../../shared/board'
 export type { Card, Epic, Question, Session, Status } from '../../shared/board'
@@ -15,6 +20,10 @@ export type Snapshot = { terminal: number; data: string; cols: number; rows: num
 export type TerminalEvent = { event: 'output' | 'resize' | 'exit' | 'created'; terminal: number; data?: string; seq?: number; cols?: number; rows?: number }
 
 const PROTOCOL = 2
+const e2ee = createE2ee(nacl)
+const DIRECT_GRACE = 2500 // Tailscale로 바로 닿는지 먼저 보는 시간. 넘으면 릴레이도 함께 시도한다
+const REVOKED = '이 기기의 연결이 해제되었습니다. 다시 연결해 주세요.'
+const CLOSE_REASONS: Record<number, string> = { 4401: REVOKED, 4404: '컴퓨터가 오프라인입니다' }
 
 // 'server.tail1234.ts.net', 'https://server…/', 'http://127.0.0.1:6780' 모두 받아 주소로 맞춘다.
 export function hostUrl(address: string) {
@@ -24,101 +33,238 @@ export function hostUrl(address: string) {
   if (!['https:', 'http:'].includes(url.protocol)) throw new Error('https 주소여야 합니다')
   return url.origin
 }
-export const hostLabel = (url: string) => new URL(url).hostname.split('.')[0]
+export const isRelayHost = (host: string) => host.startsWith('relay:')
+export const hostLabel = (host: string) => (isRelayHost(host) ? paired[host]?.name || '릴레이 호스트' : new URL(host).hostname.split('.')[0])
+
+// ── 연결 코드로 등록한 호스트 ──
+// 기기 키와 릴레이 토큰을 기기에 저장한다(웹은 브라우저 저장소).
+type Paired = { relay: string; hostId: string; hostKey: string; token: string; signKey: SignKey; deviceId: string; name: string; direct: string | null }
+const PAIRED_KEY = 'miller-code-paired'
+let paired: Record<string, Paired> = {}
+const savePaired = () => AsyncStorage.setItem(PAIRED_KEY, JSON.stringify(paired)).catch(() => {})
+
+// 웹소켓을 채널로 감싼다. 열리면 resolve하고, 열리기 전에 닫히면 그 까닭으로 reject한다.
+function openSocket(url: string, first?: (socket: WebSocket, channel: ReturnType<typeof e2ee.channelOf>) => Promise<void>) {
+  return new Promise<Channel>((resolve, reject) => {
+    const socket = new WebSocket(url)
+    const channel = e2ee.channelOf((text) => { if (socket.readyState === WebSocket.OPEN) socket.send(text) }, () => socket.close())
+    let opened = false
+    const timer = setTimeout(() => socket.close(), 10000)
+    socket.onmessage = (e) => channel.deliver(String(e.data))
+    socket.onclose = (e) => {
+      clearTimeout(timer)
+      if (opened) return channel.closed()
+      reject(new Error(CLOSE_REASONS[e.code] ?? (e.reason || '연결하지 못했습니다')))
+    }
+    socket.onopen = async () => {
+      try {
+        if (first) await first(socket, channel)
+        clearTimeout(timer)
+        opened = true
+        resolve(channel)
+      } catch (err) {
+        reject(err)
+        socket.close()
+      }
+    }
+  })
+}
+
+// 릴레이로 붙는다: 토큰으로 릴레이를 통과하고, 호스트와 암호화 인사를 한다.
+async function openRelay(record: Pick<Paired, 'relay' | 'hostId' | 'hostKey' | 'token'>, hello: (transcript: Uint8Array) => object) {
+  const raw = await openSocket(`${record.relay.replace(/^http/, 'ws')}/v1/connect/${record.hostId}`, (socket, channel) => new Promise<void>((resolve, reject) => {
+    socket.send(JSON.stringify({ type: 'relay-auth', token: record.token }))
+    channel.onmessage = (text) => {
+      channel.onmessage = null
+      try { if (JSON.parse(text).type === 'relay-hello') return resolve() } catch {}
+      reject(new Error('릴레이가 잘못 응답했습니다'))
+    }
+  }))
+  return e2ee.connectDevice(raw, { hostKey: record.hostKey, hello })
+}
+
+const deviceName = () => {
+  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent
+  const device = /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Android/.test(agent) ? 'Android' : Platform.OS === 'web' ? '브라우저' : Platform.OS
+  return `휴대폰 (${device})`
+}
+
+// 연결 코드로 이 기기를 호스트에 등록하고 목록에 더한다.
+export async function pairHost(code: string) {
+  await loaded
+  const offer = e2ee.decodePairCode(code)
+  const signKey = e2ee.signKeyPair()
+  const token = e2ee.newToken()
+  let opened
+  try {
+    opened = await openRelay({ ...offer, token: offer.invite }, (transcript) => ({
+      t: 'pair', invite: offer.invite, device: { name: deviceName(), signKey: signKey.publicKey, token }, sig: e2ee.sign(transcript, signKey.secretKey),
+    }))
+  } catch (err) {
+    throw (err as Error).message === REVOKED ? new Error('이미 쓰였거나 만료된 연결 코드입니다. 새로 만들어 주세요.') : err
+  }
+  opened.channel.close()
+  const host = `relay:${offer.hostId}`
+  paired = { ...paired, [host]: { relay: offer.relay, hostId: offer.hostId, hostKey: offer.hostKey, token, signKey, deviceId: opened.result.deviceId, name: opened.result.name, direct: opened.result.direct ?? null } }
+  await savePaired()
+  connections.get(host)?.close() // 예전 등록으로 붙어 있던 연결은 새로 붙는다
+  connections.delete(host)
+  if (!hosts.includes(host)) setHosts([...hosts, host])
+  return host
+}
 
 // ── 연결 ──
 
 class Connection {
-  socket: WebSocket | null = null
+  channel: Channel | null = null
   connected = false
+  via: 'direct' | 'relay' | '' = ''
   name = ''
   error = ''
   private nextId = 1
   private retry = 0
+  private attempt = 0
   private retryTimer: ReturnType<typeof setTimeout> | undefined
   private closed = false
+  private started = false
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>()
   readonly listeners = new Set<() => void>() // 연결 상태가 바뀌거나 호스트가 바뀌었다고 알릴 때
   readonly terminalListeners = new Set<(e: TerminalEvent) => void>()
 
-  constructor(readonly url: string) {}
+  constructor(readonly host: string) {}
 
   private notify() { for (const fn of this.listeners) fn() }
 
-  connect() {
-    clearTimeout(this.retryTimer)
-    if (this.closed) return
-    const own = new WebSocket(`${this.url.replace(/^http/, 'ws')}/ws`)
-    this.socket = own
-    own.onopen = () => {
-      this.send<{ protocol: number; name: string }>('hello').then((hello) => {
-        if (hello.protocol !== PROTOCOL) throw new Error('이 컴퓨터의 Miller Code와 버전이 맞지 않습니다. 둘 다 최신으로 업데이트하세요.')
-        this.name = hello.name
-        this.connected = true
-        this.retry = 0
-        this.error = ''
-        this.notify()
-      }).catch((err: Error) => { this.error = err.message; this.notify(); own.close() })
-    }
-    own.onmessage = (e) => {
-      const message = JSON.parse(String(e.data))
-      if (message.event === 'changed') return this.notify()
-      if (message.event) { for (const fn of this.terminalListeners) fn(message); return }
-      const call = this.pending.get(message.id)
-      this.pending.delete(message.id)
-      if (message.error) call?.reject(new Error(message.error))
-      else call?.resolve(message.result)
-    }
-    own.onclose = () => this.dropped(own, Math.min(500 * 2 ** this.retry++, 8000))
+  private openDirect(url: string) {
+    return openSocket(`${url.replace(/^http/, 'ws')}/ws`).then((channel) => ({ channel, via: 'direct' as const }))
   }
 
-  // 끊긴 소켓을 정리하고 delay 뒤에 다시 붙는다. 이미 새 소켓으로 바꿨다면 옛 소켓의 알림은 무시한다.
-  dropped(old: WebSocket, delay: number) {
-    if (old !== this.socket) return
-    if (this.connected) this.error = ''
+  private async openViaRelay(record: Paired) {
+    const { channel, result } = await openRelay(record, (transcript) => ({ t: 'auth', device: record.deviceId, sig: e2ee.sign(transcript, record.signKey.secretKey) }))
+    if ((result.direct ?? null) !== record.direct || result.name !== record.name) {
+      paired = { ...paired, [this.host]: { ...record, direct: result.direct ?? null, name: result.name } }
+      savePaired()
+    }
+    return { channel, via: 'relay' as const }
+  }
+
+  // 릴레이 호스트는 Tailscale 주소를 알면 그쪽을 먼저 보고, 잠깐 기다려도 안 되면 릴레이와 겨룬다. 먼저 붙는 쪽을 쓴다.
+  private async open(): Promise<{ channel: Channel; via: 'direct' | 'relay' }> {
+    if (!isRelayHost(this.host)) return this.openDirect(this.host)
+    await loaded
+    const record = paired[this.host]
+    if (!record) throw new Error('등록 정보가 없습니다. 연결 코드로 다시 연결해 주세요.')
+    if (!record.direct) return this.openViaRelay(record)
+    const direct = record.direct
+    return new Promise((resolve, reject) => {
+      let done = false, running = 1, relayStarted = false, directError: unknown, relayError: unknown
+      const win = (opened: { channel: Channel; via: 'direct' | 'relay' }) => {
+        if (done) return opened.channel.close()
+        done = true
+        clearTimeout(timer)
+        resolve(opened)
+      }
+      const settle = () => { if (!done && relayStarted && running === 0) { done = true; reject(relayError ?? directError) } }
+      const startRelay = () => {
+        if (relayStarted || done) return
+        relayStarted = true
+        running++
+        this.openViaRelay(record).then(win, (err) => { relayError = err; running--; settle() })
+      }
+      const timer = setTimeout(startRelay, DIRECT_GRACE)
+      this.openDirect(direct).then(win, (err) => { directError = err; running--; startRelay(); settle() })
+    })
+  }
+
+  async connect() {
+    clearTimeout(this.retryTimer)
+    if (this.closed) return
+    this.started = true
+    const attempt = ++this.attempt
+    let opened
+    try {
+      opened = await this.open()
+    } catch (err) {
+      return this.dropped(attempt, (err as Error).message)
+    }
+    if (attempt !== this.attempt || this.closed) return opened.channel.close()
+    const { channel, via } = opened
+    this.channel = channel
+    channel.onmessage = (text) => this.receive(text)
+    channel.onclose = () => { if (channel === this.channel) { this.channel = null; this.dropped(attempt, '') } }
+    try {
+      const hello = await this.send<{ protocol: number; name: string }>('hello')
+      if (hello.protocol !== PROTOCOL) throw new Error('이 컴퓨터의 Miller Code와 버전이 맞지 않습니다. 둘 다 최신으로 업데이트하세요.')
+      this.name = hello.name
+      this.via = via
+      this.connected = true
+      this.retry = 0
+      this.error = ''
+      this.notify()
+    } catch (err) {
+      this.error = (err as Error).message
+      channel.close()
+    }
+  }
+
+  private receive(text: string) {
+    let message
+    try { message = JSON.parse(text) } catch { return }
+    if (message.event === 'changed' || message.event === 'notice') return this.notify()
+    if (message.event) { for (const fn of this.terminalListeners) fn(message); return }
+    const call = this.pending.get(message.id)
+    this.pending.delete(message.id)
+    if (message.error) call?.reject(new Error(message.error))
+    else call?.resolve(message.result)
+  }
+
+  // 끊긴 연결을 정리하고 조금 뒤에 다시 붙는다. 연결이 해제된 기기는 다시 붙지 않는다.
+  private dropped(attempt: number, error: string) {
+    if (attempt !== this.attempt) return
+    this.error = error || (this.connected ? '' : this.error)
     this.connected = false
     for (const call of this.pending.values()) call.reject(new Error('연결이 끊겼습니다'))
     this.pending.clear()
     this.notify()
-    this.retryTimer = setTimeout(() => this.connect(), delay)
+    if (this.error !== REVOKED) this.retryTimer = setTimeout(() => this.connect(), Math.min(500 * 2 ** this.retry++, 8000))
   }
 
   private send<T>(method: string, ...params: unknown[]): Promise<T> {
     const id = this.nextId++
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
-      this.socket!.send(JSON.stringify({ id, method, params }))
+      this.channel!.send(JSON.stringify({ id, method, params }))
     })
   }
 
   call<T>(method: string, ...params: unknown[]): Promise<T> {
-    if (!this.socket) this.connect()
-    if (!this.connected) return Promise.reject(new Error(this.error || `${hostLabel(this.url)}에 연결되어 있지 않습니다`))
+    if (!this.started) this.connect()
+    if (!this.connected || !this.channel) return Promise.reject(new Error(this.error || `${hostLabel(this.host)}에 연결되어 있지 않습니다`))
     return this.send(method, ...params)
   }
 
   // 앱으로 돌아오면 바로 확인한다. 휴대폰은 백그라운드에서 연결이 끊겨도 열린 것처럼 남아 있곤 해서, 응답이 없으면 끊고 다시 붙는다.
   wake() {
-    if (!this.socket) return
-    if (!this.connected) { this.retry = 0; if (this.socket.readyState !== WebSocket.CONNECTING) this.connect(); return }
-    const current = this.socket
-    const timer = setTimeout(() => { this.dropped(current, 0); current.close() }, 2000) // 죽은 연결은 close 알림도 늦으니 기다리지 않는다
+    if (!this.connected || !this.channel) { this.retry = 0; this.connect(); return }
+    const current = this.channel
+    const timer = setTimeout(() => current.close(), 2000) // 죽은 연결은 close 알림도 늦으니 기다리지 않는다
     this.send('ping').then(() => clearTimeout(timer), () => {})
   }
 
   close() {
     this.closed = true
+    this.attempt++
     clearTimeout(this.retryTimer)
-    this.socket?.close()
+    this.channel?.close()
   }
 }
 
 const connections = new Map<string, Connection>()
-export function connection(url: string) {
-  let conn = connections.get(url)
+export function connection(host: string) {
+  let conn = connections.get(host)
   if (!conn) {
-    conn = new Connection(url)
-    connections.set(url, conn)
+    conn = new Connection(host)
+    connections.set(host, conn)
     conn.connect()
   }
   return conn
@@ -147,7 +293,8 @@ export function useConnection(host: string) {
   const connected = useSyncExternalStore(sub, () => conn.connected)
   const error = useSyncExternalStore(sub, () => conn.error)
   const name = useSyncExternalStore(sub, () => conn.name)
-  return { connected, error, name }
+  const via = useSyncExternalStore(sub, () => conn.via)
+  return { connected, error, name, via }
 }
 export const useConnected = (host: string) => useConnection(host).connected
 
@@ -170,14 +317,27 @@ export function useRemote<T>(host: string, method: string, ...params: unknown[])
 }
 
 // ── 호스트 목록 ──
-// 기기에 저장한다. 웹앱은 자기를 내려준 호스트를 늘 첫째로 둔다. 앱은 빌드할 때 준 EXPO_PUBLIC_MILLER_URL을 처음 목록으로 쓴다.
+// 기기에 저장한다. 웹앱은 자기를 내려준 호스트를 늘 첫째로 둔다(릴레이가 내려준 웹앱이면 두지 않는다).
+// 앱은 빌드할 때 준 EXPO_PUBLIC_MILLER_URL을 처음 목록으로 쓴다.
 
 const HOSTS_KEY = 'miller-code-hosts'
-const home = Platform.OS === 'web' && typeof location !== 'undefined' ? location.origin : null
-let hosts: string[] = home ? [home] : []
+let home: string | null = null
+let hosts: string[] = []
 const hostListeners = new Set<() => void>()
 
-AsyncStorage.getItem(HOSTS_KEY).then((saved) => {
+// 이 웹앱을 내려준 곳이 호스트인지 릴레이인지 본다. 릴레이는 /relay.json에 { relay: true }로 답한다.
+const findHome = async () => {
+  if (Platform.OS !== 'web' || typeof location === 'undefined') return null
+  try {
+    const answer = await (await fetch('/relay.json')).json()
+    if (answer?.relay) return null
+  } catch {}
+  return location.origin
+}
+
+const loaded = Promise.all([findHome(), AsyncStorage.getItem(HOSTS_KEY), AsyncStorage.getItem(PAIRED_KEY)]).then(([found, saved, savedPaired]) => {
+  home = found
+  paired = savedPaired ? JSON.parse(savedPaired) : {}
   const list: string[] = saved ? JSON.parse(saved) : process.env.EXPO_PUBLIC_MILLER_URL ? [hostUrl(process.env.EXPO_PUBLIC_MILLER_URL)] : []
   hosts = [...new Set([...(home ? [home] : []), ...list])]
   for (const fn of hostListeners) fn()
@@ -188,17 +348,25 @@ function setHosts(next: string[]) {
   AsyncStorage.setItem(HOSTS_KEY, JSON.stringify(next.filter((h) => h !== home))).catch(() => {})
   for (const fn of hostListeners) fn()
 }
-export const isHome = (url: string) => url === home
-export function addHost(address: string) {
-  const url = hostUrl(address)
+export const isHome = (host: string) => host === home
+// 주소나 연결 코드를 받는다. 연결 코드면 등록부터 한다.
+export async function addHost(input: string) {
+  if (input.includes(CODE_MARK)) return pairHost(input)
+  const url = hostUrl(input)
   if (!hosts.includes(url)) setHosts([...hosts, url])
   return url
 }
-export function removeHost(url: string) {
-  if (url === home) return
-  setHosts(hosts.filter((h) => h !== url))
-  connections.get(url)?.close()
-  connections.delete(url)
+const CODE_MARK = 'miller1-'
+export function removeHost(host: string) {
+  if (host === home) return
+  setHosts(hosts.filter((h) => h !== host))
+  connections.get(host)?.close()
+  connections.delete(host)
+  if (paired[host]) {
+    const { [host]: _removed, ...rest } = paired
+    paired = rest
+    savePaired()
+  }
 }
 const subscribeHosts = (fn: () => void) => {
   hostListeners.add(fn)
