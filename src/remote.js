@@ -65,12 +65,28 @@ function sameTailnet(origin, host) {
   }
 }
 
+const readTcpTables = () => process.platform === 'linux' ? ['/proc/net/tcp', '/proc/net/tcp6'].map((file) => { try { return fs.readFileSync(file, 'utf8') } catch { return '' } }) : null
+// 127.0.0.1로 들어온 연결을 연 프로세스의 uid. 표에 없으면 null, Linux가 아니라 알 수 없으면 undefined.
+// 이 컴퓨터의 다른 사용자가 tailscale serve 대신 직접 붙어 사용자 헤더를 지어내지 못하게 한다.
+function peerUid(socket, tables = readTcpTables()) {
+  if (!tables) return undefined
+  const hex = (port) => port.toString(16).toUpperCase().padStart(4, '0')
+  const local = `:${hex(socket.remotePort)}`, remote = `:${hex(socket.localPort)}`
+  for (const line of tables.join('\n').split('\n')) {
+    const cols = line.trim().split(/\s+/)
+    if (cols[1]?.endsWith(local) && cols[2]?.endsWith(remote)) return Number(cols[7])
+  }
+  return null
+}
+// tailscaled(root)이나 이 컴퓨터 주인의 프로세스만 믿는다.
+const trustedUid = (uid) => uid === undefined || uid === 0 || uid === process.getuid?.()
+
 // call(method, params, client)는 원격 메서드를 실행한다. client.push로 그 기기에만 알림을 보낸다.
 // opened(client)와 closed(client)는 기기가 붙고 끊길 때 불린다. client.id는 연결마다 다르다.
 async function startRemote(call, { opened = () => {}, closed = () => {} } = {}) {
   const net = await tailnet()
   if (!net.login) throw new Error('Tailscale에 로그인되어 있지 않습니다')
-  const allowed = (req) => req.headers['tailscale-user-login'] === net.login && (!req.headers.origin || sameTailnet(req.headers.origin, net.host))
+  const allowed = (req) => trustedUid(peerUid(req.socket)) && req.headers['tailscale-user-login'] === net.login && (!req.headers.origin || sameTailnet(req.headers.origin, net.host))
   const server = http.createServer((req, res) => (allowed(req) ? serveFile(req, res) : res.writeHead(403).end()))
   const sockets = new WebSocketServer({ server, path: '/ws', maxPayload: 32 << 20, verifyClient: ({ req }) => allowed(req) })
   sockets.on('connection', (socket) => {
@@ -106,4 +122,4 @@ async function peers() {
     .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
 }
 
-module.exports = { PORT, startRemote, sameTailnet, peers }
+module.exports = { PORT, startRemote, sameTailnet, peers, peerUid }

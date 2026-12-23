@@ -1,7 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const { createSizes } = require('../src/screens')
-const { sameTailnet } = require('../src/remote')
+const { sameTailnet, peerUid } = require('../src/remote')
 
 test('터미널 크기는 마지막으로 입력한 기기를 따르고, 되찾으면 그 기기의 크기로 돌아간다', () => {
   const applied = []
@@ -38,4 +38,16 @@ test('같은 tailnet의 https 주소에서 연 페이지만 받는다', () => {
   assert.ok(!sameTailnet('https://a.b.tail1234.ts.net', host))
   assert.ok(!sameTailnet('https://phone.tail9999.ts.net', host))
   assert.ok(!sameTailnet('garbage', host))
+})
+
+test('127.0.0.1 연결을 연 프로세스의 uid를 /proc/net/tcp에서 찾는다', () => {
+  const tcp = [
+    '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode',
+    '   0: 0100007F:1A7C 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1 1',
+    '   1: 0100007F:1A7C 0100007F:C350 01 00000000:00000000 00:00000000 00000000  1000        0 2 1',
+    '   2: 0100007F:C350 0100007F:1A7C 01 00000000:00000000 00:00000000 00000000  1001        0 3 1',
+  ].join('\n')
+  assert.strictEqual(peerUid({ localPort: 6780, remotePort: 50000 }, [tcp, '']), 1001) // 상대(50000번)가 연 소켓의 uid
+  assert.strictEqual(peerUid({ localPort: 6780, remotePort: 50001 }, [tcp, '']), null)
+  assert.strictEqual(peerUid({ localPort: 6780, remotePort: 50000 }, null), undefined) // Linux가 아니면 모른다
 })
