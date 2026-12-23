@@ -468,3 +468,29 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 #remote-space li button.offline span { opacity: 0.55; }
 #remote-space .muted { color: var(--muted); padding: 7px 10px; line-height: 1.5; }
 #remote-error { color: var(--danger, #d9534f); min-height: 1em; }
+
+/* 설정 › 원격 › 릴레이 */
+#settings #remote { overflow: auto; max-height: 520px; }
+#settings .relay { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+#settings .relay h3 { margin: 0 0 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+#settings .relay h4 { margin: 18px 0 6px; font-size: 12px; color: var(--muted); }
+#settings .relay .muted { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 6px 0 0; }
+#settings .relay-state { font-weight: 400; color: var(--muted); }
+#settings .relay-state.connected { color: var(--done, #3a9a55); }
+#settings .relay-state.disconnected { color: var(--error, #c4382e); }
+#settings .relay-row { display: flex; gap: 8px; align-items: center; }
+#settings .relay-row input { flex: 1; }
+#settings input[type="password"] { width: 100%; padding: 7px 10px; font: 13px Menlo, Consolas, monospace; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+#settings .relay button:not(.danger-text):not(.primary) { padding: 6px 12px; border-radius: 6px; background: var(--raised); white-space: nowrap; }
+#settings .relay button:disabled { opacity: 0.5; }
+#settings .relay-code-actions { margin-top: 14px; }
+#settings .relay-code textarea { width: 100%; height: 64px; margin: 10px 0 8px; padding: 7px 10px; font: 12px Menlo, Consolas, monospace; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; resize: none; word-break: break-all; user-select: text; }
+#settings .relay-error { color: var(--error, #c4382e); font-size: 12px; margin: 8px 0 0; }
+#settings .relay-devices { list-style: none; margin: 0; padding: 0; }
+#settings .relay-devices li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+#settings .relay-devices .name { flex: 1; }
+#settings .relay-devices small { color: var(--muted); }
+#settings .relay-devices .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+#settings .relay-devices .dot.on { background: var(--done, #3a9a55); }
+#settings .danger-text { color: var(--error, #c4382e); font-size: 12px; }
+#settings .relay .primary { padding: 6px 12px; border-radius: 6px; color: #fff; }

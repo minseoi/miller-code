@@ -1,7 +1,7 @@
 // 대화상자: 확인, 설정, 저장, 원격 작업 공간 추가
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { api, apiIn, hostPath, isRemote, type Peer, type Space } from './api'
+import { api, apiIn, errorText, hostPath, isRemote, type Device, type Peer, type RelayInfo, type Space } from './api'
 import { enableFloat, floatEnabled, focusTerminal, openFolder, spaces, wasSaved, type Tab } from './workspace'
 
 // 열 때 상태를 먼저 그려 놓고 띄운다.
@@ -59,7 +59,7 @@ type RemoteStatus = { error?: string; served?: boolean; url?: string; port?: num
 const remoteText = (status: RemoteStatus) =>
   !status ? '' : status.error ?? (status.served ? status.url : `tailscale serve --bg ${status.port} 실행 필요`)
 
-const PAGES = [['agent', '에이전트'], ['look', '화면'], ['lab', '실험실']] as const
+const PAGES = [['agent', '에이전트'], ['look', '화면'], ['remote', '원격'], ['lab', '실험실']] as const
 type Values = { program: string; float: boolean; theme: string; remote: boolean }
 const current = (): Values => ({
   program: localStorage.getItem('claudeProgram') || 'claude',
@@ -126,8 +126,11 @@ function Settings() {
         </div>
         <div id="lab" role="tabpanel" aria-labelledby="lab-tab" hidden={page !== 'lab'}>
           <label className="switch">플로팅 디스플레이<input id="float-enabled" type="checkbox" role="switch" checked={values.float} onChange={(e) => set({ float: e.target.checked })} /></label>
-          <label className="switch">원격 접속 (휴대폰·다른 컴퓨터)<input id="remote-enabled" type="checkbox" role="switch" checked={values.remote} onChange={(e) => set({ remote: e.target.checked })} /></label>
+        </div>
+        <div id="remote" role="tabpanel" aria-labelledby="remote-tab" hidden={page !== 'remote'}>
+          <label className="switch">Tailscale로 원격 접속<input id="remote-enabled" type="checkbox" role="switch" checked={values.remote} onChange={(e) => set({ remote: e.target.checked })} /></label>
           <p id="remote-status">{remoteText(status)}</p>
+          <RelaySettings visible={page === 'remote'} />
         </div>
         <div className="actions">
           <button type="button" id="settings-cancel" onClick={() => ref.current!.close()}>취소</button>
@@ -197,6 +200,99 @@ function Save() {
 
 // ── 원격 작업 공간 추가 ── tailnet의 다른 컴퓨터를 고르고, 그 컴퓨터가 공유한 작업 공간을 고른다.
 
+// ── 릴레이 ── Tailscale 없는 기기가 내 VPS의 릴레이를 거쳐 붙는다. 기기는 연결 코드를 복사해 가서 등록한다.
+// 설정 창의 저장과 따로, 누르는 즉시 적용한다(비밀값과 연결 상태가 걸려 있다).
+const time = (t: number) => new Date(t).toLocaleString('ko', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const RELAY_STATUS = { off: '꺼짐', connecting: '연결하는 중…', connected: '연결됨', disconnected: '연결 안 됨' }
+
+function RelaySettings({ visible }: { visible: boolean }) {
+  const [info, setInfo] = useState<RelayInfo | null>(null)
+  const [url, setUrl] = useState('')
+  const [secret, setSecret] = useState('')
+  const [code, setCode] = useState<{ code: string; expires: number } | null>(null)
+  const [copied, setCopied] = useState('')
+  const [error, setError] = useState('')
+  const refresh = () => api.getRelay().then((next: RelayInfo) => { setInfo(next); setUrl((u) => u || next.url) })
+  useEffect(() => {
+    if (!visible) return
+    refresh()
+    setCode(null)
+    setError('')
+    const timer = setInterval(refresh, 5000) // 기기 접속 상태
+    return () => clearInterval(timer)
+  }, [visible])
+  useEffect(() => { api.onRelayStatus(() => refresh()) }, [])
+  const run = async (action: () => Promise<RelayInfo | void>) => {
+    setError('')
+    try {
+      const next = await action()
+      if (next) setInfo(next)
+    } catch (err) {
+      setError(errorText(err))
+    }
+  }
+  const apply = () => run(async () => {
+    const next = await api.setRelay({ url, ...(secret ? { secret } : {}) })
+    setSecret('')
+    return next
+  })
+  const makeCode = () => run(async () => { setCode(await api.relayCode()); setCopied('') })
+  const copy = async (text: string, what: string) => { await navigator.clipboard.writeText(text); setCopied(what) }
+  const revoke = (device: Device) => run(async () => {
+    if (await ask(`‘${device.name}’의 연결을 끊을까요?`, '이 기기는 바로 끊기고, 다시 쓰려면 새 연결 코드로 연결해야 합니다.', '연결 끊기')) return api.revokeDevice(device.id)
+  })
+  const changed = url.trim().replace(/\/+$/, '') !== (info?.url ?? '') || !!secret
+
+  return (
+    <section className="relay">
+      <h3>릴레이 <small className={`relay-state ${info?.status ?? ''}`}>{info ? RELAY_STATUS[info.status] : ''}</small></h3>
+      <p className="muted">Tailscale 없는 기기(휴대폰, 회사 PC)가 내 VPS의 릴레이를 거쳐 이 컴퓨터에 붙습니다. 내용은 종단 간 암호화되어 릴레이는 읽지 못합니다.</p>
+      <label htmlFor="relay-url">릴레이 주소</label>
+      <input id="relay-url" placeholder="https://relay.example.com" spellCheck={false} autoComplete="off" value={url} onChange={(e) => setUrl(e.target.value)} />
+      <label htmlFor="relay-secret">릴레이 비밀값 (MILLER_RELAY_SECRET)</label>
+      <div className="relay-row">
+        <input id="relay-secret" type="password" placeholder={info?.hasSecret ? '저장됨 (바꿀 때만 입력)' : ''} autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
+        <button type="button" id="relay-apply" disabled={!changed} onClick={apply}>{url.trim() || !info?.url ? '적용' : '끄기'}</button>
+      </div>
+      {!!info?.error && <p className="relay-error">{info.error}</p>}
+      {info?.status === 'connected' && (
+        <>
+          <div className="relay-row relay-code-actions">
+            <button type="button" id="relay-code" onClick={makeCode}>연결 코드 만들기</button>
+            {code && <span className="muted">{new Date(code.expires).toLocaleTimeString('ko', { hour: 'numeric', minute: '2-digit' })}까지, 한 번만 쓸 수 있습니다</span>}
+          </div>
+          {code && (
+            <div className="relay-code">
+              <textarea id="relay-code-text" readOnly value={code.code} onFocus={(e) => e.target.select()} />
+              <div className="relay-row">
+                <button type="button" id="relay-copy" className="primary" onClick={() => copy(code.code, 'code')}>{copied === 'code' ? '복사함' : '연결 코드 복사'}</button>
+                <button type="button" id="relay-copy-link" onClick={() => copy(`${info.url}/pair#${code.code}`, 'link')}>{copied === 'link' ? '복사함' : '휴대폰용 링크 복사'}</button>
+              </div>
+              <p className="muted">다른 기기로 옮겨 붙여 넣으세요. 휴대폰은 링크를 열면 바로 연결됩니다. 다른 컴퓨터의 Miller Code에서는 작업 공간 + › 다른 컴퓨터의 작업 공간…에 붙여 넣습니다.</p>
+            </div>
+          )}
+        </>
+      )}
+      {!!info?.devices.length && (
+        <>
+          <h4>연결한 기기</h4>
+          <ul className="relay-devices">
+            {info.devices.map((device) => (
+              <li key={device.id}>
+                <span className={`dot ${device.online ? 'on' : ''}`} />
+                <span className="name">{device.name}</span>
+                <small>{device.online ? '접속 중' : `마지막 ${time(device.lastSeen)}`}</small>
+                <button type="button" className="danger-text" onClick={() => revoke(device)}>연결 끊기</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!!error && <p className="relay-error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
 let openRemoteNow = () => {}
 export const openRemoteSpace = () => openRemoteNow()
 
@@ -220,9 +316,12 @@ function RemoteSpace() {
     setError('')
     setList(null)
     try {
-      setList(await api.hostSpaces(target.trim()))
+      // 연결 코드면 먼저 이 컴퓨터를 그 호스트에 등록한다(릴레이를 거친다).
+      const address = target.includes('miller1-') ? await api.pairHost(target.trim()) : target.trim()
+      if (address !== target.trim()) setHost('')
+      setList(await api.hostSpaces(address))
     } catch (err) {
-      setError((err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      setError(errorText(err))
     }
     setBusy(false)
   }
@@ -238,8 +337,8 @@ function RemoteSpace() {
         <h2 id="remote-space-title">다른 컴퓨터의 작업 공간</h2>
         <label htmlFor="remote-host">컴퓨터</label>
         <div className="remote-host">
-          <input id="remote-host" placeholder="tailnet 기기 이름 또는 주소" spellCheck={false} autoComplete="off" value={host} onChange={(e) => setHost(e.target.value)} />
-          <button id="remote-find" disabled={busy || !host.trim()}>{busy ? '찾는 중…' : '찾기'}</button>
+          <input id="remote-host" placeholder="tailnet 기기 이름, 주소 또는 연결 코드" spellCheck={false} autoComplete="off" value={host} onChange={(e) => setHost(e.target.value)} />
+          <button id="remote-find" disabled={busy || !host.trim()}>{busy ? '찾는 중…' : host.includes('miller1-') ? '연결' : '찾기'}</button>
         </div>
         {!list && (
           <ul className="remote-peers">

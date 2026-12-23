@@ -14,7 +14,12 @@ export const hostPath = (dir: string) => (isRemote(dir) ? dir.slice(dir.indexOf(
 // 원격 공간의 호스트 주소
 export const hostOf = (dir: string) => decodeURIComponent(dir.slice('miller://'.length, dir.indexOf('/', 'miller://'.length)))
 export type Peer = { name: string; host: string; online: boolean; os: string }
-export type HostStatus = { status: 'connecting' | 'connected' | 'disconnected'; error: string; name?: string }
+export type HostStatus = { status: 'connecting' | 'connected' | 'disconnected'; error: string; name?: string; via?: 'direct' | 'relay' | '' }
+// 릴레이(Tailscale 없는 기기가 붙는 길)의 설정과 상태, 연결한 기기
+export type Device = { id: string; name: string; pairedAt: number; lastSeen: number; online: boolean }
+export type RelayInfo = { status: 'off' | 'connecting' | 'connected' | 'disconnected'; error: string; url: string; hasSecret: boolean; devices: Device[] }
+// IPC 오류에서 Electron이 붙인 앞부분을 뗀다.
+export const errorText = (err: unknown) => String((err as Error)?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 export type SpaceCounts = { decisions: number; unread: number }
 
 type Api = {

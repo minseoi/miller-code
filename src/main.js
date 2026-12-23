@@ -298,7 +298,7 @@ app.on('before-quit', () => { quitting = true; hosting.close(); hosts.close() })
 // ── 원격 ── 공유한 작업 공간을 휴대폰과 다른 컴퓨터에 연다.
 const hosting = createHosting(core, {
   onChanged: () => send('boards:changed'),
-  onPaired: (device) => notify(`새 기기가 연결되었습니다: ${device.name}`),
+  onPaired: (device) => { notify(`새 기기가 연결되었습니다: ${device.name}`); send('relay:status', hosting.relay.status()) },
   onRelayStatus: (status) => send('relay:status', status),
   log: (message) => console.log(message),
 })
