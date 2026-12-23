@@ -1,0 +1,49 @@
+# 휴대폰 웹앱(PWA)을 빌드해 GitHub Pages(https://<사용자>.github.io/miller-code)에 올린다.
+# 웹앱은 빈 껍데기다. 데이터는 없고, 연결 코드로 짝지은 컴퓨터에만 붙는다.
+# 저장소 Settings › Pages › Source를 "GitHub Actions"로 한 번 정해 두어야 한다.
+name: 휴대폰 웹앱
+
+on:
+  push:
+    branches: [main]
+    paths: [mobile/**, shared/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+        working-directory: mobile
+      - run: npm run build:web
+        working-directory: mobile
+        env:
+          MILLER_BASE_URL: /${{ github.event.repository.name }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: mobile/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
