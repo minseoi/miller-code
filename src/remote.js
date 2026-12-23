@@ -29,6 +29,8 @@ async function tailnet() {
 
 function serveFile(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end()
+  // 웹앱이 자기를 내려준 곳이 이 컴퓨터인지(GitHub Pages가 아닌지) 알아보는 곳
+  if (req.url === '/miller-host.json') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' }).end(JSON.stringify({ host: true }))
   const wanted = path.normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '')
   let file = path.join(WEB_DIR, wanted)
   if (!file.startsWith(WEB_DIR) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) file = path.join(WEB_DIR, 'index.html') // 화면 주소는 모두 웹앱이 처리한다
@@ -38,7 +40,7 @@ function serveFile(req, res) {
     const gzip = /\bgzip\b/.test(req.headers['accept-encoding'] ?? '') && /\.(js|css|html|json|svg)$/.test(file)
     res.writeHead(200, {
       'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream',
-      'cache-control': file.endsWith('index.html') ? 'no-cache' : file.includes(`${path.sep}_expo${path.sep}`) ? 'max-age=31536000, immutable' : 'max-age=3600',
+      'cache-control': /(index\.html|sw\.js|manifest\.json)$/.test(file) ? 'no-cache' : file.includes(`${path.sep}_expo${path.sep}`) ? 'max-age=31536000, immutable' : 'max-age=3600',
       ...(gzip && { 'content-encoding': 'gzip' }),
       vary: 'accept-encoding',
     })

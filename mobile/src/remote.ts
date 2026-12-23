@@ -325,14 +325,15 @@ let home: string | null = null
 let hosts: string[] = []
 const hostListeners = new Set<() => void>()
 
-// 이 웹앱을 내려준 곳이 호스트인지 릴레이인지 본다. 릴레이는 /relay.json에 { relay: true }로 답한다.
+// 이 웹앱을 컴퓨터(Miller Code)가 직접 내려줬으면 그 컴퓨터를 기본으로 넣는다.
+// GitHub Pages에서 받았으면 /miller-host.json이 없으니 넣지 않는다.
 const findHome = async () => {
   if (Platform.OS !== 'web' || typeof location === 'undefined') return null
   try {
-    const answer = await (await fetch('/relay.json')).json()
-    if (answer?.relay) return null
+    const answer = await (await fetch('/miller-host.json', { cache: 'no-store' })).json()
+    if (answer?.host === true) return location.origin
   } catch {}
-  return location.origin
+  return null
 }
 
 const loaded = Promise.all([findHome(), AsyncStorage.getItem(HOSTS_KEY), AsyncStorage.getItem(PAIRED_KEY)]).then(([found, saved, savedPaired]) => {

@@ -86,10 +86,7 @@ function pairCode() {
 
 ${code}
 
-휴대폰에서는 이 링크를 열면 바로 연결됩니다:
-${config.url}/pair#${code}
-
-다른 컴퓨터의 Miller Code에서는 작업 공간 + › 다른 컴퓨터의 작업 공간…에 붙여 넣습니다.`)
+휴대폰은 웹앱의 설정 › 컴퓨터에, 다른 컴퓨터의 Miller Code에서는 작업 공간 + › 다른 컴퓨터의 작업 공간…에 붙여 넣습니다.`)
 }
 
 function devices() {

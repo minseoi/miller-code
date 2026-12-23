@@ -210,7 +210,7 @@ function RelaySettings({ visible }: { visible: boolean }) {
   const [url, setUrl] = useState('')
   const [secret, setSecret] = useState('')
   const [code, setCode] = useState<{ code: string; expires: number } | null>(null)
-  const [copied, setCopied] = useState('')
+  const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
   const refresh = () => api.getRelay().then((next: RelayInfo) => { setInfo(next); setUrl((u) => u || next.url) })
   useEffect(() => {
@@ -236,8 +236,8 @@ function RelaySettings({ visible }: { visible: boolean }) {
     setSecret('')
     return next
   })
-  const makeCode = () => run(async () => { setCode(await api.relayCode()); setCopied('') })
-  const copy = async (text: string, what: string) => { await navigator.clipboard.writeText(text); setCopied(what) }
+  const makeCode = () => run(async () => { setCode(await api.relayCode()); setCopied(false) })
+  const copy = async (text: string) => { await navigator.clipboard.writeText(text); setCopied(true) }
   const revoke = (device: Device) => run(async () => {
     if (await ask(`‘${device.name}’의 연결을 끊을까요?`, '이 기기는 바로 끊기고, 다시 쓰려면 새 연결 코드로 연결해야 합니다.', '연결 끊기')) return api.revokeDevice(device.id)
   })
@@ -265,10 +265,9 @@ function RelaySettings({ visible }: { visible: boolean }) {
             <div className="relay-code">
               <textarea id="relay-code-text" readOnly value={code.code} onFocus={(e) => e.target.select()} />
               <div className="relay-row">
-                <button type="button" id="relay-copy" className="primary" onClick={() => copy(code.code, 'code')}>{copied === 'code' ? '복사함' : '연결 코드 복사'}</button>
-                <button type="button" id="relay-copy-link" onClick={() => copy(`${info.url}/pair#${code.code}`, 'link')}>{copied === 'link' ? '복사함' : '휴대폰용 링크 복사'}</button>
+                <button type="button" id="relay-copy" className="primary" onClick={() => copy(code.code)}>{copied ? '복사함' : '연결 코드 복사'}</button>
               </div>
-              <p className="muted">다른 기기로 옮겨 붙여 넣으세요. 휴대폰은 링크를 열면 바로 연결됩니다. 다른 컴퓨터의 Miller Code에서는 작업 공간 + › 다른 컴퓨터의 작업 공간…에 붙여 넣습니다.</p>
+              <p className="muted">다른 기기로 옮겨 붙여 넣으세요. 휴대폰은 웹앱의 설정 › 컴퓨터에, 다른 컴퓨터의 Miller Code에서는 작업 공간 + › 다른 컴퓨터의 작업 공간…에 붙여 넣습니다.</p>
             </div>
           )}
         </>

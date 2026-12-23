@@ -85,9 +85,9 @@ test('다시 보낸 암호 메시지는 연결을 끊는다', async () => {
   assert.deepStrictEqual(got, ['one'])
 })
 
-test('연결 코드를 만들고 읽는다. 링크 모양도 받는다', () => {
+test('연결 코드를 만들고 읽는다. 앞뒤에 다른 글자가 붙어도 받는다', () => {
   const code = e2ee.encodePairCode({ relay: 'https://relay.example.com/', hostKey, invite: 'inv', name: 'server', expires: Date.now() + 60000 })
-  const parsed = e2ee.decodePairCode(`https://relay.example.com/pair#${code}`)
+  const parsed = e2ee.decodePairCode(`연결 코드: ${code}\n`)
   assert.strictEqual(parsed.relay, 'https://relay.example.com')
   assert.strictEqual(parsed.hostId, e2ee.hostIdOf(hostKeys.publicKey))
   assert.strictEqual(parsed.invite, 'inv')
