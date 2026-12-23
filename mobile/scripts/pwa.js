@@ -51,7 +51,12 @@ html = html.replace(/<html lang="en">/, '<html lang="ko">').replace('</head>', `
 <link rel="apple-touch-icon" href="${base}/apple-touch-icon.png">
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('${base}/sw.js', { scope: '${base}/' }).catch(() => {}))</script>
 </head>`)
-html = html.replace(/(<meta name="viewport" content="[^"]*)"/, (m, v) => (v.includes('viewport-fit') ? m : `${v}, viewport-fit=cover"`))
+// maximum-scale=1: 아이폰은 글자가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 이걸 막는다.
+// iOS는 이 값이 있어도 두 손가락 확대는 그대로 허락한다.
+html = html.replace(/(<meta name="viewport" content=")([^"]*)"/, (m, a, v) => {
+  for (const kv of ['viewport-fit=cover', 'maximum-scale=1']) if (!v.includes(kv.split('=')[0])) v += `, ${kv}`
+  return `${a}${v}"`
+})
 fs.writeFileSync(index, html)
 // GitHub Pages는 모르는 주소에 404.html을 준다. 웹앱이 주소를 나누므로 같은 내용을 둔다.
 fs.writeFileSync(path.join(dist, '404.html'), html)
