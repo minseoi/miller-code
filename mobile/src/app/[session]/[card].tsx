@@ -8,9 +8,9 @@ import { type Colors, useStyles } from '../../theme'
 export default function CardDetail() {
   const styles = useStyles(makeStyles)
   const color = useStyles((c) => c)
-  const { session, card: id } = useLocalSearchParams<{ session: string; card: string }>()
+  const { host, space, session, card: id } = useLocalSearchParams<{ host: string; space: string; session: string; card: string }>()
   const router = useRouter()
-  const { data, reload } = useRemote<Card[]>('board', session)
+  const { data, reload } = useRemote<Card[]>(host, 'board:load', space, session)
   const [error, setError] = useState('')
   const card = data?.find((c) => c.id === id)
   if (!card) return <Stack.Screen options={{ title: '' }} />
@@ -25,7 +25,7 @@ export default function CardDetail() {
       <Text style={styles.title}>{card.title}</Text>
       <View style={styles.chips}>
         {STATUSES.map(([status, label]) => (
-          <Pressable key={status} style={[styles.chip, card.status === status && styles.chipOn]} onPress={() => run(call('move', session, card.id, status, null))}>
+          <Pressable key={status} style={[styles.chip, card.status === status && styles.chipOn]} onPress={() => run(call(host, 'board:move', space, session, card.id, status, null))}>
             <Text style={[styles.chipText, card.status === status && { color: color.onAccent }]}>{label}</Text>
           </Pressable>
         ))}
@@ -35,7 +35,7 @@ export default function CardDetail() {
       {!!card.body && <Section title="요청 내용"><Text style={styles.text} selectable>{card.body}</Text></Section>}
       {deciding && (
         <Section title="결정할 것">
-          <AnswerForm key={card.question} questions={questions} onSend={(picks, texts) => call('answer', session, card.id, picks, texts)} />
+          <AnswerForm key={card.question} questions={questions} onSend={(picks, texts) => call(host, 'board:answer', space, session, card.id, picks, texts)} />
         </Section>
       )}
       {!!card.question && !deciding && <Section title="결정할 것"><Text style={styles.text}>{card.question}</Text></Section>}
@@ -47,7 +47,7 @@ export default function CardDetail() {
         </Section>
       )}
       {card.status === 'done' && !card.read && (
-        <Pressable style={styles.primary} onPress={() => run(call('read', session, card.id).then(() => router.back()))}>
+        <Pressable style={styles.primary} onPress={() => run(call(host, 'board:read', space, session, card.id).then(() => router.back()))}>
           <Text style={styles.primaryText}>읽었어요</Text>
         </Pressable>
       )}

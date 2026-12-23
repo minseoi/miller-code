@@ -1,20 +1,21 @@
-// 한 작업 공간: 세션, 파일, 변경, 그래프를 위쪽 탭으로 오간다.
+// 한 작업 공간: 세션, 터미널, 파일, 변경, 그래프를 위쪽 탭으로 오간다.
 // 세션은 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native'
 import { Files } from '../components/files'
 import { Changes, Graph } from '../components/git'
+import { Terminals } from '../components/terminals'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from '../components/sheet'
 import { type Epic, type Session, type State, call, useConnected, useRemote } from '../remote'
 import { type Colors, useStyles } from '../theme'
 
-const VIEWS = [['sessions', '세션'], ['files', '파일'], ['changes', '변경'], ['graph', '그래프']] as const
+const VIEWS = [['sessions', '세션'], ['terminals', '터미널'], ['files', '파일'], ['changes', '변경'], ['graph', '그래프']] as const
 type View_ = (typeof VIEWS)[number][0]
 
 export default function Space() {
   const styles = useStyles(makeStyles)
-  const { path, name, view = 'sessions' } = useLocalSearchParams<{ path: string; name?: string; view?: View_ }>()
+  const { host, path, name, view = 'sessions' } = useLocalSearchParams<{ host: string; path: string; name?: string; view?: View_ }>()
   return (
     <>
       <Stack.Screen options={{ title: name ?? '' }} />
@@ -28,18 +29,19 @@ export default function Space() {
           )
         })}
       </View>
-      {view === 'files' ? <Files space={path} />
-        : view === 'changes' ? <Changes space={path} />
-          : view === 'graph' ? <Graph space={path} />
-            : <Sessions space={path} />}
+      {view === 'files' ? <Files host={host} space={path} />
+        : view === 'changes' ? <Changes host={host} space={path} />
+          : view === 'graph' ? <Graph host={host} space={path} />
+            : view === 'terminals' ? <Terminals host={host} space={path} />
+              : <Sessions host={host} space={path} />}
     </>
   )
 }
 
-function Sessions({ space }: { space: string }) {
+function Sessions({ host, space }: { host: string; space: string }) {
   const styles = useStyles(makeStyles)
-  const connected = useConnected()
-  const { data, error, reload } = useRemote<State>('state', space)
+  const connected = useConnected(host)
+  const { data, error, reload } = useRemote<State>(host, 'sessions:list', space)
   const [showClosed, setShowClosed] = useState(false)
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null)
   const [prompt, setPrompt] = useState<PromptRequest | null>(null)
@@ -56,7 +58,7 @@ function Sessions({ space }: { space: string }) {
   const run = async (method: string, ...params: unknown[]) => {
     setFailure('')
     try {
-      await call(method, ...params)
+      await call(host, method, ...params)
     } catch (err) {
       setFailure((err as Error).message)
     }
@@ -65,35 +67,35 @@ function Sessions({ space }: { space: string }) {
   const ask = (title: string, value: string, action: string, submit: (v: string) => Promise<unknown>) =>
     setPrompt({ title, value, action, submit: async (v) => { await submit(v); reload() } })
   const confirm = (title: string, label: string, onPress: () => unknown) => setMenu({ title, items: [{ label, danger: true, onPress }] })
-  const newSession = (epic = '') => run('newSession', space, epic)
+  const newSession = (epic = '') => run('sessions:new', space, epic)
 
   const epicMenu = (epic: Epic) => setMenu({
     title: epic.title,
     items: [
       { label: '이 에픽에서 새 Claude 세션', onPress: () => newSession(epic.id), hidden: !!epic.closed },
-      { label: '이름 변경', onPress: () => ask('에픽 이름', epic.title, '변경', (title) => call('epic', space, 'rename', epic.id, title)) },
-      { label: epic.closed ? '다시 열기' : '에픽 닫기', onPress: () => run('epic', space, 'close', epic.id, !epic.closed) },
-      { label: '삭제', danger: true, onPress: () => confirm(`‘${epic.title}’ 에픽을 삭제할까요? 세션은 에픽 없음으로 옮겨집니다.`, '삭제', () => run('epic', space, 'remove', epic.id)) },
+      { label: '이름 변경', onPress: () => ask('에픽 이름', epic.title, '변경', (title) => call(host, 'epics:rename', space, epic.id, title)) },
+      { label: epic.closed ? '다시 열기' : '에픽 닫기', onPress: () => run('epics:close', space, epic.id, !epic.closed) },
+      { label: '삭제', danger: true, onPress: () => confirm(`‘${epic.title}’ 에픽을 삭제할까요? 세션은 에픽 없음으로 옮겨집니다.`, '삭제', () => run('epics:remove', space, epic.id)) },
     ],
   })
   const sessionMenu = (session: Session) => setMenu({
     title: session.title,
     items: [
-      { label: '이름 변경', onPress: () => ask('세션 이름', session.title, '변경', (title) => call('renameSession', space, session.id, title)) },
+      { label: '이름 변경', onPress: () => ask('세션 이름', session.title, '변경', (title) => call(host, 'sessions:rename-session', space, session.id, title)) },
       { label: '에픽 변경', onPress: () => setMenu({
         title: '에픽 변경',
         items: [...allEpics.filter((e) => !e.closed || e.id === session.epic), { id: '', title: '에픽 없음' }].map((epic) => ({
           label: `${(session.epic ?? '') === epic.id ? '✓ ' : ''}${epic.title}`,
-          onPress: () => run('epic', space, 'assign', session.id, epic.id || null),
+          onPress: () => run('epics:assign', space, session.id, epic.id || null),
         })),
       }) },
-      { label: '닫기', danger: true, onPress: () => confirm(`‘${session.title}’ 탭을 닫을까요? 실행 중인 작업이 종료됩니다.`, '닫기', () => run('closeSession', session.id)) },
+      { label: '닫기', danger: true, onPress: () => confirm(`‘${session.title}’ 탭을 닫을까요? 실행 중인 작업이 종료됩니다.`, '닫기', () => run('sessions:close', space, session.id)) },
     ],
   })
 
   return (
     <>
-      {!connected && <Text style={styles.notice}>Miller Code에 연결하는 중…</Text>}
+      {!connected && <Text style={styles.notice}>연결하는 중…</Text>}
       {!!(error || failure) && <Text style={styles.notice}>{failure || error}</Text>}
       <SectionList
         sections={sections}
@@ -103,7 +105,7 @@ function Sessions({ space }: { space: string }) {
         ListHeaderComponent={
           <View style={styles.actions}>
             <Pressable style={styles.action} onPress={() => newSession()}><Text style={styles.actionText}>＋ 세션</Text></Pressable>
-            <Pressable style={styles.action} onPress={() => ask('새 에픽 이름', '', '추가', (title) => call('epic', space, 'add', title))}><Text style={styles.actionText}>＋ 에픽</Text></Pressable>
+            <Pressable style={styles.action} onPress={() => ask('새 에픽 이름', '', '추가', (title) => call(host, 'epics:add', space, title))}><Text style={styles.actionText}>＋ 에픽</Text></Pressable>
             {allEpics.some((e) => e.closed) && (
               <Pressable style={styles.action} onPress={() => setShowClosed(!showClosed)}><Text style={styles.actionText}>{showClosed ? '닫힌 에픽 숨기기' : '닫힌 에픽 보기'}</Text></Pressable>
             )}
@@ -115,7 +117,7 @@ function Sessions({ space }: { space: string }) {
             <Text style={styles.epicAction}>{epic.id ? '⋯' : '＋'}</Text>
           </Pressable>
         )}
-        renderItem={({ item }) => <SessionRow session={item} space={space} onMenu={() => sessionMenu(item)} />}
+        renderItem={({ item }) => <SessionRow session={item} host={host} space={space} onMenu={() => sessionMenu(item)} />}
       />
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
       <Prompt request={prompt} onClose={() => setPrompt(null)} />
@@ -123,12 +125,12 @@ function Sessions({ space }: { space: string }) {
   )
 }
 
-function SessionRow({ session, space, onMenu }: { session: Session; space: string; onMenu: () => void }) {
+function SessionRow({ session, host, space, onMenu }: { session: Session; host: string; space: string; onMenu: () => void }) {
   const styles = useStyles(makeStyles)
   const color = useStyles((c) => c)
   return (
     <View style={StyleSheet.flatten([styles.session, session.unread > 0 && styles.unread, session.decisions > 0 && styles.decision])}>
-      <Link href={{ pathname: '/[session]', params: { session: session.id, title: session.title, space } }} asChild>
+      <Link href={{ pathname: '/[session]', params: { session: session.id, title: session.title, host, space } }} asChild>
         <Pressable style={styles.sessionBody} onLongPress={onMenu}>
           <Text style={styles.title} numberOfLines={2}>{session.title}</Text>
           <View style={styles.info}>

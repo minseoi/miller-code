@@ -8,7 +8,7 @@ import { type Colors, useStyles } from '../../theme'
 
 export default function SessionScreen() {
   const styles = useStyles(makeStyles)
-  const { session, title, mode, space } = useLocalSearchParams<{ session: string; title?: string; mode?: string; space?: string }>()
+  const { session, title, mode, host, space } = useLocalSearchParams<{ session: string; title?: string; mode?: string; host: string; space: string }>()
   const terminal = mode === 'terminal'
   return (
     <>
@@ -23,15 +23,15 @@ export default function SessionScreen() {
           )
         })}
       </View>
-      {terminal ? <TerminalPane session={session} space={space} /> : <Board session={session} />}
+      {terminal ? <TerminalPane host={host} space={space} session={session} /> : <Board host={host} space={space} session={session} />}
     </>
   )
 }
 
-function Board({ session }: { session: string }) {
+function Board({ host, space, session }: { host: string; space: string; session: string }) {
   const styles = useStyles(makeStyles)
   const color = useStyles((c) => c)
-  const { data, error } = useRemote<Card[]>('board', session)
+  const { data, error } = useRemote<Card[]>(host, 'board:load', space, session)
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const sections = STATUSES.map(([status, label]) => ({ status, label, data: (data ?? []).filter((c) => c.status === status && cardMatches(c, q)).reverse() }))
@@ -54,18 +54,18 @@ function Board({ session }: { session: string }) {
             {section.label} <Text style={styles.count}>{section.data.length}</Text>
           </Text>
         )}
-        renderItem={({ item }) => <CardRow session={session} card={item} />}
+        renderItem={({ item }) => <CardRow host={host} space={space} session={session} card={item} />}
       />
     </>
   )
 }
 
-function CardRow({ session, card }: { session: string; card: Card }) {
+function CardRow({ host, space, session, card }: { host: string; space: string; session: string; card: Card }) {
   const styles = useStyles(makeStyles)
   const steps = card.steps ?? []
   const note = card.status === 'needs_decision' ? card.question : steps.length ? `${steps.filter((s) => s.done).length}/${steps.length}` : ''
   return (
-    <Link href={{ pathname: '/[session]/[card]', params: { session, card: card.id } }} asChild>
+    <Link href={{ pathname: '/[session]/[card]', params: { host, space, session, card: card.id } }} asChild>
       <Pressable style={StyleSheet.flatten([styles.card, card.status === 'done' && !card.read && styles.unread])}>
         <Text style={styles.title}>
           <Text style={styles.muted}>{cardNumber(card)} </Text>

@@ -1,82 +1,133 @@
-// 데스크톱에 열린 이 세션의 터미널을 그대로 보여 주고, 입력을 보낸다.
-// 크기(열·행)는 데스크톱 터미널을 따르고, 글자 크기를 화면 폭에 맞춘다. 너무 작아지면 옆으로 스크롤한다.
+// 호스트의 터미널을 그대로 보여 주고, 입력을 보낸다. 세션(session)으로 주면 그 세션이 도는 터미널을 찾는다.
+// 터미널 크기는 마지막으로 입력한 기기를 따른다: 휴대폰에서 입력하면 휴대폰 화면에 맞춘 크기로 바뀐다.
+// 다른 기기의 크기일 때는 글자 크기를 화면 폭에 맞추고, 너무 작아지면 옆으로 스크롤한다.
 import '@xterm/xterm/css/xterm.css'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { TERMINAL_THEME } from '../../../shared/board'
-import { type TerminalEvent, call, onTerminalEvent, useConnected } from '../remote'
+import { type Snapshot, type State, type TerminalEvent, call, onTerminalEvent, useConnected } from '../remote'
 import { type Colors, useStyles } from '../theme'
 
-const KEYS: [string, string][] = [['Esc', '\x1b'], ['Tab', '\t'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C'], ['Enter', '\r'], ['Ctrl+C', '\x03']]
+const KEYS: [string, string][] = [['Esc', '\x1b'], ['Tab', '\t'], ['⇧Tab', '\x1b[Z'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C'], ['Enter', '\r'], ['Ctrl+C', '\x03']]
+const FONT = 11 // 휴대폰이 크기를 맡을 때의 글자 크기
+// 글자 크기에 대한 칸 크기의 비. 터미널을 열면 실제로 잰 값으로 바꾼다.
+const cell = { width: 0.602, height: 1.18 }
 
-type Snapshot = { terminal: number; data: string; cols: number; rows: number } | null
+export type TerminalTarget = { host: string; space: string; session?: string; terminal?: number }
 
-const sendInput = (terminal: number | null, data: string, onError: (message: string) => void) => {
-  if (terminal !== null) call('input', terminal, data).catch((err: Error) => onError(err.message))
-}
-
-export function TerminalPane({ session, space }: { session: string; space?: string }) {
+export function TerminalPane({ host, space, session, terminal: given }: TerminalTarget) {
   const styles = useStyles(makeStyles)
-  const host = useRef<HTMLDivElement>(null)
+  const screen = useRef<HTMLDivElement>(null)
+  const area = useRef({ width: 0, height: 0 })
   const terminal = useRef<number | null>(null)
-  const connected = useConnected()
+  const picker = useRef<HTMLInputElement>(null)
+  const connected = useConnected(host)
   const [state, setState] = useState<'loading' | 'none' | 'live' | 'ended'>('loading')
   const [error, setError] = useState('')
   const [text, setText] = useState('')
   const [attempt, setAttempt] = useState(0)
 
+  const send = (data: string) => {
+    if (terminal.current !== null) call(host, 'terminal:write', terminal.current, data).catch((err: Error) => setError(err.message))
+  }
+  // 이 화면에 맞는 크기를 알린다. 호스트는 기억해 두었다가 이 기기에서 입력하면 이 크기로 바꾼다.
+  const report = () => {
+    const { width, height } = area.current
+    if (terminal.current === null || !width || !height) return
+    const cols = Math.max(20, Math.floor((width - 8) / (FONT * cell.width)))
+    const rows = Math.max(8, Math.floor((height - 8) / (FONT * cell.height)))
+    call(host, 'terminal:resize', terminal.current, cols, rows).catch(() => {})
+  }
+
   useEffect(() => {
-    if (!connected || !host.current) return
-    const term = new Terminal({ fontFamily: 'Menlo, "MesloLGS NF", monospace', fontSize: 11, theme: TERMINAL_THEME, scrollback: 5000 })
-    term.open(host.current)
+    if (!connected || !screen.current) return
+    let alive = true
+    const term = new Terminal({ fontFamily: 'Menlo, "MesloLGS NF", monospace', fontSize: FONT, theme: TERMINAL_THEME, scrollback: 5000 })
+    term.open(screen.current)
+    const measured = (term as any)._core?._renderService?.dimensions?.css?.cell // 공개 API가 없어 내부 값을 읽는다
+    if (measured?.width) Object.assign(cell, { width: measured.width / FONT, height: measured.height / FONT })
     const fit = (cols: number) => {
-      const width = window.innerWidth
-      term.options.fontSize = Math.max(7, Math.min(13, Math.floor((width - 8) / (cols * 0.602))))
+      term.options.fontSize = Math.max(7, Math.min(13, Math.floor((area.current.width - 8) / (cols * cell.width))))
     }
-    // 화면을 받기 전에 온 출력은 모아 두었다가 화면 뒤에 잇는다.
-    let ready = false
+    // 화면을 받기 전에 온 출력은 모아 두었다가, 화면에 이미 담긴 번호(seq)를 넘는 것만 잇는다.
+    let shown = -1
     const queued: TerminalEvent[] = []
     const apply = (e: TerminalEvent) => {
       if (e.terminal !== terminal.current) return
-      if (e.event === 'output') term.write(e.data ?? '')
+      if (e.event === 'output') { if ((e.seq ?? Infinity) > shown) term.write(e.data ?? '') }
       else if (e.event === 'resize') { term.resize(e.cols!, e.rows!); fit(e.cols!) }
-      else setState('ended')
+      else if (e.event === 'exit') setState('ended')
     }
-    const off = onTerminalEvent((e) => (ready ? apply(e) : queued.push(e)))
+    const off = onTerminalEvent(host, (e) => (shown >= 0 ? apply(e) : queued.push(e)))
     setState('loading')
-    call<Snapshot>('watch', session).then((snap) => {
-      if (!snap) return setState('none')
-      terminal.current = snap.terminal
+    setError('')
+    const find = async () => {
+      if (given !== undefined) return given
+      const live = await call<State>(host, 'sessions:list', space)
+      const found = Object.entries(live.tabs).find(([, tab]) => tab.session === session)
+      return found ? Number(found[0]) : null
+    }
+    find().then(async (id) => {
+      if (!alive) return
+      if (id === null) return setState('none')
+      terminal.current = id
+      const snap = await call<Snapshot | null>(host, 'terminal:subscribe', id)
+      if (!alive) return
+      if (!snap) return setState(given !== undefined ? 'ended' : 'none')
       term.resize(snap.cols, snap.rows)
       fit(snap.cols)
       term.write(snap.data)
-      ready = true
+      shown = snap.seq
       queued.splice(0).forEach(apply)
       setState('live')
-    }, (err: Error) => setError(err.message))
-    const input = term.onData((data) => sendInput(terminal.current, data, setError))
+      report()
+    }).catch((err: Error) => alive && setError(err.message))
+    const input = term.onData(send)
     return () => {
+      alive = false
       off()
       input.dispose()
-      call('unwatch').catch(() => {})
+      if (terminal.current !== null) call(host, 'terminal:unsubscribe', terminal.current).catch(() => {})
       term.dispose()
       terminal.current = null
     }
-  }, [session, connected, attempt])
+  }, [host, space, session, given, connected, attempt]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const send = (data: string) => sendInput(terminal.current, data, setError)
-  const open = () => call('open', session, space).then(() => setTimeout(() => setAttempt((n) => n + 1), 800), (err: Error) => setError(err.message))
+  const open = () => call(host, 'sessions:open', space, session).then(() => setAttempt((n) => n + 1), (err: Error) => setError(err.message))
+
+  // 고른 이미지를 호스트에 올리고 그 경로를 입력한다. Claude가 경로의 이미지를 읽는다.
+  const upload = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const base64 = await new Promise<string>((done, fail) => {
+        const reader = new FileReader()
+        reader.onload = () => done(String(reader.result).replace(/^data:[^,]*,/, ''))
+        reader.onerror = () => fail(new Error('이미지를 읽지 못했습니다'))
+        reader.readAsDataURL(file)
+      })
+      const ext = /\.([a-z0-9]{1,5})$/i.exec(file.name)?.[1] ?? 'png'
+      const path = await call<string>(host, 'files:upload', space, base64, ext)
+      send(`${/\s/.test(path) ? `'${path}'` : path} `)
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
 
   return (
     <View style={styles.page}>
-      <ScrollView horizontal style={styles.screen} contentContainerStyle={{ flexGrow: 1 }}>
-        <div ref={host} style={{ padding: 4, minWidth: '100%' }} />
+      <ScrollView
+        horizontal
+        style={styles.screen}
+        contentContainerStyle={{ flexGrow: 1 }}
+        onLayout={(e) => { area.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height }; report() }}
+      >
+        <div ref={screen} style={{ padding: 4, minWidth: '100%' }} />
       </ScrollView>
       {state === 'none' && (
         <View style={styles.empty}>
-          <Text style={styles.muted}>데스크톱에 이 세션의 탭이 열려 있지 않습니다.</Text>
-          <Pressable style={styles.button} onPress={open}><Text style={styles.buttonText}>데스크톱에서 열기</Text></Pressable>
+          <Text style={styles.muted}>이 세션이 열린 터미널이 없습니다.</Text>
+          <Pressable style={styles.button} onPress={open}><Text style={styles.buttonText}>터미널에서 열기</Text></Pressable>
         </View>
       )}
       {state === 'ended' && <Text style={[styles.muted, styles.notice]}>터미널이 닫혔습니다.</Text>}
@@ -87,7 +138,9 @@ export function TerminalPane({ session, space }: { session: string; space?: stri
             {KEYS.map(([label, keys]) => (
               <Pressable key={label} style={styles.key} onPress={() => send(keys)}><Text style={styles.keyText}>{label}</Text></Pressable>
             ))}
+            <Pressable style={styles.key} onPress={() => picker.current?.click()}><Text style={styles.keyText}>이미지</Text></Pressable>
           </ScrollView>
+          <input ref={picker} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
           <View style={styles.compose}>
             <TextInput
               style={styles.input}

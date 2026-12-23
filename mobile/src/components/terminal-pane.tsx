@@ -3,7 +3,9 @@
 import { Text } from 'react-native'
 import { useColors } from '../theme'
 
-export function TerminalPane(_: { session: string; space?: string }) {
+export type TerminalTarget = { host: string; space: string; session?: string; terminal?: number }
+
+export function TerminalPane(_: TerminalTarget) {
   const color = useColors()
   return <Text style={{ padding: 24, textAlign: 'center', color: color.muted }}>앱에서는 아직 터미널을 볼 수 없습니다.</Text>
 }
