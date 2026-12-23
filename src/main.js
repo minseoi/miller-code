@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
-const { createCore, LOCAL } = require('./core')
+const { createCore, lock, LOCAL } = require('./core')
 const { createHosting } = require('./hosting')
 
 // 예전 이름(Miller) 때 쓰던 데이터 폴더가 있으면 새 이름 폴더로 옮겨 최근 폴더·탭·카드를 잇는다.
@@ -136,7 +136,18 @@ const menu = [
 ]
 
 // 두 개가 함께 뜨면 나중 것은 잠긴 localStorage를 못 읽어 최근 폴더와 설정이 비어 보인다.
+let blockedBy = null
 if (!app.requestSingleInstanceLock()) app.exit()
+// 헤드리스 서버(server.js)가 같은 데이터 폴더로 돌고 있으면 켜지 않는다. 터미널과 카드가 엉킨다.
+// 업데이트로 다시 켤 때는 앞의 앱이 끝나기를 잠깐 기다린다.
+else {
+  let holder = lock(userData)
+  for (let waited = 0; holder && waited < 3000; waited += 100) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    holder = lock(userData)
+  }
+  blockedBy = holder
+}
 app.on('second-instance', () => {
   if (quitting) return app.relaunch() // 꺼지는 중에 다시 켰다면 마저 끈 다음 새로 켠다
   if (!win) return
@@ -146,6 +157,10 @@ app.on('second-instance', () => {
 })
 
 app.whenReady().then(async () => {
+  if (blockedBy) {
+    dialog.showErrorBox('Miller Code 서버가 돌고 있습니다', `이 컴퓨터에서 헤드리스 서버(프로세스 ${blockedBy})가 같은 데이터를 쓰고 있습니다. 서버를 끄고 다시 켜세요.\n(systemctl --user stop miller-server)`)
+    return app.exit(1)
+  }
   await core.ensureHost().catch((err) => console.error('터미널 호스트를 띄우지 못했습니다', err))
   nativeTheme.themeSource = THEMES.find((t) => t === (fs.existsSync(themeFile()) && fs.readFileSync(themeFile(), 'utf8').trim())) ?? 'system'
   app.dock?.setIcon(path.join(__dirname, '../assets/icon.png')) // 패키징 전에는 Electron 기본 아이콘이 Dock에 나온다

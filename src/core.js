@@ -59,6 +59,32 @@ function memoryUsage() {
   return { memoryUsed: os.totalmem() - os.freemem(), memoryTotal: os.totalmem() }
 }
 
+// 같은 데이터 폴더를 두 프로세스(데스크톱 앱과 헤드리스 서버)가 같이 쓰지 않게 잠근다.
+// 잠근 프로세스의 번호를 돌려준다. 내가 잠갔으면 null. 죽은 프로세스의 잠금은 가져온다.
+function lock(dataDir, owner = process.pid) {
+  const file = path.join(dataDir, 'running.lock')
+  fs.mkdirSync(dataDir, { recursive: true })
+  for (let tries = 0; tries < 3; tries++) {
+    try {
+      fs.writeFileSync(file, String(owner), { flag: 'wx' })
+      process.on('exit', () => { try { if (fs.readFileSync(file, 'utf8') === String(owner)) fs.rmSync(file) } catch {} })
+      return null
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err
+    }
+    const holder = Number(fs.readFileSync(file, 'utf8'))
+    if (holder === owner) return null
+    try {
+      process.kill(holder, 0)
+      return holder
+    } catch (err) {
+      if (err.code === 'EPERM') return holder
+      fs.rmSync(file, { force: true }) // 죽은 프로세스
+    }
+  }
+  return null
+}
+
 // dataDir: 카드·탭·에픽·세션 이름을 두는 곳. nodePath: 플러그인과 터미널 호스트를 돌릴 node(Electron이면 Electron 자신).
 function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } = {}) {
   const events = new EventEmitter() // terminal:data, terminal:exit, terminal:created, terminal:resize, boards:changed, host:changed
@@ -285,6 +311,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   // client는 만든 기기. 만든 기기는 돌려받은 번호로 탭을 열고, 다른 기기는 terminal:created 알림을 받아 붙인다.
   async function createTerminal(dir, { command, resume, cwd, epic, kind } = {}, client = LOCAL) {
     if (!dir) throw new Error('열린 작업 공간이 없습니다')
+    const asked = command
     if (resume && !await findSession({ id: resume, cwd: cwd ?? dir })) resume = undefined // 아직 대화가 없던 세션은 새로 시작한다
     // 실행 명령을 다른 도구로 바꿨다면 모르는 옵션이 되므로 claude일 때만 붙인다.
     if (command && /claude/i.test(command)) command += ` --plugin-dir '${pluginDir.replaceAll("'", "'\\''")}'`
@@ -295,7 +322,8 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     const windows = process.platform === 'win32'
     const shell = windows ? 'powershell.exe' : process.env.SHELL || os.userInfo().shell || '/bin/sh'
     let id = nextId++
-    const meta = { space: dir, kind: typeof kind === 'string' ? kind : '터미널' } // 탭 저장 전에 앱이 꺼져도 다시 붙일 수 있게
+    // 탭 저장 전에 앱이 꺼져도 다시 붙일 수 있게. command는 헤드리스 서버가 다시 켤 때 쓴다(플러그인 옵션을 붙이기 전).
+    const meta = { space: dir, kind: typeof kind === 'string' ? kind : '터미널', ...(typeof asked === 'string' && { command: asked }) }
     // Finder에서 실행하면 PATH와 LANG이 비어 있으므로 로그인 셸로 띄우고 UTF-8을 보장한다.
     const created = await (await ensureHost()).call('create', {
       id, meta, file: shell, args: shellArgs(windows, shell, command),
@@ -483,4 +511,4 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   }
 }
 
-module.exports = { createCore, defaultDataDir, pluginDir, LOCAL }
+module.exports = { createCore, defaultDataDir, lock, pluginDir, LOCAL }
