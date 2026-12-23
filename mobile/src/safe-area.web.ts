@@ -1,6 +1,9 @@
 // 웹앱은 Expo Router가 안전 영역 값을 0으로 고정해서, 아이폰 노치·홈 바에 화면이 가려진다.
 // 화면 전체(#root)를 안전 영역만큼 안쪽으로 밀고, 밀린 띠는 테마 색으로 칠한다.
 // 위쪽 띠는 상단바와 같은 색이다. 라이트 테마의 상태 표시줄 글자색은 scripts/pwa.js가 정한다.
+// iOS(Safari·Chrome 모두 WebKit)는 맨 위에 고정된 불투명 요소가 없으면 상태 표시줄 밑을 흐리게 처리한다.
+// 그래서 상단바 색의 고정 막대(#miller-top-edge)를 맨 위에 깐다. 반투명·blur가 있으면 안 되고,
+// iOS가 색을 한 번 읽고 기억하므로 테마가 바뀌면 막대를 새로 갈아 끼운다.
 import type { Colors } from './theme'
 
 const STYLE = `#root{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--miller-edge)}
@@ -16,5 +19,15 @@ export function applySafeArea(color: Colors) {
     document.head.appendChild(style)
   }
   document.documentElement.style.setProperty('--miller-edge', color.bar)
+  const old = document.getElementById('miller-top-edge')
+  if (old?.dataset.color !== color.bar) {
+    const edge = document.createElement('div')
+    edge.id = 'miller-top-edge'
+    edge.dataset.color = color.bar
+    edge.setAttribute('aria-hidden', 'true')
+    edge.style.cssText = `position:fixed;top:0;left:0;right:0;height:max(env(safe-area-inset-top),12px);background:${color.bar};z-index:2147483647;pointer-events:none`
+    if (old) old.replaceWith(edge)
+    else document.body.appendChild(edge)
+  }
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color.bar)
 }
