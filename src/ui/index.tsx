@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { showBoard } from './left/Board'
 import { refreshSessions } from './left/store'
-import './remote'
 import { refreshFiles, refreshGit } from './right/RightSidebar'
 import { areas, newTab, newText, recentFolders, renameTab, saveText, tabs } from './workspace'
 

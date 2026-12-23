@@ -1,8 +1,8 @@
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
-const { createCore } = require('./core')
-const { PORT, startRemote } = require('./remote')
+const { createCore, LOCAL } = require('./core')
+const { createHosting } = require('./hosting')
 
 // 예전 이름(Miller) 때 쓰던 데이터 폴더가 있으면 새 이름 폴더로 옮겨 최근 폴더·탭·카드를 잇는다.
 const oldData = path.join(app.getPath('appData'), 'miller')
@@ -25,25 +25,19 @@ const send = (channel, ...args) => {
 // 플러그인과 터미널 호스트는 node가 따로 없어도 되도록 Electron을 node로 실행한다.
 const core = createCore({ dataDir: userData, nodePath: process.execPath })
 const { handlers } = core
-core.events.on('terminal:data', (id, data) => {
-  send('terminal:data', id, data)
-  pushTerminal(id, { event: 'output', data })
-})
-core.events.on('terminal:exit', (id) => {
-  pushTerminal(id, { event: 'exit' })
-  send('terminal:exit', id)
-})
-core.events.on('boards:changed', () => { send('boards:changed'); remote?.broadcast('changed') })
+core.events.on('terminal:data', (id, data) => send('terminal:data', id, data))
+core.events.on('terminal:exit', (id) => send('terminal:exit', id))
+// 원격 기기가 이 컴퓨터의 작업 공간에 연 터미널도 창에 탭으로 붙인다.
+core.events.on('terminal:created', (id, meta, creator) => { if (creator !== LOCAL) send('terminal:created', id, meta) })
+core.events.on('terminal:resize', (id, cols, rows) => send('terminal:resize', id, cols, rows))
+core.events.on('boards:changed', () => send('boards:changed'))
 
 const handle = (channel, fn) => ipcMain.handle(channel, (_e, ...args) => fn(...args))
 for (const [channel, fn] of Object.entries(handlers)) {
   if (!['terminal:write', 'terminal:resize', 'terminal:kill', 'tabs:save'].includes(channel)) handle(channel, fn)
 }
 ipcMain.on('terminal:write', (_e, id, data) => handlers['terminal:write'](id, data))
-ipcMain.on('terminal:resize', (_e, id, cols, rows) => {
-  handlers['terminal:resize'](id, cols, rows)
-  pushTerminal(id, { event: 'resize', cols, rows })
-})
+ipcMain.on('terminal:resize', (_e, id, cols, rows) => handlers['terminal:resize'](id, cols, rows))
 ipcMain.on('terminal:kill', (_e, id) => handlers['terminal:kill'](id))
 ipcMain.on('tabs:save', (e, states) => {
   try {
@@ -170,93 +164,15 @@ app.on('will-quit', async (e) => {
   await core.killAllAndWait()
   app.quit()
 })
-app.on('before-quit', () => { quitting = true; remote?.close() })
+app.on('before-quit', () => { quitting = true; hosting.stop() })
 
-// ── 원격(휴대폰 웹앱) ──
-// 원격에서 부를 수 있는 것만 연다. 답 보내기는 터미널 화면을 읽어야 해서 창(renderer)이 한다.
-const REMOTE = { board: 'board:load', move: 'board:move', read: 'board:read' }
-let remote = null
-let rendererCalls = 0
-const pendingCalls = new Map()
-function callRenderer(method, args) {
-  if (!win || win.isDestroyed()) return Promise.reject(new Error('Miller Code 창이 닫혀 있습니다'))
-  const id = ++rendererCalls
-  return new Promise((resolve, reject) => {
-    pendingCalls.set(id, { resolve, reject })
-    send('remote:call', id, method, args)
-    setTimeout(() => { if (pendingCalls.delete(id)) reject(new Error('응답이 없습니다')) }, 60000)
-  })
-}
-ipcMain.on('remote:reply', (_e, id, { result, error }) => {
-  const pending = pendingCalls.get(id)
-  if (!pending) return
-  pendingCalls.delete(id)
-  if (error) pending.reject(new Error(error))
-  else pending.resolve(result)
-})
-// 휴대폰이 보고 있는 터미널. 기기 하나가 한 번에 하나를 본다.
-const watching = new Map() // client -> 터미널 id
-function pushTerminal(id, message) {
-  for (const [client, watched] of watching) if (watched === id) client.push({ ...message, terminal: id })
-}
-const terminalOf = (session) => [...core.currentSessions()].find(([, s]) => s.id === session)?.[0]
-const remoteTerminal = {
-  // 지금까지의 화면을 주고, 그 뒤의 출력은 output 알림으로 보낸다(화면을 받기 전에 온 알림은 기기가 모아 두었다가 잇는다).
-  watch: async (client, session) => {
-    const id = terminalOf(session)
-    watching.delete(client)
-    if (id === undefined) return null
-    watching.set(client, id)
-    return { terminal: id, ...await callRenderer('snapshot', [id]) }
-  },
-  unwatch: (client) => { watching.delete(client) },
-  input: (client, id, data) => {
-    if (watching.get(client) !== id || typeof data !== 'string') throw new Error('보고 있는 터미널이 아닙니다')
-    core.hostSend('write', { id, data })
-  },
-  // 데스크톱에 이 세션의 탭이 없으면 이어서 연다.
-  open: (_client, session, space) => callRenderer('open', [session, space]),
-}
-// 휴대폰이 작업 공간에서 하는 일. 첫 인자로 받은 폴더가 작업 공간 목록에 있는지 창에 물어 확인한다.
-// 데스크톱에서 버리기·브랜치 전환·파일 고치기는 휴대폰에서 열지 않는다.
-const REMOTE_GIT = ['load', 'stage', 'unstage', 'commit', 'commitFiles', 'fetch', 'pull', 'push', 'sync']
-const remoteSpace = {
-  epic: (dir, action, ...args) => {
-    if (!['add', 'rename', 'remove', 'close', 'assign'].includes(action)) throw new Error('알 수 없는 에픽 작업입니다')
-    return core.epicActions[action](dir, ...args)
-  },
-  renameSession: core.renameSession,
-  files: (dir, dirs) => handlers['files:list'](dir, dirs),
-  file: async (dir, file) => {
-    const { value, error } = await handlers['files:read'](dir, file)
-    if (error) throw new Error(error)
-    return value
-  },
-  git: (dir, action, ...args) => {
-    if (!REMOTE_GIT.includes(action)) throw new Error('휴대폰에서 할 수 없는 Git 작업입니다')
-    return core.runGit(dir, action, ...args)
-  },
-}
-const CHANGING = ['epic', 'renameSession', 'git', 'newSession', 'closeSession', 'move', 'read']
-async function remoteCall(method, params, client) {
-  if (method === 'ping') return true
-  if (Object.hasOwn(remoteTerminal, method)) return remoteTerminal[method](client, ...params)
-  let result
-  if (Object.hasOwn(remoteSpace, method)) result = await remoteSpace[method](await callRenderer('space', [params[0]]), ...params.slice(1))
-  else if (['answer', 'spaces', 'state', 'newSession', 'closeSession'].includes(method)) result = await callRenderer(method, params) // 작업 공간 목록과 탭은 화면 쪽이 가진다
-  else if (Object.hasOwn(REMOTE, method)) result = await handlers[REMOTE[method]](null, ...params)
-  else throw new Error('알 수 없는 요청입니다')
-  if (CHANGING.includes(method)) remote?.broadcast('changed') // 다른 기기와 화면도 다시 읽게 한다
-  return result
-}
-handle('remote:set', async (_e, enabled) => {
-  remote?.close()
-  remote = null
-  watching.clear()
-  if (!enabled) return null
+// ── 원격 ── 공유한 작업 공간을 휴대폰과 다른 컴퓨터에 연다.
+const hosting = createHosting(core, { onChanged: () => send('boards:changed') })
+handle('remote:set', async (enabled) => {
+  core.changeHost({ remote: !!enabled })
+  if (!enabled) return void hosting.stop()
   try {
-    remote = await startRemote(remoteCall, (client) => watching.delete(client))
-    return { url: remote.url, served: remote.served, port: PORT }
+    return await hosting.start()
   } catch (err) {
     return { error: err.message }
   }

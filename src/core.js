@@ -13,10 +13,17 @@ const git = require('./git')
 const { readNames, writeName, titleOf } = require('./names')
 const { startHost } = require('./pty-client')
 const { listSessions, findSession, liveSessions } = require('./sessions')
+const { sendAnswer, checkAnswer } = require('./answer')
+const { createScreens, createSizes } = require('./screens')
 const { saveTabs, loadTabs } = require('./tabs')
 const { trash } = require('./trash')
 
 const pluginDir = path.join(__dirname, '../plugin')
+const LOCAL = 'local' // 이 컴퓨터의 창. 원격 기기는 연결마다 다른 이름을 쓴다
+
+// shared/board.ts와 같다(이 파일은 node가 바로 읽어야 해서 TypeScript를 가져오지 않는다).
+const cardNumber = (card) => `#${card.id.slice(1)}`
+const cardQuestions = (card) => card.questions ?? [{ question: card.question ?? '', options: card.options ?? [] }]
 
 // 데스크톱 앱(Electron의 userData)과 같은 곳. 헤드리스 서버도 같은 카드·탭·에픽을 쓴다.
 function defaultDataDir() {
@@ -54,7 +61,7 @@ function memoryUsage() {
 
 // dataDir: 카드·탭·에픽·세션 이름을 두는 곳. nodePath: 플러그인과 터미널 호스트를 돌릴 node(Electron이면 Electron 자신).
 function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } = {}) {
-  const events = new EventEmitter() // terminal:data, terminal:exit, terminal:created, boards:changed
+  const events = new EventEmitter() // terminal:data, terminal:exit, terminal:created, terminal:resize, boards:changed, host:changed
   let nextId = Date.now() // 다시 켜도 살아 있는 터미널의 번호와 겹치지 않게 한다
   const terminals = new Map() // 터미널 id -> { pid, meta }. 터미널 자체는 호스트(pty-host.js)가 들고 있다
   const resuming = new Map() // 터미널 id -> 이어 여는 중인 세션. Claude가 스스로 등록하기 전까지 쓴다.
@@ -64,6 +71,45 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   const namesFile = path.join(dataDir, 'session-names.json')
   const epicDir = (dir) => epicsDir(path.join(dataDir, 'epics'), dir)
   const terminalName = (id) => String(id)
+  const hostFile = path.join(dataDir, 'host.json')
+
+  // ── 이 컴퓨터의 설정 ── 원격에 공유한 작업 공간, 원격에서 새 Claude를 켤 때 쓸 프로그램
+  function hostSettings() {
+    let saved = {}
+    try { saved = JSON.parse(fs.readFileSync(hostFile, 'utf8')) } catch {}
+    return { claudeProgram: 'claude', shared: [], remote: false, ...saved }
+  }
+  function changeHost(change) {
+    const next = { ...hostSettings(), ...change }
+    fs.mkdirSync(dataDir, { recursive: true })
+    fs.writeFileSync(`${hostFile}.tmp`, JSON.stringify(next, null, 2))
+    fs.renameSync(`${hostFile}.tmp`, hostFile)
+    events.emit('host:changed', next)
+    return next
+  }
+  const isShared = (dir) => typeof dir === 'string' && hostSettings().shared.includes(dir)
+  async function share(dir, on) {
+    const resolved = await fs.promises.realpath(dir)
+    if (!(await fs.promises.stat(resolved)).isDirectory()) throw new Error('폴더가 아닙니다')
+    const shared = hostSettings().shared.filter((d) => d !== resolved)
+    changeHost({ shared: on ? [...shared, resolved] : shared })
+    return resolved
+  }
+  const claudeCommand = () => {
+    const program = hostSettings().claudeProgram || 'claude'
+    return /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program
+  }
+
+  // ── 화면과 크기 ── 터미널마다 화면을 따라 그리고, 여러 기기가 보면 마지막으로 입력한 기기의 크기를 따른다.
+  const screens = createScreens()
+  const sizes = createSizes({
+    current: (id) => screens.size(id),
+    apply: (id, cols, rows) => {
+      hostSend('resize', { id, cols, rows })
+      screens.resize(id, cols, rows)
+      events.emit('terminal:resize', id, cols, rows)
+    },
+  })
 
   // ── 터미널 호스트 ──
   // 터미널을 이 프로세스 밖의 호스트가 들고 있어, 다시 켜도 안에서 돌던 Claude가 이어서 돈다.
@@ -73,6 +119,8 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   function terminalExited(id) {
     terminals.delete(id)
     resuming.delete(id)
+    screens.close(id)
+    sizes.forgetTerminal(id)
     fs.rmSync(terminalFile(boardsDir, terminalName(id)), { force: true })
     events.emit('terminal:exit', id)
   }
@@ -80,7 +128,10 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   function ensureHost() {
     host ??= startHost(hostSocket, path.join(dataDir, 'pty-host.log'), {
       onMessage: (message) => {
-        if (message.type === 'data') events.emit('terminal:data', message.id, message.data)
+        if (message.type === 'data') {
+          if (!screens.has(message.id)) screens.open(message.id) // 만든다는 답보다 출력이 먼저 올 수 있다
+          events.emit('terminal:data', message.id, message.data, screens.write(message.id, message.data))
+        }
         else if (message.type === 'exit') terminalExited(message.id)
       },
       onClose: () => {
@@ -88,7 +139,12 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
         for (const id of [...terminals.keys()]) terminalExited(id)
       },
     }, nodePath).then(async (connection) => {
-      for (const t of await connection.call('list')) terminals.set(t.id, { pid: t.pid, meta: t.meta })
+      for (const t of await connection.call('list')) {
+        terminals.set(t.id, { pid: t.pid, meta: t.meta })
+        // 앞서 돌던 터미널의 화면은 최근 출력으로 되살린다.
+        const replay = await connection.call('replay', { id: t.id }).catch(() => null)
+        screens.open(t.id, typeof replay === 'string' ? { data: replay } : replay ?? {})
+      }
       return connection
     }).catch((err) => {
       host = null
@@ -226,7 +282,8 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   }
 
   // ── 터미널 ──
-  async function createTerminal(dir, { command, resume, cwd, epic, kind } = {}) {
+  // client는 만든 기기. 만든 기기는 돌려받은 번호로 탭을 열고, 다른 기기는 terminal:created 알림을 받아 붙인다.
+  async function createTerminal(dir, { command, resume, cwd, epic, kind } = {}, client = LOCAL) {
     if (!dir) throw new Error('열린 작업 공간이 없습니다')
     if (resume && !await findSession({ id: resume, cwd: cwd ?? dir })) resume = undefined // 아직 대화가 없던 세션은 새로 시작한다
     // 실행 명령을 다른 도구로 바꿨다면 모르는 옵션이 되므로 claude일 때만 붙인다.
@@ -250,8 +307,9 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     })
     id = created.id // 처음 버전의 호스트는 번호를 스스로 정한다
     terminals.set(id, { pid: created.pid, meta })
+    if (!screens.has(id)) screens.open(id) // 출력이 먼저 와서 열렸을 수도 있다
     if (resume) resuming.set(id, { session: { id: resume, cwd: cwd ?? dir }, until: Date.now() + 20000 })
-    events.emit('terminal:created', id, meta)
+    events.emit('terminal:created', id, meta, client)
     return id
   }
 
@@ -260,6 +318,33 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     if (!terminals.has(id)) return null
     const replay = await (await ensureHost()).call('replay', { id })
     return typeof replay === 'string' ? { data: replay } : replay // 처음 버전의 호스트는 크기 없이 출력만 준다
+  }
+
+  const terminalOf = (session) => [...currentSessions()].find(([, s]) => s.id === session)?.[0]
+
+  // 세션을 탭으로 연다. 이미 어느 터미널에서 돌고 있으면 그 터미널을 돌려준다.
+  async function openSession(dir, session, client = LOCAL) {
+    if (!/^[\w-]+$/.test(session)) throw new Error('잘못된 세션 ID입니다')
+    return terminalOf(session) ?? createTerminal(dir, { command: claudeCommand(), resume: session, kind: 'Claude' }, client)
+  }
+
+  function closeSession(_dir, session) {
+    for (const [id, s] of currentSessions()) if (s.id === session) hostSend('kill', { id })
+  }
+
+  // 결정 필요 카드에 답한다. 그 세션이 돌고 있는 터미널의 화면을 읽어 선택창에 누른다.
+  async function answer(_dir, session, cardId, picks, texts) {
+    const card = readCards(boardsDir, session).find((c) => c.id === cardId)
+    if (card?.status !== 'needs_decision' || !card.question && !card.questions) throw new Error('결정을 기다리는 카드가 아닙니다')
+    const questions = cardQuestions(card)
+    const checked = checkAnswer(questions, picks, texts)
+    const id = terminalOf(session)
+    if (id === undefined) throw new Error('이 대화가 탭에 열려 있지 않아 답을 보낼 수 없습니다.')
+    await screens.settle(id)
+    await sendAnswer({
+      lines: () => screens.lines(id),
+      press: async (keys) => { hostSend('write', { id, data: keys }); await screens.settle(id) },
+    }, cardNumber(card), questions, checked.picks, checked.texts)
   }
 
   // ── 시스템 ──
@@ -289,6 +374,9 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
       return total
     })),
     'sessions:list': sessionList,
+    'sessions:open': openSession,
+    'sessions:new': (dir, epic, client = LOCAL) => createTerminal(dir, { command: claudeCommand(), epic: epic || undefined, kind: 'Claude' }, client),
+    'sessions:close': closeSession,
     'sessions:rename-session': renameSession,
     // 탭에서 Claude가 돌고 있으면 세션 이름을 바꾸고 true를 돌려준다.
     'sessions:rename': async (_dir, terminalId, name) => {
@@ -318,6 +406,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
       const card = cards.find((c) => c.id === id)
       if (card?.status === 'done') card.read = true
     }),
+    'board:answer': answer,
 
     // ── 파일 ──
     'files:list': (dir, dirs) => (dir ? listDirs(dir, Array.isArray(dirs) ? dirs : ['']) : {}),
@@ -353,8 +442,16 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     // ── 터미널 ──
     'terminal:create': createTerminal,
     'terminal:attach': attachTerminal,
-    'terminal:write': (id, data) => { hostSend('write', { id, data }) },
-    'terminal:resize': (id, cols, rows) => { hostSend('resize', { id, cols, rows }) },
+    // client는 입력하거나 크기를 알린 기기. 이 컴퓨터의 창이면 비워 둔다.
+    'terminal:write': (id, data, client = LOCAL) => {
+      if (typeof data !== 'string') return
+      sizes.input(id, client)
+      hostSend('write', { id, data })
+    },
+    'terminal:resize': (id, cols, rows, client = LOCAL) => sizes.resize(id, cols, rows, client),
+    'terminal:claim': (id, client = LOCAL) => sizes.claim(id, client), // '내 화면 크기로 복원'
+    'terminal:size': (id) => screens.size(id) ?? null,
+    'terminal:snapshot': (id) => screens.snapshot(id),
     'terminal:kill': (id) => { hostSend('kill', { id }) },
 
     // ── 탭 ── states: 작업 폴더 -> { active, floatActive, floatOpen, tabs }
@@ -367,6 +464,10 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     },
 
     'system:usage': usage,
+
+    'host:get': hostSettings,
+    'host:set': (change) => changeHost(Object.fromEntries(Object.entries(change ?? {}).filter(([key]) => ['claudeProgram', 'remote'].includes(key)))),
+    'host:share': share,
   }
 
   // 카드가 바뀌면 알린다(훅과 MCP 서버가 다른 프로세스에서 파일을 고친다).
@@ -376,9 +477,10 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   }
 
   return {
-    dataDir, boardsDir, pluginDir, events, handlers, terminals,
-    ensureHost, hostSend, killAll, killAllAndWait, currentSessions, epicActions, renameSession, runGit, watchBoards,
+    dataDir, boardsDir, pluginDir, events, handlers, terminals, screens, sizes,
+    ensureHost, hostSend, killAll, killAllAndWait, currentSessions, terminalOf, epicActions, renameSession, runGit, watchBoards,
+    hostSettings, changeHost, isShared, share,
   }
 }
 
-module.exports = { createCore, defaultDataDir, pluginDir }
+module.exports = { createCore, defaultDataDir, pluginDir, LOCAL }

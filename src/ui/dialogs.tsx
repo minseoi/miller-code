@@ -80,11 +80,15 @@ function Settings() {
   const applyRemote = async () => setStatus(await api.setRemote(remoteEnabled()))
 
   useEffect(() => { openSettingsNow = () => open(current()) })
-  useEffect(() => { applyRemote() }, [])
+  useEffect(() => {
+    applyRemote()
+    api.setHost({ claudeProgram: current().program }) // 원격 기기가 새 Claude를 켤 때도 같은 프로그램을 쓴다
+  }, [])
 
   const close = () => {
     if (ref.current!.returnValue === 'save') {
       localStorage.setItem('claudeProgram', values.program.trim())
+      api.setHost({ claudeProgram: values.program.trim() || 'claude' })
       if (values.float !== floatEnabled()) enableFloat(values.float)
       localStorage.setItem('theme', values.theme)
       api.setTheme(values.theme) // 창 테두리와 기본 대화상자 색
@@ -122,7 +126,7 @@ function Settings() {
         </div>
         <div id="lab" role="tabpanel" aria-labelledby="lab-tab" hidden={page !== 'lab'}>
           <label className="switch">플로팅 디스플레이<input id="float-enabled" type="checkbox" role="switch" checked={values.float} onChange={(e) => set({ float: e.target.checked })} /></label>
-          <label className="switch">휴대폰 원격 접속<input id="remote-enabled" type="checkbox" role="switch" checked={values.remote} onChange={(e) => set({ remote: e.target.checked })} /></label>
+          <label className="switch">원격 접속 (휴대폰·다른 컴퓨터)<input id="remote-enabled" type="checkbox" role="switch" checked={values.remote} onChange={(e) => set({ remote: e.target.checked })} /></label>
           <p id="remote-status">{remoteText(status)}</p>
         </div>
         <div className="actions">

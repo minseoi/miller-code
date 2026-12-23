@@ -6,7 +6,7 @@ import { folder as currentFolder, openFolder, removeSpace } from '../workspace'
 import { makeResizable } from '../resizable'
 import { Board } from './Board'
 import { Sessions } from './Sessions'
-import { useStore } from './store'
+import { toggleShare, useStore } from './store'
 
 export const Icon = ({ label, children, className, ...props }: { label: string; children: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
   <button className={className ? `icon ${className}` : 'icon'} title={label} aria-label={label} {...props}>
@@ -23,7 +23,7 @@ export function showMenu(menu: HTMLElement | null, x: number, y: number) {
 }
 
 function Spaces() {
-  const { spaces, counts } = useStore()
+  const { spaces, counts, shared } = useStore()
   const [open, setOpen] = useState(localStorage.getItem('spacesOpen') !== '0')
   const [missing, setMissing] = useState(new Set<string>())
   const [target, setTarget] = useState<Space | null>(null)
@@ -60,6 +60,7 @@ function Spaces() {
               }}
             >
               <span className="space-name">{space.name}</span>
+              {shared.includes(space.path) && <span className="space-shared" title="원격에 공유 중" aria-label="원격에 공유 중">⇅</span>}
               {!!counts[space.path]?.decisions && <span className="dot decision" title="결정 필요">{counts[space.path].decisions}</span>}
               {!!counts[space.path]?.unread && <span className="dot done" title="안 읽은 완료">{counts[space.path].unread}</span>}
             </button>
@@ -68,6 +69,7 @@ function Spaces() {
       </ul>
       {createPortal(
         <div id="space-menu" className="menu" popover="auto" ref={menu}>
+          <button id="space-share" onClick={() => { menu.current!.hidePopover(); if (target) toggleShare(target) }}>{target && shared.includes(target.path) ? '원격 공유 끄기' : '원격 공유'}</button>
           <button id="space-remove" onClick={() => { menu.current!.hidePopover(); if (target) removeSpace(target) }}>목록에서 빼기</button>
         </div>,
         document.body,

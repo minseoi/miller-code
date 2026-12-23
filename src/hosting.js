@@ -1,0 +1,183 @@
+// 원격 호스트: 이 컴퓨터의 작업 공간 중 공유한 것만 Tailscale 너머의 기기(휴대폰, 다른 컴퓨터의 Miller Code)에 연다.
+// 데스크톱 앱(main.js)과 헤드리스 서버(server.js)가 같이 쓴다. 전송과 인증은 remote.js가 맡는다.
+const os = require('node:os')
+const path = require('node:path')
+const { PORT, startRemote } = require('./remote')
+
+// 원격 프로토콜 버전. 기기가 hello로 확인한다.
+const PROTOCOL = 2
+
+// 작업 폴더를 첫 인자로 받는 요청. 공유한 공간만 받는다.
+const SPACE_METHODS = new Set([
+  'sessions:list', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
+  'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc',
+  'board:load', 'board:move', 'board:read', 'board:answer',
+  'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash',
+  'document:read', 'document:save', 'git', 'terminal:create',
+])
+// 터미널 번호를 첫 인자로 받는 요청. 공유한 공간의 터미널만 받는다.
+const TERMINAL_METHODS = new Set(['terminal:write', 'terminal:resize', 'terminal:claim', 'terminal:kill', 'terminal:size'])
+// 입력·크기는 어느 기기가 했는지 함께 넘긴다(마지막으로 입력한 기기의 크기를 따른다).
+// 값은 기기 이름 앞에 오는 인자 수다.
+const BY_CLIENT = new Map([['terminal:write', 2], ['terminal:resize', 3], ['terminal:claim', 1]])
+// 다른 기기와 이 컴퓨터의 창도 다시 읽게 알리는 요청
+const CHANGING = /^(epics:(?!doc)|sessions:(rename|new|close|open)|git$|board:(move|read)|files:(create|rename|duplicate|trash)|document:save)/
+
+// 앞의 n개 인자 뒤에 기기 이름을 붙인다. 빠진 인자는 undefined로 채운다.
+const withClient = (params, n, client) => {
+  const args = params.slice(0, n)
+  args.length = n
+  return [...args, client]
+}
+
+const inside = (dir, file) => {
+  const relative = path.relative(dir, path.resolve(dir, String(file)))
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+}
+
+// onChanged()는 원격 기기가 무언가 바꿨을 때 불린다(이 컴퓨터의 창을 다시 그린다).
+function createHosting(core, { onChanged = () => {} } = {}) {
+  let remote = null
+  const clients = new Set() // { id, push, subs: 터미널 id 모음, watched: 휴대폰이 보는 터미널 }
+
+  const spaceOf = (id) => core.terminals.get(id)?.meta?.space
+  const needSpace = (dir) => {
+    if (!core.isShared(dir)) throw new Error('공유하지 않은 작업 공간입니다')
+    return dir
+  }
+  const needTerminal = (id) => {
+    if (!core.isShared(spaceOf(id))) throw new Error('공유한 작업 공간의 터미널이 아닙니다')
+    return id
+  }
+  // 문서는 작업 공간 안의 것만 읽고 쓴다.
+  const needDocument = (dir, method, arg) => {
+    const files = method === 'document:read' ? [arg] : [arg?.file ?? path.join(String(arg?.dir ?? ''), String(arg?.name ?? ''))]
+    if (!files.every((file) => file && path.isAbsolute(String(file)) && inside(dir, file))) throw new Error('작업 공간 밖의 파일입니다')
+  }
+
+  const push = (filter, message) => { for (const client of clients) if (filter(client)) client.push(message) }
+  const broadcast = (event) => push(() => true, { event })
+  const changed = () => { broadcast('changed'); onChanged() }
+
+  core.events.on('terminal:data', (id, data, seq) => push((c) => c.subs.has(id), { event: 'output', terminal: id, data, seq }))
+  core.events.on('terminal:resize', (id, cols, rows) => push((c) => c.subs.has(id), { event: 'resize', terminal: id, cols, rows }))
+  core.events.on('terminal:exit', (id) => {
+    push((c) => c.subs.has(id), { event: 'exit', terminal: id })
+    for (const client of clients) client.subs.delete(id)
+  })
+  // 만든 기기는 돌려받은 번호로 탭을 연다. 나머지 기기에 알린다.
+  core.events.on('terminal:created', (id, meta, creator) => { if (core.isShared(meta.space)) push((c) => c.id !== creator, { event: 'created', terminal: id, meta }) })
+  core.events.on('boards:changed', () => broadcast('changed'))
+  core.events.on('host:changed', () => broadcast('changed'))
+
+  async function subscribe(client, id) {
+    needTerminal(id)
+    client.subs.add(id) // 먼저 구독하고 화면을 찍는다. 기기는 화면에 담긴 번호(seq)까지의 출력을 버린다
+    const snapshot = await core.handlers['terminal:snapshot'](id)
+    if (!snapshot) { client.subs.delete(id); return null }
+    return { terminal: id, ...snapshot }
+  }
+
+  async function spaces() {
+    const shared = core.hostSettings().shared
+    const counts = await core.handlers['spaces:counts'](shared)
+    return shared.map((dir, i) => ({ path: dir, name: path.basename(dir) || dir, ...counts[i], current: false }))
+  }
+
+  const methods = {
+    ping: () => true,
+    hello: () => ({ protocol: PROTOCOL, name: os.hostname() }),
+    spaces,
+    // 작업 공간을 열 때 붙일 터미널들
+    'tabs:live': (_client, dir) => {
+      needSpace(dir)
+      return [...core.terminals].filter(([, t]) => t.meta?.space === dir).map(([id, t]) => ({ attach: id, kind: t.meta.kind ?? '터미널' }))
+    },
+    'terminal:subscribe': subscribe,
+    'terminal:unsubscribe': (client, id) => { client.subs.delete(id) },
+
+    // ── 휴대폰 웹앱이 쓰던 이름 ──
+    state: (_client, dir) => core.handlers['sessions:list'](needSpace(dir)),
+    board: (_client, session) => core.handlers['board:load'](null, session),
+    move: (_client, ...args) => core.handlers['board:move'](null, ...args),
+    read: (_client, ...args) => core.handlers['board:read'](null, ...args),
+    answer: (_client, ...args) => core.handlers['board:answer'](null, ...args),
+    // 휴대폰은 한 번에 터미널 하나를 본다.
+    watch: async (client, session) => {
+      if (client.watched !== undefined) client.subs.delete(client.watched)
+      client.watched = core.terminalOf(session)
+      return client.watched === undefined ? null : subscribe(client, client.watched)
+    },
+    unwatch: (client) => {
+      client.subs.delete(client.watched)
+      client.watched = undefined
+    },
+    input: (client, id, data) => {
+      if (!client.subs.has(id) || typeof data !== 'string') throw new Error('보고 있는 터미널이 아닙니다')
+      core.handlers['terminal:write'](id, data, client.id)
+    },
+    open: (client, session, dir) => core.handlers['sessions:open'](needSpace(dir), session, client.id),
+    newSession: (client, dir, epic) => core.handlers['sessions:new'](needSpace(dir), epic, client.id),
+    closeSession: (_client, session) => core.handlers['sessions:close'](null, session),
+    epic: (_client, dir, action, ...args) => {
+      if (!['add', 'rename', 'remove', 'close', 'assign'].includes(action)) throw new Error('알 수 없는 에픽 작업입니다')
+      return core.handlers[`epics:${action}`](needSpace(dir), ...args)
+    },
+    renameSession: (_client, dir, id, name) => core.handlers['sessions:rename-session'](needSpace(dir), id, name),
+    files: (_client, dir, dirs) => core.handlers['files:list'](needSpace(dir), dirs),
+    file: async (_client, dir, file) => {
+      const { value, error } = await core.handlers['files:read'](needSpace(dir), file)
+      if (error) throw new Error(error)
+      return value
+    },
+  }
+  const LEGACY_CHANGING = new Set(['move', 'read', 'open', 'newSession', 'closeSession', 'epic', 'renameSession'])
+
+  async function call(method, params, client) {
+    let result
+    if (Object.hasOwn(methods, method)) {
+      result = await methods[method](client, ...params)
+      if (LEGACY_CHANGING.has(method)) changed()
+      return result
+    }
+    if (SPACE_METHODS.has(method)) {
+      const dir = needSpace(params[0])
+      if (method.startsWith('document:')) needDocument(dir, method, params[1])
+      // 터미널을 여는 요청은 어느 기기가 열었는지 넘긴다.
+      const creates = { 'terminal:create': 2, 'sessions:open': 2, 'sessions:new': 2 }[method]
+      result = await core.handlers[method](...(creates ? withClient(params, creates, client.id) : params))
+    } else if (TERMINAL_METHODS.has(method)) {
+      needTerminal(params[0])
+      const n = BY_CLIENT.get(method)
+      result = await core.handlers[method](...(n ? withClient(params, n, client.id) : params))
+    } else {
+      throw new Error('알 수 없는 요청입니다')
+    }
+    if (CHANGING.test(method)) changed()
+    return result
+  }
+
+  return {
+    PORT,
+    get running() { return !!remote },
+    async start() {
+      if (remote) return { url: remote.url, served: remote.served, port: PORT }
+      remote = await startRemote(call, {
+        opened: (client) => { client.subs = new Set(); clients.add(client) },
+        closed: (client) => {
+          clients.delete(client)
+          core.sizes.forgetClient(client.id)
+        },
+      })
+      return { url: remote.url, served: remote.served, port: PORT }
+    },
+    stop() {
+      remote?.close()
+      remote = null
+      for (const client of clients) core.sizes.forgetClient(client.id)
+      clients.clear()
+    },
+  }
+}
+
+module.exports = { createHosting, PROTOCOL }

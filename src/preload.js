@@ -17,9 +17,11 @@ contextBridge.exposeInMainWorld('millerCode', {
   write: (id, data) => ipcRenderer.send('terminal:write', id, data),
   resize: (id, cols, rows) => ipcRenderer.send('terminal:resize', id, cols, rows),
   kill: (id) => ipcRenderer.send('terminal:kill', id),
+  claimTerminal: (id) => ipcRenderer.invoke('terminal:claim', id), // 내 화면 크기로 복원
   loadBoard: (dir, session) => ipcRenderer.invoke('board:load', dir, session),
   moveCard: (dir, ...args) => ipcRenderer.invoke('board:move', dir, ...args),
   markRead: (dir, session, id) => ipcRenderer.invoke('board:read', dir, session, id),
+  answer: (dir, session, cardId, picks, texts) => ipcRenderer.invoke('board:answer', dir, session, cardId, picks, texts),
   listFiles: (dir, dirs) => ipcRenderer.invoke('files:list', dir, dirs),
   readFile: (dir, file) => ipcRenderer.invoke('files:read', dir, file),
   createFile: (dir, parent, name, isFolder) => ipcRenderer.invoke('files:create', dir, parent, name, isFolder),
@@ -35,17 +37,14 @@ contextBridge.exposeInMainWorld('millerCode', {
   epics: (dir, action, ...args) => ipcRenderer.invoke(`epics:${action}`, dir, ...args), // add, rename, close, remove, assign, doc
   setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
   setRemote: (enabled) => ipcRenderer.invoke('remote:set', enabled),
-  // 휴대폰에서 온 요청을 창이 처리하고 결과를 돌려준다.
-  onRemoteCall: (fn) => ipcRenderer.on('remote:call', async (_e, id, method, args) => {
-    try {
-      ipcRenderer.send('remote:reply', id, { result: await fn(method, args) })
-    } catch (err) {
-      ipcRenderer.send('remote:reply', id, { error: err.message })
-    }
-  }),
+  getHost: () => ipcRenderer.invoke('host:get'),
+  setHost: (change) => ipcRenderer.invoke('host:set', change),
+  share: (dir, on) => ipcRenderer.invoke('host:share', dir, on),
   onBoardsChanged: on('boards:changed'),
   onData: on('terminal:data'),
   onExit: on('terminal:exit'),
+  onCreated: on('terminal:created'),
+  onResize: on('terminal:resize'),
   onCommand: on('command'),
   onCodeChanged: on('code:changed'),
   relaunch: () => ipcRenderer.send('app:relaunch'),

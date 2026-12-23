@@ -4,8 +4,9 @@ import { createPortal, flushSync } from 'react-dom'
 import { api, type Card, type Session } from '../api'
 import { activate, activeId, floatOpen, openFloat, tabs } from '../workspace'
 import { STATUSES, cardMatches, cardNumber, cardQuestions, type Status } from '../../../shared/board'
-import { sendAnswer, sleep } from '../remote'
 import { getState, openBoard, refreshSessions, useStore } from './store'
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 const focusCard = (id: string | null) => (id ? document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`)?.focus() : undefined)
 
@@ -230,7 +231,7 @@ function Answer({ id, session, card }: { id: string; session: string; card: Card
   const submit = async (s: AnswerState) => {
     setState({ ...s, sending: true, error: '' })
     try {
-      await sendAnswer(session, cardNumber(card), questions, s.picks, s.texts)
+      await api.answer(session, card.id, s.picks, s.texts)
     } catch (err) {
       return setState({ ...s, sending: false, error: (err as Error).message })
     }

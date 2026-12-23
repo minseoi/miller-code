@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  FLOAT_MIN, activate, areas, confirmClose, focusTerminal, finishRename, float, floatBounds, floatEnabled, folder, isMarkdown, layoutFloat, maximizeFloat,
+  FLOAT_MIN, activate, areas, claimSize, confirmClose, fitTab, sizeDiffers, useWorkspace, focusTerminal, finishRename, float, floatBounds, floatEnabled, folder, isMarkdown, layoutFloat, maximizeFloat,
   minimizeFloat, newTab, openFloat, renameTab, renaming, setRich, tabTitle, tabs, textNotice, type Area, type TabId,
 } from './workspace'
 
@@ -82,12 +82,26 @@ export function Panes({ area, children }: { area: Area; children?: React.ReactNo
   useEffect(() => {
     const observer = new ResizeObserver(() => {
       const id = areas[area].active
-      if (id !== null) tabs.get(id)?.fit?.fit()
+      if (id !== null) fitTab(id)
     })
     observer.observe(box.current!)
     return () => observer.disconnect()
   }, [area])
-  return <div id={area === 'main' ? 'terminals' : 'float-terminals'} className="terminals" ref={box}>{children}</div>
+  return <div id={area === 'main' ? 'terminals' : 'float-terminals'} className="terminals" ref={box}>{children}<SizeNotice area={area} /></div>
+}
+
+// 다른 기기가 마지막으로 입력해 터미널이 그 기기의 크기로 보이면, 내 화면 크기로 되돌릴지 묻는다.
+function SizeNotice({ area }: { area: Area }) {
+  useWorkspace()
+  const id = areas[area].active
+  const t = id === null ? undefined : tabs.get(id)
+  if (!t?.pty || !sizeDiffers(t)) return null
+  return (
+    <div className="size-notice" role="status">
+      <span>다른 기기의 화면 크기({t.pty.cols}×{t.pty.rows})로 보이는 중입니다</span>
+      <button onClick={() => { claimSize(id!); t.term.focus() }}>내 화면 크기로 복원</button>
+    </div>
+  )
 }
 
 const TOOLS = [

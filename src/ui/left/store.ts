@@ -9,9 +9,10 @@ type State = {
   message: string
   spaces: Space[]
   counts: Record<string, SpaceCounts>
+  shared: string[] // 원격에 공유한 이 컴퓨터의 작업 공간
   board: { id: string; title: string } | null // 보드를 연 세션
 }
-let state: State = { sessions: [], epics: [], message: '', spaces: [], counts: {}, board: null }
+let state: State = { sessions: [], epics: [], message: '', spaces: [], counts: {}, shared: [], board: null }
 const listeners = new Set<() => void>()
 const set = (change: Partial<State>) => {
   state = { ...state, ...change }
@@ -62,5 +63,15 @@ export function showSessions() {
 export function refreshSpaces() {
   set({ spaces: savedSpaces() })
   refreshCounts()
+  refreshShared()
 }
+export async function refreshShared() {
+  const host = await api.getHost().catch(() => null)
+  if (host) set({ shared: host.shared })
+}
+export async function toggleShare(space: Space) {
+  await api.share(space.path, !state.shared.includes(space.path))
+  await refreshShared()
+}
+refreshShared()
 state.spaces = savedSpaces()

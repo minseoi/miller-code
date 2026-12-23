@@ -43,7 +43,10 @@ export type Tab = {
   saved?: string
   dirty?: boolean
   pane: HTMLDivElement
+  wanted?: Size // 이 창에 맞는 터미널 크기
+  pty?: Size // 터미널의 실제 크기. 다른 기기가 마지막으로 입력했으면 그 기기의 크기다
 }
+type Size = { cols: number; rows: number }
 export const tabs = new Map<TabId, Tab>()
 export const areas: Record<Area, { active: TabId | null }> = { main: { active: null }, float: { active: null } }
 let active: TabId | null = null // 두 영역을 통틀어 마지막으로 쓴 탭
@@ -77,8 +80,9 @@ function addTab(id: TabId, options: Omit<Tab, 'pane' | 'session' | 'sessionTitle
 
 // name, content, cols, resume, cwd, attach는 저장된 탭을 되살릴 때만 넘어온다.
 // attach는 앱을 다시 켜기 전부터 터미널 호스트에서 돌고 있는 터미널이다. 끝났으면 나머지 내용대로 새로 연다.
-type NewTab = { area?: Area; kind?: string; command?: string; folder?: string; name?: string; content?: string; cols?: number; resume?: string; cwd?: string; epic?: string; attach?: number }
-export async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder!, name, content, cols, resume, cwd, epic, attach }: NewTab = {}) {
+// background면 탭만 붙이고 지금 보던 탭은 그대로 둔다(다른 기기가 연 터미널).
+type NewTab = { area?: Area; kind?: string; command?: string; folder?: string; name?: string; content?: string; cols?: number; resume?: string; cwd?: string; epic?: string; attach?: number; background?: boolean }
+export async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder!, name, content, cols, resume, cwd, epic, attach, background }: NewTab = {}) {
   if (!floatEnabled()) area = 'main' // 플로팅에 있던 탭도 메인에서 되살린다
   const term = new Terminal({
     cols: cols ?? 80,
@@ -104,15 +108,37 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
   const serialize = new SerializeAddon.SerializeAddon()
   term.loadAddon(serialize)
   term.onData((data: string) => api.write(id, data))
-  term.onResize(({ cols, rows }: { cols: number; rows: number }) => api.resize(id, cols, rows))
-  const { pane } = addTab(id, { area, folder, kind, name: numberedName(kind, name), command, content: null, term, fit, serialize })
-  activate(id)
-  term.open(pane)
-  fit.fit()
-  api.resize(id, term.cols, term.rows)
-  term.focus()
+  const t = addTab(id, { area, folder, kind, name: numberedName(kind, name), command, content: null, term, fit, serialize })
+  if (replay?.cols && replay.rows) t.pty = { cols: replay.cols, rows: replay.rows }
+  if (!background) activate(id)
+  term.open(t.pane)
+  fitTab(id)
+  if (!background) term.focus()
   return id
 }
+
+// 창에 맞는 크기를 알린다. 터미널을 마지막으로 입력한 기기가 이 창이면 그 크기로 바뀌고(terminal:resize 알림),
+// 다른 기기면 그 기기의 크기로 보인다. 그때는 '내 화면 크기로 복원'을 묻는다(SizeNotice).
+export function fitTab(id: TabId) {
+  const t = tabs.get(id)
+  if (!t?.fit || !t.term.element) return
+  const dims = t.fit.proposeDimensions()
+  if (!dims?.cols || !dims.rows) return
+  t.wanted = { cols: dims.cols, rows: dims.rows }
+  if (!t.pty) t.term.resize(dims.cols, dims.rows) // 처음 크기를 받기 전에는 창에 맞춰 둔다
+  api.resize(id, dims.cols, dims.rows)
+  changed()
+}
+export const sizeDiffers = (t: Tab) => !!t.pty && !!t.wanted && (t.pty.cols !== t.wanted.cols || t.pty.rows !== t.wanted.rows)
+export const claimSize = (id: TabId) => api.claimTerminal(id)
+
+api.onResize((id: number, cols: number, rows: number) => {
+  const t = tabs.get(id)
+  if (!t) return
+  t.pty = { cols, rows }
+  if (t.term.cols !== cols || t.term.rows !== rows) t.term.resize(cols, rows)
+  changed()
+})
 
 const claudeProgram = () => localStorage.getItem('claudeProgram') || 'claude'
 export const newClaude = (epic?: string, resume?: string) => {
@@ -134,7 +160,7 @@ export function activate(id: TabId) {
   render()
   document.querySelector(`.tab[data-tab="${CSS.escape(String(id))}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
   if (!current.term?.element) return
-  current.fit?.fit()
+  fitTab(id)
   current.term.focus()
 }
 
@@ -202,6 +228,12 @@ api.onData((id: number, data: string) => {
   t.term.write(data, () => { t.content = null })
 })
 api.onExit(removeTab)
+// 다른 기기(휴대폰, 다른 컴퓨터)가 이 컴퓨터의 작업 공간에 연 터미널. 이미 연 공간이면 탭으로 붙인다.
+// 아직 열지 않은 공간이면 열 때 붙는다(loadTabs).
+api.onCreated((id: number, meta: { space?: string; kind?: string }) => {
+  if (tabs.has(id) || !meta.space || !restoredFolders.has(meta.space)) return
+  newTab({ folder: meta.space, kind: meta.kind ?? '터미널', attach: id, background: true }).then(() => setTimeout(refreshSessions, 2000))
+})
 
 // ── 텍스트 탭: 마크다운 편집과 저장. 저장하지 않은 글도 탭과 함께 되살린다. ──
 
