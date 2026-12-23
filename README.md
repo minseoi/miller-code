@@ -90,14 +90,16 @@ loginctl enable-linger $USER         # 로그인하지 않아도 서비스가 �
 ssh vps
 mkdir miller-relay && cd miller-relay
 curl -fsSLO https://raw.githubusercontent.com/minseoi/miller-code/main/relay/docker-compose.yml
-echo "MILLER_RELAY_SECRET=$(openssl rand -base64 32)" > .env
-echo "MILLER_RELAY_DOMAIN=relay.example.com" >> .env
-docker compose pull && docker compose up -d   # Caddy가 HTTPS 인증서를 자동으로 받는다
+echo "MILLER_RELAY_DOMAIN=relay.example.com" > .env
+docker compose pull && docker compose up -d     # Caddy가 HTTPS 인증서를 자동으로 받는다
+docker compose exec relay node server.js secret # 컴퓨터에 넣을 주소와 비밀값
 ```
+
+비밀값은 릴레이가 처음 켤 때 만들어 볼륨에 둡니다. 로그에는 남기지 않으니 위 마지막 명령으로 언제든 다시 봅니다. 직접 정하려면 `.env`에 `MILLER_RELAY_SECRET=`(16자 이상)을 적습니다.
 
 새 버전은 같은 `docker compose pull && docker compose up -d`로 받습니다. 직접 빌드하려면 `docker build -t ghcr.io/minseoi/miller-code-relay relay/`.
 
-**2. 호스트를 릴레이에 붙이기**: 데스크톱 앱은 설정 › 원격 › 릴레이에 주소와 비밀값을 넣습니다. 헤드리스 서버는 `miller-server relay https://relay.example.com`.
+**2. 호스트를 릴레이에 붙이기**: 데스크톱 앱은 설정 › 원격 › 릴레이에 위에서 본 주소와 비밀값을 넣습니다. 헤드리스 서버는 `miller-server relay https://relay.example.com`.
 
 **3. 기기 연결**: 설정 › 원격 › **연결 코드 만들기** › **복사**(헤드리스 서버는 `miller-server pair`). 코드를 메신저나 메모로 기기에 옮겨서
 - 휴대폰: [웹앱](https://minseoi.github.io/miller-code)을 열고 설정 › 컴퓨터에 붙여 넣습니다.

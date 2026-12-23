@@ -10,22 +10,47 @@
 // 기기는 호스트가 알려 준 토큰(의 해시)이 있어야 붙는다. 토큰 목록은 호스트가 붙을 때마다 다시 보내므로 저장하지 않는다.
 // 호스트로 붙으려면 MILLER_RELAY_SECRET을 알아야 하고, 호스트 ID의 키를 가졌는지 증명해야 한다.
 const crypto = require('node:crypto')
+const fs = require('node:fs')
 const http = require('node:http')
+const path = require('node:path')
 const nacl = require('tweetnacl')
 const { WebSocketServer } = require('ws')
 
 const PORT = Number(process.env.PORT) || 8080
-const SECRET = process.env.MILLER_RELAY_SECRET ?? ''
+const DATA_DIR = process.env.MILLER_RELAY_DATA || path.join(__dirname, 'data')
+const SECRET_FILE = path.join(DATA_DIR, 'secret')
+const DOMAIN = process.env.MILLER_RELAY_DOMAIN
 const MAX_PAYLOAD = 64 << 20
 const ATTACH_TIMEOUT = 10000 // 호스트가 데이터 연결을 여는 시간
 const FIRST_FRAME_TIMEOUT = 5000
 const MAX_CONNECTIONS = 16 // 호스트 하나에 붙는 기기 연결
 const HIGH_WATER = 4 << 20, LOW_WATER = 1 << 20 // 받는 쪽이 밀리면 보내는 쪽을 잠시 멈춘다
 
-if (SECRET.length < 16) {
-  console.error('MILLER_RELAY_SECRET을 16자 이상으로 정하세요. 호스트(집 서버)에도 같은 값을 넣습니다.')
-  process.exit(1)
+// 비밀값: MILLER_RELAY_SECRET을 정했으면 그것을, 아니면 처음 켤 때 만들어 데이터 폴더에 둔다.
+function loadSecret() {
+  const given = process.env.MILLER_RELAY_SECRET?.trim()
+  if (given) {
+    if (given.length < 16) { console.error('MILLER_RELAY_SECRET은 16자 이상이어야 합니다. 비워 두면 릴레이가 만듭니다.'); process.exit(1) }
+    return { secret: given, created: false }
+  }
+  try { return { secret: fs.readFileSync(SECRET_FILE, 'utf8').trim(), created: false } } catch {}
+  const secret = crypto.randomBytes(32).toString('base64url')
+  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 })
+  fs.writeFileSync(SECRET_FILE, `${secret}\n`, { mode: 0o600, flag: 'wx' })
+  return { secret, created: true }
 }
+const { secret: SECRET, created } = loadSecret()
+
+const setupText = () => `릴레이 주소: ${DOMAIN ? `https://${DOMAIN}` : '(이 릴레이의 https 주소)'}
+비밀값:      ${SECRET}
+
+컴퓨터의 Miller Code 설정 › 원격 › 릴레이에 두 값을 넣으세요. 헤드리스 서버는 miller-server relay <주소>.
+다시 보려면: docker compose exec relay node server.js secret`
+
+// node server.js secret: 비밀값과 주소를 보여 주고 끝낸다
+if (process.argv[2] === 'secret') { console.log(setupText()); process.exit(0) }
+// 로그는 남아서 어디 붙여 넣기 쉬우니 비밀값은 찍지 않는다. 볼 때는 위 secret 명령으로 터미널에만 보여 준다.
+if (created) console.log('새 비밀값을 만들었습니다. 보려면: docker compose exec relay node server.js secret')
 
 const base64url = (buf) => Buffer.from(buf).toString('base64url')
 const hostIdOf = (publicKey) => base64url(crypto.createHash('sha512').update(publicKey).digest()).slice(0, 16)

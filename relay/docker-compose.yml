@@ -1,6 +1,8 @@
 # VPS에서는 이 파일 하나와 .env만 있으면 된다.
-#   .env:  MILLER_RELAY_SECRET=<16자 이상>   MILLER_RELAY_DOMAIN=relay.example.com
-#   docker compose pull && docker compose up -d
+#   .env:  MILLER_RELAY_DOMAIN=relay.example.com
+#   docker compose pull && docker compose up -d && docker compose exec relay node server.js secret
+#   (마지막 명령이 컴퓨터에 넣을 주소와 비밀값을 보여 준다. 로그에는 남기지 않는다)
+# 비밀값은 처음 켤 때 릴레이가 만들어 relay-data 볼륨에 둔다. 직접 정하려면 .env에 MILLER_RELAY_SECRET=(16자 이상).
 # 릴레이 이미지는 GitHub Actions가 만들어 ghcr.io에 올린다. Caddy가 도메인의 HTTPS 인증서를 자동으로 받는다
 # (도메인의 DNS가 이 VPS를 가리켜야 한다).
 services:
@@ -8,13 +10,17 @@ services:
     image: ghcr.io/minseoi/miller-code-relay:latest
     restart: unless-stopped
     environment:
-      MILLER_RELAY_SECRET: ${MILLER_RELAY_SECRET:?MILLER_RELAY_SECRET을 정하세요}
+      MILLER_RELAY_DOMAIN: ${MILLER_RELAY_DOMAIN:?MILLER_RELAY_DOMAIN을 정하세요}
+      MILLER_RELAY_SECRET: ${MILLER_RELAY_SECRET:-}
+    volumes:
+      - relay-data:/data
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    command: caddy reverse-proxy --from ${MILLER_RELAY_DOMAIN:?MILLER_RELAY_DOMAIN을 정하세요} --to relay:8080
+    command: caddy reverse-proxy --from ${MILLER_RELAY_DOMAIN} --to relay:8080
     ports: ["80:80", "443:443"]
     volumes:
       - caddy-data:/data
 volumes:
+  relay-data:
   caddy-data:
