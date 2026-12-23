@@ -13,7 +13,7 @@
     "postinstall": "node -e \"const fs=require('fs');for(const f of fs.globSync('node_modules/node-pty/prebuilds/darwin-*/spawn-helper'))fs.chmodSync(f,0o755)\" && npm run build",
     "prestart": "node scripts/set-app-name.js && npm run build",
     "build": "esbuild src/editor.js --bundle --minify --global-name=MillerCodeEditor --outfile=build/editor.js --log-level=warning && esbuild src/ui/index.tsx --bundle --minify --jsx=automatic --outfile=build/ui.js --log-level=warning",
-    "build:mobile": "cd mobile && npx expo export --platform web",
+    "build:mobile": "cd mobile && npm run build:web",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
