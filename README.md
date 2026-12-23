@@ -32,12 +32,22 @@ Claude Code에 여러 일을 맡기다 보면 어느 일이 끝났고 어느 일
 ### Git
 - 오른쪽 사이드바 **Git** 탭에서 변경 내역, 커밋, 푸시, 풀, 페치, 브랜치 전환·생성, 그래프와 로그를 다룹니다.
 
+### 원격: 다른 컴퓨터와 휴대폰
+작업 공간 단위로 다른 기기에 엽니다. [Tailscale](https://tailscale.com)로 같은 계정에 로그인한 기기만 붙을 수 있습니다.
+
+- **여는 쪽**: 작업 공간을 오른쪽 클릭해 **원격 공유**를 켜고, 설정 › **원격 접속**을 켭니다. 처음 한 번 `tailscale serve --bg 6780`으로 tailnet에 엽니다(Linux에서 sudo 없이 하려면 먼저 `sudo tailscale set --operator=$USER`). 공유하지 않은 작업 공간은 보이지 않습니다.
+- **다른 컴퓨터의 Miller Code**: 작업 공간 `+` › **다른 컴퓨터의 작업 공간…**에서 tailnet 기기를 고르거나 주소를 적습니다. 그 컴퓨터의 터미널·Claude·보드·파일·Git을 내 것처럼 씁니다. 끊기면 흐리게 표시되고 다시 붙습니다.
+- **휴대폰**: `https://<그 컴퓨터>.ts.net`을 엽니다. 설정에서 다른 컴퓨터를 더 추가하면 첫 화면에 컴퓨터마다 공유한 작업 공간이 나옵니다.
+- 터미널 크기는 마지막으로 입력한 기기를 따릅니다. 다른 기기의 크기로 보일 때는 탭 위에 **내 화면 크기로 복원** 버튼이 나옵니다.
+- 원격 터미널에 붙여 넣은 이미지(휴대폰은 **이미지** 버튼)는 그 컴퓨터로 올라가고 경로가 입력됩니다.
+- 앱을 끄면 공유한 작업 공간의 터미널도 함께 닫힙니다. 늘 켜 둘 컴퓨터는 아래 헤드리스 서버를 쓰세요.
+
 ### 실험실
 - 설정 › 실험실에서 플로팅 디스플레이를 켤 수 있습니다(기본값은 꺼짐).
 
 ## 요구 사항
 
-- macOS (다른 OS는 확인하지 않았습니다)
+- macOS 또는 Linux (Linux는 node-pty를 빌드하므로 `python3`, `make`, `g++`가 필요합니다)
 - Node.js 22 이상
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) CLI (`claude` 명령)
 - 터미널 글꼴로 [MesloLGS NF](https://github.com/romkatv/powerlevel10k#fonts)를 권장합니다. 없으면 Menlo로 표시됩니다.
@@ -55,10 +65,29 @@ Finder에서 `miller-code.command`를 더블클릭해도 실행됩니다. 처음
 
 Claude는 기본으로 `claude --dangerously-skip-permissions`로 실행됩니다. 실행할 프로그램은 설정(⌘,) › 에이전트에서 바꿀 수 있습니다.
 
+## 헤드리스 서버
+
+창 없이 서버에서 돌리고, 다른 컴퓨터의 Miller Code나 휴대폰으로 붙어 씁니다. 같은 데이터 폴더로 앱과 서버를 동시에 켤 수는 없습니다.
+
+```sh
+npm run build:mobile                 # 휴대폰 웹앱을 만든다 (처음 한 번, mobile에서 npm install 필요)
+node src/server.js share ~/work/app  # 열 작업 공간 (unshare, list)
+node src/server.js start             # 127.0.0.1:6780에서 기다린다
+tailscale serve --bg 6780            # tailnet에 https로 연다
+node src/server.js service           # Linux: systemd 사용자 서비스로 등록하고 켠다
+loginctl enable-linger $USER         # 로그인하지 않아도 서비스가 돌게 한다
+```
+
+서버를 멈춰도 터미널은 계속 돌고, 다시 켜면 그대로 붙습니다. 컴퓨터를 다시 켜면 공유한 작업 공간의 Claude 대화를 이어서 엽니다. `MILLER_CODE_DATA`로 데이터 폴더, `MILLER_CODE_PORT`로 포트를 바꿉니다.
+
 ## 구조
 
 ```
 src/        Electron 앱 (main.js: 메인 프로세스, ui/: React 화면, editor.js: 텍스트 편집기)
+  core.js     Electron 없이 도는 핵심(터미널, 세션, 보드, 파일, Git). 앱과 헤드리스 서버가 같이 쓴다
+  hosting.js  공유한 작업 공간을 원격 기기에 여는 쪽. remote.js가 전송과 Tailscale 인증을 맡는다
+  hosts.js    다른 컴퓨터의 작업 공간에 붙는 쪽
+  server.js   헤드리스 서버 (miller-server)
 mobile/     휴대폰 앱 (Expo)
 shared/     데스크톱 화면과 휴대폰 앱이 같이 쓰는 코드 (카드 모양, 상태, 검색, 터미널 색)
 plugin/     Claude Code 플러그인. --plugin-dir로 Claude에 붙어 카드를 만들고 옮긴다
@@ -70,7 +99,7 @@ tests/      node:test 테스트
 assets/     앱 아이콘
 ```
 
-카드는 `~/Library/Application Support/Miller Code/boards/<세션 ID>.json`에 저장됩니다. 앱 화면, 훅, MCP 서버가 같은 파일을 읽고 씁니다.
+카드는 `~/Library/Application Support/Miller Code/boards/<세션 ID>.json`(Linux는 `~/.config/Miller Code/boards/`)에 저장됩니다. 앱 화면, 훅, MCP 서버가 같은 파일을 읽고 씁니다.
 
 ## 개발
 
