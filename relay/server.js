@@ -10,15 +10,12 @@
 // 기기는 호스트가 알려 준 토큰(의 해시)이 있어야 붙는다. 토큰 목록은 호스트가 붙을 때마다 다시 보내므로 저장하지 않는다.
 // 호스트로 붙으려면 MILLER_RELAY_SECRET을 알아야 하고, 호스트 ID의 키를 가졌는지 증명해야 한다.
 const crypto = require('node:crypto')
-const fs = require('node:fs')
 const http = require('node:http')
-const path = require('node:path')
 const nacl = require('tweetnacl')
 const { WebSocketServer } = require('ws')
 
 const PORT = Number(process.env.PORT) || 8080
 const SECRET = process.env.MILLER_RELAY_SECRET ?? ''
-const WEB_DIR = process.env.MILLER_RELAY_WEB || path.join(__dirname, 'web') // 휴대폰 웹앱(mobile/dist). 없으면 내려주지 않는다
 const MAX_PAYLOAD = 64 << 20
 const ATTACH_TIMEOUT = 10000 // 호스트가 데이터 연결을 여는 시간
 const FIRST_FRAME_TIMEOUT = 5000
@@ -172,21 +169,11 @@ datas.on('connection', async (socket, _req, connId) => {
   send(conn.device, { type: 'relay-hello', ok: true })
 })
 
-// ── HTTP: 휴대폰 웹앱과 상태 확인 ──
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2' }
+// ── HTTP: 상태 확인만. 휴대폰 웹앱은 GitHub Pages에서 받는다 ──
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://relay')
   if (url.pathname === '/health') return res.writeHead(200, { 'content-type': 'text/plain' }).end('ok')
-  // 웹앱이 자기를 내려준 곳이 릴레이인지(호스트가 아닌지) 알 수 있게 한다.
-  if (url.pathname === '/relay.json') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ relay: true }))
-  if (req.method !== 'GET') return res.writeHead(405).end()
-  let file = path.join(WEB_DIR, path.normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, ''))
-  if (!file.startsWith(WEB_DIR) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(WEB_DIR, 'index.html') // 웹앱이 길을 나눈다
-  fs.readFile(file, (err, body) => {
-    if (err) return res.writeHead(404).end('Miller Code 릴레이')
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': file.endsWith('index.html') ? 'no-cache' : 'public, max-age=3600', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' })
-    res.end(body)
-  })
+  res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Miller Code 릴레이')
 })
 
 server.on('upgrade', (req, socket, head) => {
