@@ -15,6 +15,8 @@ const SPACE_METHODS = new Set([
   'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash', 'files:upload',
   'document:read', 'document:save', 'git', 'terminal:create',
 ])
+// 둘째 인자가 세션 ID인 요청. 그 작업 공간의 세션만 받는다.
+const SESSION_METHODS = new Set(['sessions:open', 'sessions:close', 'sessions:rename-session', 'board:load', 'board:move', 'board:read', 'board:answer'])
 // 터미널 번호를 첫 인자로 받는 요청. 공유한 공간의 터미널만 받는다.
 const TERMINAL_METHODS = new Set(['terminal:write', 'terminal:resize', 'terminal:claim', 'terminal:kill', 'terminal:size'])
 // 입력·크기는 어느 기기가 했는지 함께 넘긴다(마지막으로 입력한 기기의 크기를 따른다).
@@ -38,7 +40,7 @@ const inside = (dir, file) => {
 // onChanged()는 원격 기기가 무언가 바꿨을 때 불린다(이 컴퓨터의 창을 다시 그린다).
 function createHosting(core, { onChanged = () => {} } = {}) {
   let remote = null
-  const clients = new Set() // { id, push, subs: 터미널 id 모음, watched: 휴대폰이 보는 터미널 }
+  const clients = new Set() // { id, push, subs: 구독한 터미널 id 모음 }
 
   const spaceOf = (id) => core.terminals.get(id)?.meta?.space
   const needSpace = (dir) => {
@@ -64,6 +66,7 @@ function createHosting(core, { onChanged = () => {} } = {}) {
   core.events.on('terminal:exit', (id) => {
     push((c) => c.subs.has(id), { event: 'exit', terminal: id })
     for (const client of clients) client.subs.delete(id)
+    broadcast('changed') // 터미널 목록을 다시 읽게 한다
   })
   // 만든 기기는 돌려받은 번호로 탭을 연다. 나머지 기기에 알린다.
   core.events.on('terminal:created', (id, meta, creator) => { if (core.isShared(meta.space)) push((c) => c.id !== creator, { event: 'created', terminal: id, meta }) })
@@ -96,54 +99,16 @@ function createHosting(core, { onChanged = () => {} } = {}) {
     },
     'terminal:subscribe': subscribe,
     'terminal:unsubscribe': (client, id) => { client.subs.delete(id) },
-
-    // ── 휴대폰 웹앱이 쓰던 이름 ──
-    state: (_client, dir) => core.handlers['sessions:list'](needSpace(dir)),
-    board: (_client, session) => core.handlers['board:load'](null, session),
-    move: (_client, ...args) => core.handlers['board:move'](null, ...args),
-    read: (_client, ...args) => core.handlers['board:read'](null, ...args),
-    answer: (_client, ...args) => core.handlers['board:answer'](null, ...args),
-    // 휴대폰은 한 번에 터미널 하나를 본다.
-    watch: async (client, session) => {
-      if (client.watched !== undefined) client.subs.delete(client.watched)
-      client.watched = core.terminalOf(session)
-      return client.watched === undefined ? null : subscribe(client, client.watched)
-    },
-    unwatch: (client) => {
-      client.subs.delete(client.watched)
-      client.watched = undefined
-    },
-    input: (client, id, data) => {
-      if (!client.subs.has(id) || typeof data !== 'string') throw new Error('보고 있는 터미널이 아닙니다')
-      core.handlers['terminal:write'](id, data, client.id)
-    },
-    open: (client, session, dir) => core.handlers['sessions:open'](needSpace(dir), session, client.id),
-    newSession: (client, dir, epic) => core.handlers['sessions:new'](needSpace(dir), epic, client.id),
-    closeSession: (_client, session) => core.handlers['sessions:close'](null, session),
-    epic: (_client, dir, action, ...args) => {
-      if (!['add', 'rename', 'remove', 'close', 'assign'].includes(action)) throw new Error('알 수 없는 에픽 작업입니다')
-      return core.handlers[`epics:${action}`](needSpace(dir), ...args)
-    },
-    renameSession: (_client, dir, id, name) => core.handlers['sessions:rename-session'](needSpace(dir), id, name),
-    files: (_client, dir, dirs) => core.handlers['files:list'](needSpace(dir), dirs),
-    file: async (_client, dir, file) => {
-      const { value, error } = await core.handlers['files:read'](needSpace(dir), file)
-      if (error) throw new Error(error)
-      return value
-    },
   }
-  const LEGACY_CHANGING = new Set(['move', 'read', 'open', 'newSession', 'closeSession', 'epic', 'renameSession'])
 
   async function call(method, params, client) {
+    if (Object.hasOwn(methods, method)) return methods[method](client, ...params)
     let result
-    if (Object.hasOwn(methods, method)) {
-      result = await methods[method](client, ...params)
-      if (LEGACY_CHANGING.has(method)) changed()
-      return result
-    }
     if (SPACE_METHODS.has(method)) {
       const dir = needSpace(params[0])
       if (method.startsWith('document:')) needDocument(dir, method, params[1])
+      if (SESSION_METHODS.has(method) && !core.sessionIn(dir, params[1])) throw new Error('이 작업 공간의 세션이 아닙니다')
+      if (method === 'sessions:rename' && spaceOf(params[1]) !== dir) throw new Error('이 작업 공간의 터미널이 아닙니다')
       // 터미널을 여는 요청은 어느 기기가 열었는지 넘긴다.
       const creates = { 'terminal:create': 2, 'sessions:open': 2, 'sessions:new': 2 }[method]
       result = await core.handlers[method](...(creates ? withClient(params, creates, client.id) : params))

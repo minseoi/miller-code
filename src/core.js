@@ -12,7 +12,7 @@ const { checkName, createEntry, duplicateEntry, entryPath, listDirs, readText, r
 const git = require('./git')
 const { readNames, writeName, titleOf } = require('./names')
 const { startHost } = require('./pty-client')
-const { listSessions, findSession, liveSessions } = require('./sessions')
+const { listSessions, findSession, liveSessions, sessionStartedIn } = require('./sessions')
 const { sendAnswer, checkAnswer } = require('./answer')
 const { createScreens, createSizes } = require('./screens')
 const { saveTabs, loadTabs } = require('./tabs')
@@ -348,6 +348,8 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     return typeof replay === 'string' ? { data: replay } : replay // 처음 버전의 호스트는 크기 없이 출력만 준다
   }
 
+  // 세션이 이 작업 공간의 것인가: 이 공간의 탭에서 돌고 있거나, 이 폴더에서 시작한 대화
+  const sessionIn = (dir, session) => !!dir && ([...currentSessions()].some(([id, s]) => s.id === session && terminals.get(id)?.meta?.space === dir) || sessionStartedIn(dir, session))
   const terminalOf = (session) => [...currentSessions()].find(([, s]) => s.id === session)?.[0]
 
   // 세션을 탭으로 연다. 이미 어느 터미널에서 돌고 있으면 그 터미널을 돌려준다.
@@ -517,7 +519,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
 
   return {
     dataDir, boardsDir, pluginDir, events, handlers, terminals, screens, sizes,
-    ensureHost, hostSend, killAll, killAllAndWait, currentSessions, terminalOf, epicActions, renameSession, runGit, watchBoards,
+    ensureHost, hostSend, killAll, killAllAndWait, currentSessions, terminalOf, sessionIn, epicActions, renameSession, runGit, watchBoards,
     hostSettings, changeHost, isShared, share,
   }
 }

@@ -109,4 +109,7 @@ function liveSessions(terminalPids) {
   return new Map([...found].map(([pid, { id, cwd }]) => [pid, { id, cwd }]))
 }
 
-module.exports = { listSessions, findSession, liveSessions }
+// 이 폴더에서 시작한 Claude 대화인가
+const sessionStartedIn = (cwd, id) => /^[\w-]+$/.test(String(id)) && fs.existsSync(path.join(configDir(), 'projects', projectDirName(cwd), `${id}.jsonl`))
+
+module.exports = { listSessions, findSession, liveSessions, sessionStartedIn }
