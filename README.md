@@ -35,7 +35,7 @@ Claude Code에 여러 일을 맡기다 보면 어느 일이 끝났고 어느 일
 ### 원격: 다른 컴퓨터와 휴대폰
 작업 공간 단위로 다른 기기에 엽니다. 두 길이 있습니다. [Tailscale](https://tailscale.com)로 같은 계정에 로그인한 기기가 바로 붙거나, Tailscale이 없는 기기는 내 VPS에 띄운 [릴레이](#릴레이-tailscale-없는-기기)를 거쳐 붙습니다.
 
-- **여는 쪽**: 작업 공간을 오른쪽 클릭해 **원격 공유**를 켜고, 설정 › 원격 › **Tailscale로 원격 접속**을 켭니다. 처음 한 번 `tailscale serve --bg 6780`으로 tailnet에 엽니다(Linux에서 sudo 없이 하려면 먼저 `sudo tailscale set --operator=$USER`). 공유하지 않은 작업 공간은 보이지 않습니다.
+- **여는 쪽**: 작업 공간을 오른쪽 클릭해 **원격 공유**를 켜고, 설정 › 원격 › **Tailscale로 원격 접속**을 켭니다. 처음 한 번 `tailscale serve --bg 6780`으로 tailnet에 엽니다(Linux에서 sudo 없이 하려면 먼저 `sudo tailscale set --operator=$USER`). 443 포트를 다른 서비스(Funnel 등)가 쓰고 있으면 설정 › 원격의 **https 포트**를 8443으로 바꾸고 `tailscale serve --bg --https 8443 6780`으로 엽니다(헤드리스 서버는 `miller-server https-port 8443`). Funnel이 켜진 포트에는 열지 않습니다. 공유하지 않은 작업 공간은 보이지 않습니다.
 - **다른 컴퓨터의 Miller Code**: 작업 공간 `+` › **다른 컴퓨터의 작업 공간…**에서 tailnet 기기를 고르거나 주소를 적습니다. 그 컴퓨터의 터미널·Claude·보드·파일·Git을 내 것처럼 씁니다. 끊기면 흐리게 표시되고 다시 붙습니다.
 - **휴대폰**: `https://<그 컴퓨터>.ts.net`을 열거나, Tailscale이 없으면 [웹앱](https://minseoi.github.io/miller-code)을 열고 연결 코드를 붙여 넣습니다. 홈 화면에 추가하면 앱처럼 뜹니다. 설정에서 다른 컴퓨터를 더 추가하면 첫 화면에 컴퓨터마다 공유한 작업 공간이 나옵니다.
 - 터미널 크기는 마지막으로 입력한 기기를 따릅니다. 다른 기기의 크기로 보일 때는 탭 위에 **내 화면 크기로 복원** 버튼이 나옵니다.

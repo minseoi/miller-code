@@ -104,6 +104,9 @@ function revoke(target) {
   console.log(`연결을 끊었습니다: ${device.name}`)
 }
 
+// systemd 유닛 파일의 값은 큰따옴표로 감싼다. 데이터 폴더(~/.config/Miller Code)에 띄어쓰기가 있다.
+const quote = (value) => `"${String(value).replace(/[\\"]/g, '\\$&').replace(/%/g, '%%')}"`
+
 function service() {
   if (process.platform !== 'linux') throw new Error('systemd 서비스는 Linux에서만 등록합니다')
   const unitDir = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'systemd/user')
@@ -115,9 +118,9 @@ Description=Miller Code 헤드리스 서버
 After=network-online.target tailscaled.service
 
 [Service]
-ExecStart=${process.execPath} ${__filename} start
-Environment=PATH=${process.env.PATH}
-Environment=MILLER_CODE_DATA=${dataDir}
+ExecStart=${quote(process.execPath)} ${quote(__filename)} start
+Environment=${quote(`PATH=${process.env.PATH}`)}
+Environment=${quote(`MILLER_CODE_DATA=${dataDir}`)}
 Restart=on-failure
 RestartSec=5
 # 서버를 다시 켜도 터미널(과 그 안의 Claude)은 그대로 둔다
