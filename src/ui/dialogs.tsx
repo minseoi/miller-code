@@ -1,8 +1,8 @@
-// 대화상자: 확인, 설정, 저장
+// 대화상자: 확인, 설정, 저장, 원격 작업 공간 추가
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { api, apiIn } from './api'
-import { enableFloat, floatEnabled, focusTerminal, wasSaved, type Tab } from './workspace'
+import { api, apiIn, hostPath, isRemote, type Peer, type Space } from './api'
+import { enableFloat, floatEnabled, focusTerminal, openFolder, spaces, wasSaved, type Tab } from './workspace'
 
 // 열 때 상태를 먼저 그려 놓고 띄운다.
 function useOpener<T>(setState: (value: T) => void) {
@@ -183,7 +183,8 @@ function Save() {
         <label htmlFor="save-name">파일 이름</label>
         <input id="save-name" ref={name} spellCheck={false} autoComplete="off" value={saving?.name ?? ''} onChange={(e) => update({ name: e.target.value })} />
         <label htmlFor="save-pick">저장 위치</label>
-        <div className="save-place"><span id="save-dir" title={saving?.dir}>{saving?.dir}</span><button id="save-pick" type="button" onClick={pick}>변경</button></div>
+        {/* 다른 컴퓨터의 공간이면 그 공간의 맨 위 폴더에 저장한다(이 컴퓨터의 폴더 선택 창으로는 고를 수 없다). */}
+        <div className="save-place"><span id="save-dir" title={saving ? hostPath(saving.dir) : undefined}>{saving && hostPath(saving.dir)}</span>{!isRemote(saving?.dir) && <button id="save-pick" type="button" onClick={pick}>변경</button>}</div>
         <p id="save-error" role="alert">{saving?.error}</p>
         <div className="actions">
           <button type="button" id="save-cancel" onClick={() => ref.current!.close()}>취소</button>
@@ -194,6 +195,86 @@ function Save() {
   )
 }
 
+// ── 원격 작업 공간 추가 ── tailnet의 다른 컴퓨터를 고르고, 그 컴퓨터가 공유한 작업 공간을 고른다.
+
+let openRemoteNow = () => {}
+export const openRemoteSpace = () => openRemoteNow()
+
+function RemoteSpace() {
+  const [peers, setPeers] = useState<Peer[] | null>(null)
+  const [host, setHost] = useState('')
+  const [list, setList] = useState<Space[] | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [ref, open] = useOpener((_: null) => { setPeers(null); setHost(''); setList(null); setError(''); setBusy(false) })
+  useEffect(() => {
+    openRemoteNow = () => {
+      open(null)
+      api.hostPeers().then(setPeers, (err: Error) => { setPeers([]); setError(err.message) })
+    }
+  })
+  const load = async (target: string) => {
+    if (!target.trim()) return
+    setHost(target)
+    setBusy(true)
+    setError('')
+    setList(null)
+    try {
+      setList(await api.hostSpaces(target.trim()))
+    } catch (err) {
+      setError((err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+    }
+    setBusy(false)
+  }
+  const added = new Set(spaces().map((s) => s.path))
+  const add = async (space: Space) => {
+    ref.current!.close()
+    await openFolder(space)
+  }
+
+  return (
+    <dialog id="remote-space" ref={ref} aria-labelledby="remote-space-title" onClose={() => focusTerminal()}>
+      <form onSubmit={(e) => { e.preventDefault(); load(host) }}>
+        <h2 id="remote-space-title">다른 컴퓨터의 작업 공간</h2>
+        <label htmlFor="remote-host">컴퓨터</label>
+        <div className="remote-host">
+          <input id="remote-host" placeholder="tailnet 기기 이름 또는 주소" spellCheck={false} autoComplete="off" value={host} onChange={(e) => setHost(e.target.value)} />
+          <button id="remote-find" disabled={busy || !host.trim()}>{busy ? '찾는 중…' : '찾기'}</button>
+        </div>
+        {!list && (
+          <ul className="remote-peers">
+            {peers === null && <li className="muted">tailnet 기기를 읽는 중…</li>}
+            {peers?.map((peer) => (
+              <li key={peer.host}>
+                <button type="button" className={peer.online ? '' : 'offline'} onClick={() => load(peer.host)} title={peer.host}>
+                  <span>{peer.name}</span><small>{peer.online ? peer.os : '꺼짐'}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {list && (
+          <ul className="remote-spaces">
+            {!list.length && <li className="muted">이 컴퓨터가 공유한 작업 공간이 없습니다. 그 컴퓨터의 Miller Code에서 작업 공간을 오른쪽 클릭해 ‘원격 공유’를 켜거나, 서버라면 miller-server share &lt;폴더&gt;로 공유하세요.</li>}
+            {list.map((space) => (
+              <li key={space.path}>
+                <button type="button" disabled={added.has(space.path)} onClick={() => add(space)} title={hostPath(space.path)}>
+                  <span>{space.name}</span><small>{added.has(space.path) ? '추가됨' : hostPath(space.path)}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p id="remote-error" role="alert">{error}</p>
+        <div className="actions">
+          {list && <button type="button" onClick={() => { setList(null); setError('') }}>다른 컴퓨터</button>}
+          <button type="button" id="remote-cancel" onClick={() => ref.current!.close()}>닫기</button>
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
 export function Dialogs() {
-  return <><Confirm /><Settings /><Save /></>
+  return <><Confirm /><Settings /><Save /><RemoteSpace /></>
 }

@@ -88,6 +88,7 @@ function createHosting(core, { onChanged = () => {} } = {}) {
     ping: () => true,
     hello: () => ({ protocol: PROTOCOL, name: os.hostname() }),
     spaces,
+    space: (_client, dir) => ({ path: needSpace(dir), name: path.basename(dir) || dir }),
     // 작업 공간을 열 때 붙일 터미널들
     'tabs:live': (_client, dir) => {
       needSpace(dir)

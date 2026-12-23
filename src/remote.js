@@ -96,4 +96,14 @@ async function startRemote(call, { opened = () => {}, closed = () => {} } = {}) 
   }
 }
 
-module.exports = { PORT, startRemote, sameTailnet }
+// 같은 tailnet의 다른 기기들. 원격 작업 공간을 추가할 때 고른다.
+async function peers() {
+  const status = JSON.parse(await tailscale('status', '--json'))
+  const me = status.Self?.UserID
+  return Object.values(status.Peer ?? {})
+    .filter((p) => p.UserID === me && p.DNSName)
+    .map((p) => ({ name: p.HostName, host: p.DNSName.replace(/\.$/, ''), online: !!p.Online, os: p.OS }))
+    .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
+}
+
+module.exports = { PORT, startRemote, sameTailnet, peers }

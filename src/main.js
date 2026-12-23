@@ -3,6 +3,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { createCore, lock, LOCAL } = require('./core')
 const { createHosting } = require('./hosting')
+const { createHosts, isRemote, spaceKey, terminalKey, parseSpace, parseTerminal } = require('./hosts')
+const { peers } = require('./remote')
 
 // 예전 이름(Miller) 때 쓰던 데이터 폴더가 있으면 새 이름 폴더로 옮겨 최근 폴더·탭·카드를 잇는다.
 const oldData = path.join(app.getPath('appData'), 'miller')
@@ -32,21 +34,108 @@ core.events.on('terminal:created', (id, meta, creator) => { if (creator !== LOCA
 core.events.on('terminal:resize', (id, cols, rows) => send('terminal:resize', id, cols, rows))
 core.events.on('boards:changed', () => send('boards:changed'))
 
-const handle = (channel, fn) => ipcMain.handle(channel, (_e, ...args) => fn(...args))
-for (const [channel, fn] of Object.entries(handlers)) {
-  if (!['terminal:write', 'terminal:resize', 'terminal:kill', 'tabs:save'].includes(channel)) handle(channel, fn)
+// ── 원격 작업 공간 ── 다른 컴퓨터(호스트)의 공유한 작업 공간. 폴더는 'miller://호스트/폴더', 터미널은 'miller://호스트#번호'로 온다.
+const hosts = createHosts(send)
+
+// 작업 폴더를 첫 인자로 받는 요청과 터미널 번호를 첫 인자로 받는 요청. 원격이면 그 호스트로 보낸다.
+const SPACE_CHANNELS = new Set([
+  'sessions:list', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
+  'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc',
+  'board:load', 'board:move', 'board:read', 'board:answer',
+  'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash',
+  'document:read', 'document:save', 'git', 'terminal:create', 'tabs:load',
+])
+const TERMINAL_CHANNELS = new Set(['terminal:attach', 'terminal:write', 'terminal:resize', 'terminal:kill', 'terminal:claim', 'terminal:size'])
+
+async function remoteSpace(channel, key, args) {
+  const { host, dir } = parseSpace(key)
+  const conn = hosts.connection(host)
+  await conn.ready()
+  const toKey = (id) => (id === null || id === undefined ? id : terminalKey(host, id))
+  switch (channel) {
+    // 원격 공간을 열면 그 호스트에서 돌고 있는 터미널을 탭으로 붙인다(탭 상태는 저장하지 않는다).
+    case 'tabs:load': {
+      const live = await conn.call('tabs:live', dir)
+      return { active: 0, floatActive: -1, floatOpen: false, tabs: live.map((t) => ({ area: 'main', kind: t.kind, attach: toKey(t.attach) })) }
+    }
+    case 'terminal:create':
+    case 'sessions:open':
+    case 'sessions:new':
+      return toKey(await conn.call(channel, dir, ...args))
+    case 'sessions:list': {
+      const list = await conn.call(channel, dir)
+      return { ...list, tabs: Object.fromEntries(Object.entries(list.tabs).map(([id, tab]) => [toKey(Number(id)), tab])) }
+    }
+    case 'sessions:rename':
+      return conn.call(channel, dir, isRemote(args[0]) ? parseTerminal(args[0]).id : args[0], ...args.slice(1))
+    case 'document:save': {
+      const [options] = args
+      return conn.call(channel, dir, isRemote(options?.dir) ? { ...options, dir: parseSpace(options.dir).dir } : options)
+    }
+    default:
+      return conn.call(channel, dir, ...args)
+  }
 }
-ipcMain.on('terminal:write', (_e, id, data) => handlers['terminal:write'](id, data))
-ipcMain.on('terminal:resize', (_e, id, cols, rows) => handlers['terminal:resize'](id, cols, rows))
-ipcMain.on('terminal:kill', (_e, id) => handlers['terminal:kill'](id))
+
+async function remoteTerminal(channel, key, args) {
+  if (channel === 'terminal:attach') return hosts.subscribe(key)
+  const { host, id } = parseTerminal(key)
+  const conn = hosts.connection(host)
+  if (channel === 'terminal:write' || channel === 'terminal:resize' || channel === 'terminal:kill') return conn.send(channel, id, ...args)
+  return conn.call(channel, id, ...args)
+}
+
+function route(channel, args) {
+  if (SPACE_CHANNELS.has(channel) && isRemote(args[0])) return remoteSpace(channel, args[0], args.slice(1))
+  if (TERMINAL_CHANNELS.has(channel) && isRemote(args[0])) return remoteTerminal(channel, args[0], args.slice(1))
+  return handlers[channel](...args)
+}
+
+const handle = (channel, fn) => ipcMain.handle(channel, (_e, ...args) => fn(...args))
+for (const channel of Object.keys(handlers)) {
+  if (!['terminal:write', 'terminal:resize', 'terminal:kill', 'tabs:save', 'spaces:counts'].includes(channel)) handle(channel, (...args) => route(channel, args))
+}
+ipcMain.on('terminal:write', (_e, id, data) => route('terminal:write', [id, data]))
+ipcMain.on('terminal:resize', (_e, id, cols, rows) => route('terminal:resize', [id, cols, rows]))
+ipcMain.on('terminal:kill', (_e, id) => route('terminal:kill', [id]))
+// 원격 공간을 목록에서 빼면 그 터미널을 끄지 않고 보지만 않는다.
+handle('terminal:detach', (id) => { if (isRemote(id)) hosts.unsubscribe(id) })
 ipcMain.on('tabs:save', (e, states) => {
   try {
-    handlers['tabs:save'](states)
+    handlers['tabs:save'](Object.fromEntries(Object.entries(states).filter(([dir]) => !isRemote(dir))))
   } catch (err) {
     console.error(err)
   }
   e.returnValue = null // 창을 닫을 때는 sendSync로 저장이 끝나길 기다린다
 })
+
+// 작업 공간 목록의 배지. 원격 공간은 호스트마다 한 번에 묻는다. 끊긴 호스트의 공간은 null.
+handle('spaces:counts', async (folders) => {
+  const local = folders.filter((dir) => !isRemote(dir))
+  const localCounts = await handlers['spaces:counts'](local)
+  const byHost = new Map()
+  for (const dir of folders.filter(isRemote)) {
+    const { host } = parseSpace(dir)
+    if (!byHost.has(host)) byHost.set(host, hosts.connection(host).call('spaces').catch(() => null))
+  }
+  return Promise.all(folders.map(async (dir) => {
+    if (!isRemote(dir)) return localCounts[local.indexOf(dir)]
+    const { host, dir: path } = parseSpace(dir)
+    const shared = await byHost.get(host)
+    const space = shared?.find((s) => s.path === path)
+    return space ? { decisions: space.decisions, unread: space.unread } : null
+  }))
+})
+
+// 원격 작업 공간 추가: tailnet의 기기 목록과 그 호스트가 공유한 작업 공간
+handle('hosts:peers', () => peers())
+handle('hosts:spaces', async (host) => {
+  const conn = hosts.connection(String(host).trim())
+  await conn.ready()
+  const shared = await conn.call('spaces')
+  return shared.map((s) => ({ path: spaceKey(conn.host, s.path), name: s.name, host: conn.name ?? conn.host }))
+})
+handle('hosts:status', () => hosts.status())
 
 // ── 테마 ──
 // 설정의 테마(system/dark/light)를 nativeTheme으로 정하면 화면의 CSS(prefers-color-scheme)가 따른다.
@@ -87,6 +176,13 @@ function createWindow() {
 }
 
 handle('folder:open', async (recent) => {
+  if (isRemote(recent)) {
+    const { host, dir } = parseSpace(recent)
+    const conn = hosts.connection(host)
+    await conn.ready()
+    const space = await conn.call('space', dir)
+    return { path: recent, name: space.name, host: conn.name ?? host }
+  }
   let target = recent
   if (!target) {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] })
@@ -98,8 +194,11 @@ handle('folder:open', async (recent) => {
   return { path: resolved, name: path.basename(resolved) || resolved }
 })
 
-handle('files:copy-path', (dir, file) => clipboard.writeText(handlers['files:path'](dir, file)))
-handle('files:reveal', (dir, file) => shell.showItemInFolder(handlers['files:path'](dir, file)))
+handle('files:copy-path', async (dir, file) => clipboard.writeText(await route('files:path', [dir, file])))
+handle('files:reveal', (dir, file) => {
+  if (isRemote(dir)) throw new Error('다른 컴퓨터의 파일은 Finder에서 열 수 없습니다')
+  shell.showItemInFolder(handlers['files:path'](dir, file))
+})
 
 // ── 텍스트 탭 ──
 handle('folder:pick', async (defaultPath) => {
@@ -179,7 +278,7 @@ app.on('will-quit', async (e) => {
   await core.killAllAndWait()
   app.quit()
 })
-app.on('before-quit', () => { quitting = true; hosting.stop() })
+app.on('before-quit', () => { quitting = true; hosting.stop(); hosts.close() })
 
 // ── 원격 ── 공유한 작업 공간을 휴대폰과 다른 컴퓨터에 연다.
 const hosting = createHosting(core, { onChanged: () => send('boards:changed') })

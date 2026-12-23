@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { TERMINAL_THEME } from '../../shared/board'
-import { api, apiIn, setCurrentSpace } from './api'
+import { api, apiIn, isRemote, setCurrentSpace } from './api'
 import { ask, openSave } from './dialogs'
 import { refreshSessions, showSessions, refreshSpaces } from './left/store'
 import { refreshFiles, refreshGit } from './right/RightSidebar'
@@ -81,8 +81,9 @@ function addTab(id: TabId, options: Omit<Tab, 'pane' | 'session' | 'sessionTitle
 // name, content, cols, resume, cwd, attach는 저장된 탭을 되살릴 때만 넘어온다.
 // attach는 앱을 다시 켜기 전부터 터미널 호스트에서 돌고 있는 터미널이다. 끝났으면 나머지 내용대로 새로 연다.
 // background면 탭만 붙이고 지금 보던 탭은 그대로 둔다(다른 기기가 연 터미널).
-type NewTab = { area?: Area; kind?: string; command?: string; folder?: string; name?: string; content?: string; cols?: number; resume?: string; cwd?: string; epic?: string; attach?: number; background?: boolean }
-export async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder!, name, content, cols, resume, cwd, epic, attach, background }: NewTab = {}) {
+// claude면 Claude 세션이다. 원격 공간에서는 호스트의 Claude 프로그램으로 켠다(command 대신).
+type NewTab = { area?: Area; kind?: string; command?: string; folder?: string; name?: string; content?: string; cols?: number; resume?: string; cwd?: string; epic?: string; attach?: TabId; background?: boolean; claude?: boolean }
+export async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder!, name, content, cols, resume, cwd, epic, attach, background, claude }: NewTab = {}) {
   if (!floatEnabled()) area = 'main' // 플로팅에 있던 탭도 메인에서 되살린다
   const term = new Terminal({
     cols: cols ?? 80,
@@ -92,13 +93,27 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
     scrollback: 10000,
     theme: TERMINAL_THEME,
   })
+  const remote = isRemote(folder)
+  // 원격 터미널은 만든 뒤 붙어서(구독) 화면과 출력을 받는다.
+  if (remote && attach === undefined) {
+    const on = apiIn(folder)
+    attach = claude ? await (resume ? on.openSession(resume) : on.newSession(epic)) : await on.createTerminal({ command, cwd, epic, kind })
+    if (tabs.has(attach!)) { // 이미 탭에 열린 세션
+      term.dispose()
+      activate(attach!)
+      return attach!
+    }
+  }
+  if (attach !== undefined) attaching.add(attach)
   const replay: { data: string; cols?: number; rows?: number } | null = attach === undefined ? null : await api.attachTerminal(attach)
-  let id: number
+  let id: TabId
   if (replay) {
     id = attach!
     if (replay.cols && replay.rows) term.resize(replay.cols, replay.rows)
-    term.write(replay.data) // 아래에서 탭을 등록한 뒤에 오는 출력은 이 뒤에 이어 쓴다
+    term.write(replay.data) // 탭을 등록하기 전에 온 출력은 early에 모았다가 이 뒤에 잇는다
   } else {
+    if (attach !== undefined) attaching.delete(attach)
+    if (remote) throw new Error('원격 터미널에 붙지 못했습니다')
     // 저장할 때의 폭으로 먼저 써야 줄바꿈이 맞는다. 화면 폭에는 아래 fit이 다시 맞춘다.
     if (content) await new Promise((done) => term.write(`${content}\x1b[0m\r\n\x1b[2m── 이전 터미널 내용 ──\x1b[0m\r\n`, done))
     id = await apiIn(folder).createTerminal({ command, resume, cwd: cwd ?? folder, epic, kind })
@@ -110,6 +125,9 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
   term.onData((data: string) => api.write(id, data))
   const t = addTab(id, { area, folder, kind, name: numberedName(kind, name), command, content: null, term, fit, serialize })
   if (replay?.cols && replay.rows) t.pty = { cols: replay.cols, rows: replay.rows }
+  attaching.delete(id)
+  for (const data of early.get(id) ?? []) term.write(data)
+  early.delete(id)
   if (!background) activate(id)
   term.open(t.pane)
   fitTab(id)
@@ -132,7 +150,7 @@ export function fitTab(id: TabId) {
 export const sizeDiffers = (t: Tab) => !!t.pty && !!t.wanted && (t.pty.cols !== t.wanted.cols || t.pty.rows !== t.wanted.rows)
 export const claimSize = (id: TabId) => api.claimTerminal(id)
 
-api.onResize((id: number, cols: number, rows: number) => {
+api.onResize((id: TabId, cols: number, rows: number) => {
   const t = tabs.get(id)
   if (!t) return
   t.pty = { cols, rows }
@@ -145,8 +163,12 @@ export const newClaude = (epic?: string, resume?: string) => {
   const program = claudeProgram()
   // Claude가 세션을 등록하는 데 1~2초 걸리니, 5초 주기를 기다리지 않고 목록을 한 번 더 읽는다.
   setTimeout(refreshSessions, 2000)
-  return newTab({ kind: 'Claude', epic, resume, command: /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program })
+  return newTab({ kind: 'Claude', epic, resume, claude: true, command: /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program })
 }
+
+// 붙는 중인 터미널(attach)의 출력. 탭을 등록하기 전에 오면 모았다가 등록하며 잇는다.
+const attaching = new Set<TabId>()
+const early = new Map<TabId, string[]>()
 
 export function activate(id: TabId) {
   const current = tabs.get(id)
@@ -222,17 +244,30 @@ export async function confirmClose(id: TabId | null) {
   removeTab(id!)
 }
 
-api.onData((id: number, data: string) => {
+api.onData((id: TabId, data: string) => {
+  const t = tabs.get(id)
+  if (!t) {
+    if (attaching.has(id)) early.set(id, [...early.get(id) ?? [], data])
+    return
+  }
+  t.term.write(data, () => { t.content = null })
+})
+// 호스트와 다시 연결되면 원격 터미널의 화면을 새로 받는다.
+api.onReplay((id: TabId, replay: { data: string; cols: number; rows: number }) => {
   const t = tabs.get(id)
   if (!t) return
-  t.term.write(data, () => { t.content = null })
+  t.term.reset()
+  t.pty = { cols: replay.cols, rows: replay.rows }
+  t.term.resize(replay.cols, replay.rows)
+  t.term.write(replay.data)
+  fitTab(id)
 })
 api.onExit(removeTab)
 // 다른 기기(휴대폰, 다른 컴퓨터)가 이 컴퓨터의 작업 공간에 연 터미널. 이미 연 공간이면 탭으로 붙인다.
 // 아직 열지 않은 공간이면 열 때 붙는다(loadTabs).
-api.onCreated((id: number, meta: { space?: string; kind?: string }) => {
-  if (tabs.has(id) || !meta.space || !restoredFolders.has(meta.space)) return
-  newTab({ folder: meta.space, kind: meta.kind ?? '터미널', attach: id, background: true }).then(() => setTimeout(refreshSessions, 2000))
+api.onCreated((id: TabId, meta: { space?: string; kind?: string }) => {
+  if (tabs.has(id) || attaching.has(id) || !meta.space || !restoredFolders.has(meta.space)) return
+  newTab({ folder: meta.space, kind: meta.kind ?? '터미널', attach: id, background: true }).then(() => setTimeout(refreshSessions, 2000), console.error)
 })
 
 // ── 텍스트 탭: 마크다운 편집과 저장. 저장하지 않은 글도 탭과 함께 되살린다. ──
@@ -384,7 +419,7 @@ export function enableFloat(enabled: boolean) {
 
 // ── 작업 폴더 ──
 
-type Folder = { path: string; name: string }
+type Folder = { path: string; name: string; host?: string }
 let currentFolder: string | null = null
 export const folder = () => currentFolder
 const restoredFolders = new Set<string>() // 복원이 끝나 저장해도 되는 폴더
@@ -438,7 +473,11 @@ async function restoreTabs(dir: string) {
   }
   const saved = await apiIn(dir).loadTabs()
   const ids: TabId[] = []
-  for (const tab of saved.tabs) ids.push(tab.kind === '텍스트' ? newText({ ...tab, folder: dir }) : await newTab({ ...tab, folder: dir }))
+  for (const tab of saved.tabs) {
+    // 그새 끝난 원격 터미널은 건너뛴다.
+    const id = tab.kind === '텍스트' ? newText({ ...tab, folder: dir }) : await newTab({ ...tab, folder: dir }).catch((err) => { console.error(err); return null })
+    if (id !== null) ids.push(id)
+  }
   if (tabs.has(ids[saved.floatActive])) activate(ids[saved.floatActive])
   const main = ids.filter((id) => tabs.get(id)?.area === 'main')
   if (main.length) activate(main.includes(ids[saved.active]) ? ids[saved.active] : main[0])
@@ -473,10 +512,15 @@ addEventListener('beforeunload', () => { if (restoredFolders.size) api.saveTabsS
 // 빼면 그 공간의 탭을 저장하고 닫는다. 다시 추가하면 그대로 되살아난다.
 export async function removeSpace(space: Folder) {
   const own = [...tabs].filter(([, t]) => t.folder === space.path)
-  if (own.length && !await ask(`‘${space.name}’을 목록에서 뺄까요?`, '이 작업 공간의 탭이 모두 닫힙니다. 다시 추가하면 되살아납니다.', '빼기')) return
+  const detail = isRemote(space.path) ? '탭은 닫히지만 터미널은 그 컴퓨터에서 계속 돕니다.' : '이 작업 공간의 탭이 모두 닫힙니다. 다시 추가하면 되살아납니다.'
+  if (own.length && !await ask(`‘${space.name}’을 목록에서 뺄까요?`, detail, '빼기')) return
   if (restoredFolders.has(space.path)) api.saveTabsSync(tabStates())
+  // 다른 컴퓨터의 공간이면 터미널은 그 컴퓨터에서 계속 돌게 두고 보지만 않는다.
   for (const [id, t] of own) {
-    if (t.saved === undefined) api.kill(id)
+    if (t.saved === undefined) {
+      if (isRemote(space.path)) api.detachTerminal(id)
+      else api.kill(id)
+    }
     removeTab(id)
   }
   restoredFolders.delete(space.path)

@@ -1,7 +1,7 @@
 // 오른쪽 사이드바의 파일 탭
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { type Entry, api } from '../api'
+import { type Entry, api, isRemote } from '../api'
 import { ask } from '../dialogs'
 import { activate, folder as currentFolder, newText, retitle, tabs } from '../workspace'
 import { useRefresh } from '../refresh'
@@ -207,7 +207,7 @@ export function Files({ active, shown }: { active: boolean; shown: boolean }) {
           <hr />
           <button id="duplicate-file" onClick={onMenu(duplicateFile)}>복제</button>
           <button id="copy-path" onClick={onMenu(api.copyFilePath)}>경로 복사</button>
-          <button id="reveal-file" onClick={onMenu(api.revealFile)}>Finder에서 보기</button>
+          {!isRemote(currentFolder()) && <button id="reveal-file" onClick={onMenu(api.revealFile)}>{navigator.platform.startsWith('Mac') ? 'Finder에서 보기' : '파일 관리자에서 보기'}</button>}
           <hr />
           <button id="rename-file" onClick={() => renameFile(menu.file)}>이름 변경</button>
           <button id="trash-file" onClick={onMenu(trashFile)}>삭제</button>

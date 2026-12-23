@@ -1,7 +1,8 @@
 // 왼쪽 사이드바: 작업 공간 목록, 세션 목록 또는 칸반보드
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { Space } from '../api'
+import { hostOf, isRemote, type Space } from '../api'
+import { openRemoteSpace } from '../dialogs'
 import { folder as currentFolder, openFolder, removeSpace } from '../workspace'
 import { makeResizable } from '../resizable'
 import { Board } from './Board'
@@ -23,7 +24,8 @@ export function showMenu(menu: HTMLElement | null, x: number, y: number) {
 }
 
 function Spaces() {
-  const { spaces, counts, shared } = useStore()
+  const { spaces, counts, shared, hosts } = useStore()
+  const addMenu = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(localStorage.getItem('spacesOpen') !== '0')
   const [missing, setMissing] = useState(new Set<string>())
   const [target, setTarget] = useState<Space | null>(null)
@@ -41,14 +43,21 @@ function Spaces() {
       localStorage.setItem('spacesOpen', e.currentTarget.open ? '1' : '0')
     }}>
       {/* summary 안의 버튼이라 목록이 접히지 않게 막는다 */}
-      <summary><span className="spaces-title">작업 공간{name && ` (${name})`}</span><button id="add-space" className="icon" aria-label="작업 공간 추가" title="작업 공간 추가" onClick={(e) => { e.preventDefault(); openFolder() }}>+</button></summary>
+      <summary><span className="spaces-title">작업 공간{name && ` (${name})`}</span><button id="add-space" className="icon" aria-label="작업 공간 추가" title="작업 공간 추가" onClick={(e) => {
+        e.preventDefault()
+        const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+        showMenu(addMenu.current, box.left, box.bottom + 4)
+      }}>+</button></summary>
       <ul id="space-list">
-        {spaces.map((space) => (
+        {spaces.map((space) => {
+          const host = isRemote(space.path) ? hosts[hostOf(space.path)] : undefined
+          const offline = isRemote(space.path) && host?.status !== 'connected'
+          return (
           <li key={space.path}>
             <button
-              className={[space.path === current && 'active', missing.has(space.path) && 'missing'].filter(Boolean).join(' ')}
+              className={[space.path === current && 'active', (missing.has(space.path) || offline) && 'missing'].filter(Boolean).join(' ')}
               data-path={space.path}
-              title={space.path}
+              title={isRemote(space.path) ? `${space.host ?? hostOf(space.path)}: ${space.path.slice(space.path.indexOf('/', 9))}${offline && host?.error ? `\n${host.error}` : ''}` : space.path}
               onClick={() => choose(space)}
               onContextMenu={(e) => {
                 e.preventDefault()
@@ -60,17 +69,26 @@ function Spaces() {
               }}
             >
               <span className="space-name">{space.name}</span>
+              {isRemote(space.path) && <span className="space-host" title="다른 컴퓨터의 작업 공간">@{space.host ?? hostOf(space.path).split('.')[0]}</span>}
               {shared.includes(space.path) && <span className="space-shared" title="원격에 공유 중" aria-label="원격에 공유 중">⇅</span>}
               {!!counts[space.path]?.decisions && <span className="dot decision" title="결정 필요">{counts[space.path].decisions}</span>}
               {!!counts[space.path]?.unread && <span className="dot done" title="안 읽은 완료">{counts[space.path].unread}</span>}
             </button>
           </li>
-        ))}
+          )
+        })}
       </ul>
       {createPortal(
         <div id="space-menu" className="menu" popover="auto" ref={menu}>
-          <button id="space-share" onClick={() => { menu.current!.hidePopover(); if (target) toggleShare(target) }}>{target && shared.includes(target.path) ? '원격 공유 끄기' : '원격 공유'}</button>
+          {target && !isRemote(target.path) && <button id="space-share" onClick={() => { menu.current!.hidePopover(); toggleShare(target) }}>{shared.includes(target.path) ? '원격 공유 끄기' : '원격 공유'}</button>}
           <button id="space-remove" onClick={() => { menu.current!.hidePopover(); if (target) removeSpace(target) }}>목록에서 빼기</button>
+        </div>,
+        document.body,
+      )}
+      {createPortal(
+        <div id="add-space-menu" className="menu" popover="auto" ref={addMenu}>
+          <button id="add-local-space" onClick={() => { addMenu.current!.hidePopover(); openFolder() }}>이 컴퓨터의 폴더…</button>
+          <button id="add-remote-space" onClick={() => { addMenu.current!.hidePopover(); openRemoteSpace() }}>다른 컴퓨터의 작업 공간…</button>
         </div>,
         document.body,
       )}

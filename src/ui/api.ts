@@ -6,7 +6,15 @@ import type { Entry } from '../../shared/git'
 export type { Card, Epic, Question, Session } from '../../shared/board'
 import type { Card, Epic, Session } from '../../shared/board'
 export type SessionList = { sessions: Session[]; epics: Epic[]; tabs: Record<string, { session: string; title: string } | undefined> }
-export type Space = { path: string; name: string }
+// host가 있으면 다른 컴퓨터의 작업 공간이다. path는 'miller://호스트/폴더'.
+export type Space = { path: string; name: string; host?: string }
+export const isRemote = (dir: string | null | undefined) => !!dir?.startsWith('miller://')
+// 원격 공간 이름에서 그 호스트의 폴더만 꺼낸다(화면에 보일 때).
+export const hostPath = (dir: string) => (isRemote(dir) ? dir.slice(dir.indexOf('/', 'miller://'.length)) : dir)
+// 원격 공간의 호스트 주소
+export const hostOf = (dir: string) => decodeURIComponent(dir.slice('miller://'.length, dir.indexOf('/', 'miller://'.length)))
+export type Peer = { name: string; host: string; online: boolean; os: string }
+export type HostStatus = { status: 'connecting' | 'connected' | 'disconnected'; error: string; name?: string }
 export type SpaceCounts = { decisions: number; unread: number }
 
 type Api = {
@@ -35,7 +43,7 @@ declare global {
 }
 
 // 작업 공간에 딸린 요청은 첫 인자로 작업 폴더를 받는다. api는 지금 연 작업 공간을, apiIn(dir)은 그 공간을 채워 부른다.
-const SCOPED = ['listSessions', 'renameSession', 'renameSessionById', 'createTerminal', 'loadTabs', 'loadBoard', 'moveCard', 'markRead', 'answer',
+const SCOPED = ['listSessions', 'renameSession', 'renameSessionById', 'createTerminal', 'openSession', 'newSession', 'loadTabs', 'loadBoard', 'moveCard', 'markRead', 'answer',
   'listFiles', 'readFile', 'createFile', 'renameFile', 'duplicateFile', 'copyFilePath', 'revealFile', 'trashFile', 'readDocument', 'saveDocument', 'git', 'epics']
 const raw = window.millerCode
 const bind = (dir: () => string | null): Api => Object.fromEntries(Object.keys(raw).map((key) =>
