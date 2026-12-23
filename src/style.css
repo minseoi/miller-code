@@ -432,6 +432,10 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .epic.done > ul { opacity: .6; }
 .epic-state { padding: 0 6px; font-weight: 400; border: 1px solid var(--line); border-radius: 9px; line-height: 16px; }
 #epic-filter-menu label.done span { color: var(--muted); }
+#settings .remote-port { display: grid; grid-template-columns: auto 90px; align-items: center; gap: 4px 10px; margin-top: 10px; }
+#settings .remote-port label { margin: 0; }
+#settings .remote-port small { grid-column: 1 / -1; font-size: 12px; }
+#https-port[aria-invalid="true"] { border-color: var(--error); }
 #remote-status { margin-top: 6px; font-size: 12px; color: var(--muted); user-select: text; }
 #remote-status:empty { display: none; }
 #theme { width: 100%; padding: 7px 10px; background: var(--bg); border: 1px solid var(--line); }

@@ -19,13 +19,30 @@ function tailscale(...args) {
   return new Promise((done, fail) => execFile(bin, args, { timeout: 5000 }, (err, out) => (err ? fail(new Error('Tailscale에 연결하지 못했습니다')) : done(out))))
 }
 
-// 이 컴퓨터의 주인(로그인)과 tailnet 주소, tailscale serve가 이 서버를 내보내고 있는지
+// 이 컴퓨터의 주인(로그인)과 tailnet 주소, tailscale serve 설정.
+// serve가 이 서버(127.0.0.1:PORT)를 어느 https 포트로 내보내는지, 그 포트가 Funnel(인터넷 공개)인지,
+// 다른 서비스가 쓰고 있는 https 포트는 무엇인지 본다.
 async function tailnet() {
   const status = JSON.parse(await tailscale('status', '--json'))
   const host = status.Self.DNSName.replace(/\.$/, '')
-  const served = await tailscale('serve', 'status', '--json').then((out) => out.includes(`127.0.0.1:${PORT}`), () => false)
-  return { login: status.User[status.Self.UserID]?.LoginName, host, served }
+  const serve = await tailscale('serve', 'status', '--json').then((out) => JSON.parse(out || '{}'), () => ({}))
+  const ours = new RegExp(`^https?://(127\\.0\\.0\\.1|localhost):${PORT}(/|$)`)
+  let port = null, funnel = false
+  const taken = []
+  for (const [key, web] of Object.entries(serve?.Web ?? {})) {
+    const at = key.lastIndexOf(':')
+    if (key.slice(0, at) !== host) continue
+    const httpsPort = Number(key.slice(at + 1))
+    if (Object.values(web?.Handlers ?? {}).some((h) => ours.test(h?.Proxy ?? ''))) {
+      port = httpsPort
+      funnel = !!serve.AllowFunnel?.[key]
+    } else taken.push(httpsPort)
+  }
+  return { login: status.User[status.Self.UserID]?.LoginName, host, port, funnel, taken }
 }
+
+// tailnet에 여는 명령. 443은 포트를 적지 않아도 된다.
+const serveCommand = (httpsPort) => (httpsPort === 443 ? `tailscale serve --bg ${PORT}` : `tailscale serve --bg --https ${httpsPort} ${PORT}`)
 
 function serveFile(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end()
@@ -61,7 +78,7 @@ function sameTailnet(origin, host) {
   const suffix = host.slice(host.indexOf('.'))
   try {
     const url = new URL(origin)
-    return url.protocol === 'https:' && !url.port && (url.hostname === host || (url.hostname.endsWith(suffix) && !url.hostname.slice(0, -suffix.length).includes('.')))
+    return url.protocol === 'https:' && (url.hostname === host || (url.hostname.endsWith(suffix) && !url.hostname.slice(0, -suffix.length).includes('.')))
   } catch {
     return false
   }
@@ -97,11 +114,23 @@ async function startRemote(attach) {
     attach(channel)
   })
   await new Promise((done, fail) => server.once('error', (err) => fail(err.code === 'EADDRINUSE' ? new Error(`포트 ${PORT}을 다른 프로그램이 쓰고 있습니다`) : err)).listen(PORT, '127.0.0.1', done))
-  return {
-    url: `https://${net.host}`,
-    served: net.served,
+  const remote = {
+    url: '',
+    served: false,
+    // 사용자가 serve를 켜고 끌 수 있으니 물을 때마다 다시 본다. httpsPort는 설정에서 고른 포트(안내용)다.
+    async status(httpsPort = 443) {
+      const now = await tailnet().catch(() => null)
+      if (now) Object.assign(net, now)
+      remote.served = net.port !== null && !net.funnel
+      remote.url = remote.served ? `https://${net.host}${net.port === 443 ? '' : `:${net.port}`}` : ''
+      const result = { url: remote.url, served: remote.served, port: PORT, httpsPort, command: serveCommand(httpsPort) }
+      if (net.funnel) return { ...result, error: `https ${net.port} 포트에 Funnel(인터넷 공개)이 켜져 있어 쓰지 않습니다. tailnet 전용 포트로 옮기세요: ${serveCommand(net.port === 443 ? 8443 : 443)}` }
+      if (!remote.served && net.taken.includes(httpsPort)) return { ...result, error: `https ${httpsPort} 포트는 다른 서비스가 쓰고 있습니다. 다른 포트(예: 8443)를 고르세요` }
+      return result
+    },
     close: () => { for (const socket of sockets.clients) socket.terminate(); sockets.close(); server.close() },
   }
+  return remote
 }
 
 // 같은 tailnet의 다른 기기들. 원격 작업 공간을 추가할 때 고른다.
@@ -114,4 +143,4 @@ async function peers() {
     .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
 }
 
-module.exports = { PORT, startRemote, sameTailnet, peers, peerUid }
+module.exports = { PORT, startRemote, serveCommand, sameTailnet, peers, peerUid }

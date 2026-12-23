@@ -33,7 +33,8 @@ test('같은 tailnet의 https 주소에서 연 페이지만 받는다', () => {
   assert.ok(sameTailnet('https://server.tail1234.ts.net', host))
   assert.ok(sameTailnet('https://phone.tail1234.ts.net', host))
   assert.ok(!sameTailnet('http://phone.tail1234.ts.net', host))
-  assert.ok(!sameTailnet('https://phone.tail1234.ts.net:8443', host))
+  assert.ok(sameTailnet('https://server.tail1234.ts.net:8443', host)) // 443을 다른 서비스가 쓰면 serve를 다른 포트에 연다
+  assert.ok(!sameTailnet('http://server.tail1234.ts.net:8443', host))
   assert.ok(!sameTailnet('https://evil.com', host))
   assert.ok(!sameTailnet('https://a.b.tail1234.ts.net', host))
   assert.ok(!sameTailnet('https://phone.tail9999.ts.net', host))

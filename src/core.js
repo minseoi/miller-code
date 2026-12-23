@@ -103,7 +103,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   function hostSettings() {
     let saved = {}
     try { saved = JSON.parse(fs.readFileSync(hostFile, 'utf8')) } catch {}
-    return { claudeProgram: 'claude', shared: [], remote: false, relay: null, ...saved }
+    return { claudeProgram: 'claude', shared: [], remote: false, relay: null, httpsPort: 443, ...saved }
   }
   function changeHost(change) {
     const next = { ...hostSettings(), ...change }
@@ -507,7 +507,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     'system:usage': usage,
 
     'host:get': hostSettings,
-    'host:set': (change) => changeHost(Object.fromEntries(Object.entries(change ?? {}).filter(([key]) => ['claudeProgram', 'remote', 'relay'].includes(key)))),
+    'host:set': (change) => changeHost(Object.fromEntries(Object.entries(change ?? {}).filter(([key]) => ['claudeProgram', 'remote', 'relay', 'httpsPort'].includes(key)))),
     'host:share': share,
   }
 

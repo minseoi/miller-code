@@ -163,9 +163,8 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     configureRelay,
     get running() { return !!remote },
     async start() {
-      if (remote) return { url: remote.url, served: remote.served, port: PORT }
-      remote = await startRemote(attach)
-      return { url: remote.url, served: remote.served, port: PORT }
+      remote ??= await startRemote(attach)
+      return remote.status(core.hostSettings().httpsPort)
     },
     stop() {
       remote?.close() // 끊긴 기기는 attach의 onclose가 정리한다

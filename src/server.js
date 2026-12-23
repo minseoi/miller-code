@@ -19,6 +19,7 @@ const path = require('node:path')
 const { createCore, defaultDataDir, lock } = require('./core')
 const { createHosting } = require('./hosting')
 const { relayFiles } = require('./relay-host')
+const { serveCommand } = require('./remote')
 
 const dataDir = process.env.MILLER_CODE_DATA || defaultDataDir()
 const log = (...args) => console.log(new Date().toLocaleString('sv-SE'), ...args)
@@ -31,6 +32,7 @@ function usage() {
   unshare <폴더>   공유를 끈다
   list             공유한 작업 공간을 보인다
   service          systemd 사용자 서비스로 등록하고 켠다(Linux)
+  https-port <n>   tailnet에 열 https 포트(기본 443). 443을 다른 서비스가 쓰면 8443 등으로
 
   relay <주소>     릴레이를 쓴다. 비밀값은 MILLER_RELAY_SECRET이나 입력으로 받는다
   relay off        릴레이를 끈다
@@ -148,7 +150,7 @@ async function start() {
     try {
       const status = await hosting.start()
       if (status.served) log(`원격 접속: ${status.url}`)
-      else log(`원격 서버가 127.0.0.1:${status.port}에서 기다립니다. tailnet에 열려면: tailscale serve --bg ${status.port}`)
+      else log(`원격 서버가 127.0.0.1:${status.port}에서 기다립니다. ${status.error ?? `tailnet에 열려면: ${status.command}`}`)
       const { shared } = core.hostSettings()
       if (!shared.length) log('공유한 작업 공간이 없습니다. miller-server share <폴더>로 공유하세요.')
       else log(`공유한 작업 공간: ${shared.join(', ')}`)
@@ -216,8 +218,17 @@ async function restore(core) {
   }
 }
 
+function httpsPort(value) {
+  const core = createCore({ dataDir })
+  if (value === undefined) return console.log(`https 포트: ${core.hostSettings().httpsPort}`)
+  const port = Number(value)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('포트는 1~65535 사이의 숫자입니다')
+  core.changeHost({ httpsPort: port })
+  console.log(`https 포트: ${port}\ntailnet에 열려면: ${serveCommand(port)}`)
+}
+
 const [command = 'start', arg] = process.argv.slice(2)
-const commands = { start, share: () => share(arg, true), unshare: () => share(arg, false), list, service, relay: () => relay(arg), pair: pairCode, devices, revoke: () => revoke(arg), help: usage, '--help': usage, '-h': usage }
+const commands = { start, share: () => share(arg, true), unshare: () => share(arg, false), list, service, relay: () => relay(arg), pair: pairCode, devices, revoke: () => revoke(arg), 'https-port': () => httpsPort(arg), help: usage, '--help': usage, '-h': usage }
 if (!Object.hasOwn(commands, command)) {
   usage()
   process.exit(1)

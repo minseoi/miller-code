@@ -103,9 +103,22 @@ class Connection extends EventEmitter {
   }
 
   // 개발할 때 tailscale serve 없이 붙으려면 MILLER_CODE_DEV_LOGIN에 tailnet 로그인을 넣는다(ws:// 주소에만).
-  openDirect(host) {
+  // 포트 없이 기기 이름만 적었으면 443을 먼저 보고, 안 되면 8443을 본다(443을 다른 서비스가 쓰는 컴퓨터).
+  async openDirect(host) {
     const dev = process.env.MILLER_CODE_DEV_LOGIN && host.startsWith('ws://') ? { 'tailscale-user-login': process.env.MILLER_CODE_DEV_LOGIN } : {}
-    return openSocket(socketUrl(host), { headers: dev }).then((channel) => ({ channel, via: 'direct' }))
+    const bare = !/^[a-z]+:\/\//i.test(host) && !/:\d+$/.test(host)
+    const urls = this.workingUrl ? [this.workingUrl] : bare ? [socketUrl(host), socketUrl(`${host}:8443`)] : [socketUrl(host)]
+    let error
+    for (const url of urls) {
+      try {
+        const channel = await openSocket(url, { headers: dev })
+        this.workingUrl = url
+        return { channel, via: 'direct' }
+      } catch (err) {
+        error ??= err // 첫 번째(443) 오류를 알린다
+      }
+    }
+    throw error
   }
 
   async openViaRelay(record) {

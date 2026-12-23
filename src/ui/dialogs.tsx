@@ -55,17 +55,20 @@ systemDark.addEventListener('change', applyTheme)
 applyTheme()
 
 const remoteEnabled = () => localStorage.getItem('remoteEnabled') === '1'
-type RemoteStatus = { error?: string; served?: boolean; url?: string; port?: number } | null
+type RemoteStatus = { error?: string; served?: boolean; url?: string; port?: number; command?: string } | null
 const remoteText = (status: RemoteStatus) =>
-  !status ? '' : status.error ?? (status.served ? status.url : `tailscale serve --bg ${status.port} 실행 필요`)
+  !status ? '' : status.error ?? (status.served ? `열림: ${status.url}` : `tailnet에 열려면 터미널에서: ${status.command}`)
+let hostPort = 443 // host.json의 httpsPort. 설정 창을 열 때 다시 읽는다
+const validPort = (text: string) => /^\d+$/.test(text.trim()) && +text >= 1 && +text <= 65535
 
 const PAGES = [['agent', '에이전트'], ['look', '화면'], ['remote', '원격'], ['lab', '실험실']] as const
-type Values = { program: string; float: boolean; theme: string; remote: boolean }
+type Values = { program: string; float: boolean; theme: string; remote: boolean; httpsPort: string }
 const current = (): Values => ({
   program: localStorage.getItem('claudeProgram') || 'claude',
   float: floatEnabled(),
   theme: localStorage.getItem('theme') ?? 'system',
   remote: remoteEnabled(),
+  httpsPort: String(hostPort),
 })
 
 let openSettingsNow = () => {}
@@ -79,7 +82,17 @@ function Settings() {
   const set = (change: Partial<Values>) => setValues({ ...values, ...change })
   const applyRemote = async () => setStatus(await api.setRemote(remoteEnabled()))
 
-  useEffect(() => { openSettingsNow = () => open(current()) })
+  useEffect(() => {
+    openSettingsNow = () => {
+      open(current())
+      // 그사이 tailscale serve를 켰을 수 있으니 열 때마다 상태를 다시 본다
+      api.getHost().then((host: { httpsPort?: number }) => {
+        hostPort = host.httpsPort ?? 443
+        setValues((v) => ({ ...v, httpsPort: String(hostPort) }))
+        if (remoteEnabled()) applyRemote()
+      })
+    }
+  })
   useEffect(() => {
     applyRemote()
     api.setHost({ claudeProgram: current().program }) // 원격 기기가 새 Claude를 켤 때도 같은 프로그램을 쓴다
@@ -93,10 +106,11 @@ function Settings() {
       localStorage.setItem('theme', values.theme)
       api.setTheme(values.theme) // 창 테두리와 기본 대화상자 색
       applyTheme()
-      if (values.remote !== remoteEnabled()) {
-        localStorage.setItem('remoteEnabled', values.remote ? '1' : '0')
-        applyRemote()
-      }
+      const portChanged = validPort(values.httpsPort) && +values.httpsPort !== hostPort
+      if (portChanged) hostPort = +values.httpsPort
+      const remoteChanged = values.remote !== remoteEnabled()
+      if (remoteChanged) localStorage.setItem('remoteEnabled', values.remote ? '1' : '0')
+      if (portChanged || remoteChanged) Promise.resolve(portChanged && api.setHost({ httpsPort: hostPort })).then(applyRemote)
     }
     focusTerminal()
   }
@@ -129,7 +143,12 @@ function Settings() {
         </div>
         <div id="remote" role="tabpanel" aria-labelledby="remote-tab" hidden={page !== 'remote'}>
           <label className="switch">Tailscale로 원격 접속<input id="remote-enabled" type="checkbox" role="switch" checked={values.remote} onChange={(e) => set({ remote: e.target.checked })} /></label>
-          <p id="remote-status">{remoteText(status)}</p>
+          <div className="remote-port">
+            <label htmlFor="https-port">https 포트</label>
+            <input id="https-port" inputMode="numeric" aria-invalid={!validPort(values.httpsPort)} value={values.httpsPort} onChange={(e) => set({ httpsPort: e.target.value })} />
+            <small className="muted">443을 다른 서비스가 쓰고 있으면 8443처럼 다른 포트를 고르세요</small>
+          </div>
+          <p id="remote-status">{values.remote ? remoteText(status) : ''}</p>
           <RelaySettings visible={page === 'remote'} />
         </div>
         <div className="actions">
