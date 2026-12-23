@@ -172,7 +172,7 @@ const actions = {
     await run(folder, ['commit', '-F', '-'], { input: message })
   },
   // 작업 중인 변경을 버린다. 스테이지한 내용은 남기고, 새 파일은 휴지통으로 보낸다.
-  async discard(folder, paths, trash = (file) => require('electron').shell.trashItem(file)) {
+  async discard(folder, paths, trash = require('./trash').trash) {
     const root = await rootOf(folder)
     const untracked = (await run(root, ['ls-files', '--others', '--exclude-standard', '--directory', '-z', '--', ...paths])).split('\0').filter(Boolean)
     const tracked = paths.filter((p) => !untracked.includes(p))

@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { TERMINAL_THEME } from '../../shared/board'
-import { api } from './api'
+import { api, apiIn, setCurrentSpace } from './api'
 import { ask, openSave } from './dialogs'
 import { refreshSessions, showSessions, refreshSpaces } from './left/store'
 import { refreshFiles, refreshGit } from './right/RightSidebar'
@@ -97,7 +97,7 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
   } else {
     // 저장할 때의 폭으로 먼저 써야 줄바꿈이 맞는다. 화면 폭에는 아래 fit이 다시 맞춘다.
     if (content) await new Promise((done) => term.write(`${content}\x1b[0m\r\n\x1b[2m── 이전 터미널 내용 ──\x1b[0m\r\n`, done))
-    id = await api.createTerminal({ command, resume, cwd: cwd ?? folder, epic, kind })
+    id = await apiIn(folder).createTerminal({ command, resume, cwd: cwd ?? folder, epic, kind })
   }
   const fit = new FitAddon.FitAddon()
   term.loadAddon(fit)
@@ -152,7 +152,7 @@ export async function finishRename(id: TabId, name: string | null) {
   t.pending = name // 저장을 기다리는 동안 옛 이름이 보이지 않게 한다
   render()
   try {
-    if (!await api.renameSession(id, name)) t.name = name
+    if (!await apiIn(t.folder).renameSession(id, name)) t.name = name
   } catch (err) {
     console.error(err)
   }
@@ -252,7 +252,7 @@ export async function saveText() {
   if (t?.saved === undefined) return
   if (!t.file) return openSave(t)
   const content: string = t.term.getText()
-  const save = (force: boolean) => api.saveDocument({ file: t.file, content, base: t.saved, force })
+  const save = (force: boolean) => apiIn(t.folder).saveDocument({ file: t.file, content, base: t.saved, force })
   let result = await save(false)
   if (result.conflict) {
     if (!await ask(`‘${t.name}’ 파일이 다른 곳에서 바뀌었습니다`, '덮어쓰면 바뀐 내용이 사라집니다.', '덮어쓰기')) return
@@ -266,7 +266,7 @@ export async function saveText() {
 setInterval(async () => {
   for (const t of tabs.values()) {
     if (!t.file || isDirty(t)) continue
-    const disk = await api.readDocument(t.file)
+    const disk = await apiIn(t.folder).readDocument(t.file)
     if (disk === null || disk === t.saved || isDirty(t)) continue
     t.saved = disk
     t.term.setText(disk)
@@ -381,6 +381,7 @@ export async function openFolder(recent?: Folder) {
   localStorage.setItem('recentFolders', JSON.stringify([opened, ...recentFolders().filter((f) => f.path !== opened.path)].slice(0, 8)))
   document.title = `${opened.name} — Miller Code`
   currentFolder = opened.path
+  setCurrentSpace(currentFolder)
   render()
   showSessions()
   refreshSpaces()
@@ -403,7 +404,7 @@ async function restoreTabs(dir: string) {
     }
     return
   }
-  const saved = await api.loadTabs(dir)
+  const saved = await apiIn(dir).loadTabs()
   const ids: TabId[] = []
   for (const tab of saved.tabs) ids.push(tab.kind === '텍스트' ? newText({ ...tab, folder: dir }) : await newTab({ ...tab, folder: dir }))
   if (tabs.has(ids[saved.floatActive])) activate(ids[saved.floatActive])
@@ -453,6 +454,7 @@ export async function removeSpace(space: Folder) {
   refreshSpaces()
   if (space.path !== currentFolder) return
   currentFolder = null
+  setCurrentSpace(null)
   if (rest.length) return void openFolder(rest[0])
   document.title = 'Miller Code'
   changed()

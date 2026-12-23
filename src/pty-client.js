@@ -11,14 +11,15 @@ const connect = (socketPath) => new Promise((resolve, reject) => {
 })
 
 // onMessage는 호스트가 먼저 보내는 data/exit, onClose는 호스트와 연결이 끊겼을 때 부른다.
-async function startHost(socketPath, logFile, { onMessage, onClose }) {
+// nodePath는 호스트를 돌릴 node. 데스크톱 앱이면 Electron 자신을 node로 쓴다.
+async function startHost(socketPath, logFile, { onMessage, onClose }, nodePath = process.execPath) {
   let socket
   try {
     socket = await connect(socketPath)
   } catch {
     const log = fs.openSync(logFile, 'a')
     // Electron을 node로 실행해야 Electron용으로 빌드된 node-pty를 그대로 쓸 수 있다.
-    spawn(process.execPath, [path.join(__dirname, 'pty-host.js'), socketPath], {
+    spawn(nodePath, [path.join(__dirname, 'pty-host.js'), socketPath], {
       detached: true, stdio: ['ignore', log, log], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     }).unref()
     fs.closeSync(log)

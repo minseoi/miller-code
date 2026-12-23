@@ -1,7 +1,7 @@
 // 대화상자: 확인, 설정, 저장
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { api } from './api'
+import { api, apiIn } from './api'
 import { enableFloat, floatEnabled, focusTerminal, wasSaved, type Tab } from './workspace'
 
 // 열 때 상태를 먼저 그려 놓고 띄운다.
@@ -164,7 +164,7 @@ function Save() {
     e.preventDefault()
     const { t, dir, name, force } = saving!
     const content = t.term.getText()
-    const result = await api.saveDocument({ dir, name, content, base: null, force })
+    const result = await apiIn(t.folder).saveDocument({ dir, name, content, base: null, force })
     if (!live.current) return
     if (result.conflict) return update({ error: '같은 이름의 파일이 있습니다', force: true })
     if (result.error) return update({ error: result.error })

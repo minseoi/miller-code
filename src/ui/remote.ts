@@ -1,6 +1,6 @@
 // 결정에 답하기(상세 창과 휴대폰)와 휴대폰 원격 요청
 import { cardNumber, cardQuestions, type Question } from '../../shared/board'
-import { api } from './api'
+import { api, apiIn } from './api'
 import { folder, newClaude, openFolder, removeTab, spaces, tabs } from './workspace'
 
 export const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
@@ -102,7 +102,7 @@ const remoteMethods: Record<string, (...args: any[]) => unknown> = {
     const counts = await api.spaceCounts(list.map((s) => s.path))
     return list.map((s, i) => ({ ...s, ...counts[i], current: s.path === folder() }))
   },
-  state: (path: string) => api.listSessions(knownSpace(path).path),
+  state: (path: string) => apiIn(knownSpace(path).path).listSessions(),
   // 휴대폰이 작업 공간 안에서 무언가 하기 전에 목록에 있는 폴더인지 확인한다.
   space: (path: string) => knownSpace(path).path,
   newSession: async (path: string, epic?: string) => {

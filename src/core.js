@@ -1,0 +1,384 @@
+// Miller Code의 몸통. Electron 없이 node만으로 돈다.
+// 데스크톱 앱(main.js)은 이것을 창에 IPC로 잇고, 헤드리스 서버(server.js)는 원격으로만 연다.
+// 작업 공간에 딸린 요청은 모두 첫 인자로 작업 폴더(dir)를 받는다. 지금 열린 폴더 같은 전역 상태는 두지 않는다.
+const { EventEmitter } = require('node:events')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { STATUSES, readCards, changeCards, terminalFile } = require('../plugin/board')
+const { epicsDir, docPath, readEpics, changeEpics } = require('../plugin/epics')
+const { readDocument, documentPath, saveDocument } = require('./documents')
+const { checkName, createEntry, duplicateEntry, entryPath, listDirs, readText, renameEntry } = require('./files')
+const git = require('./git')
+const { readNames, writeName, titleOf } = require('./names')
+const { startHost } = require('./pty-client')
+const { listSessions, findSession, liveSessions } = require('./sessions')
+const { saveTabs, loadTabs } = require('./tabs')
+const { trash } = require('./trash')
+
+const pluginDir = path.join(__dirname, '../plugin')
+
+// 데스크톱 앱(Electron의 userData)과 같은 곳. 헤드리스 서버도 같은 카드·탭·에픽을 쓴다.
+function defaultDataDir() {
+  const home = os.homedir()
+  if (process.platform === 'darwin') return path.join(home, 'Library/Application Support/Miller Code')
+  if (process.platform === 'win32') return path.join(process.env.APPDATA || path.join(home, 'AppData/Roaming'), 'Miller Code')
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Miller Code')
+}
+
+// command가 있으면 셸에서 바로 실행하고, 끝나면 같은 탭에 셸을 남겨 오류나 결과를 볼 수 있게 한다.
+// 대화형(-i)으로 띄워야 .zshrc의 PATH와 alias를 쓸 수 있다.
+function shellArgs(windows, shell, command) {
+  if (windows) return command ? ['-NoExit', '-Command', command] : []
+  return command ? ['-lic', `${command}\nexec '${shell}' -l`] : ['-l']
+}
+
+// 캐시는 사용량에서 뺀다(활성 상태 보기·free의 available처럼).
+function memoryUsage() {
+  if (process.platform === 'linux') {
+    try {
+      const info = fs.readFileSync('/proc/meminfo', 'utf8')
+      const kb = (key) => Number(info.match(new RegExp(`^${key}:\\s+(\\d+)`, 'm'))?.[1])
+      const total = kb('MemTotal')
+      const available = kb('MemAvailable')
+      if (total && Number.isFinite(available)) return { memoryUsed: (total - available) * 1024, memoryTotal: total * 1024 }
+    } catch {}
+  }
+  if (process.getSystemMemoryInfo) { // Electron. macOS의 free에는 캐시가 빠져 있어 늘 꽉 찬 것처럼 보인다
+    const memory = process.getSystemMemoryInfo()
+    const free = memory.free + (memory.fileBacked ?? 0) + (memory.purgeable ?? 0)
+    return { memoryUsed: (memory.total - free) * 1024, memoryTotal: memory.total * 1024 }
+  }
+  return { memoryUsed: os.totalmem() - os.freemem(), memoryTotal: os.totalmem() }
+}
+
+// dataDir: 카드·탭·에픽·세션 이름을 두는 곳. nodePath: 플러그인과 터미널 호스트를 돌릴 node(Electron이면 Electron 자신).
+function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } = {}) {
+  const events = new EventEmitter() // terminal:data, terminal:exit, terminal:created, boards:changed
+  let nextId = Date.now() // 다시 켜도 살아 있는 터미널의 번호와 겹치지 않게 한다
+  const terminals = new Map() // 터미널 id -> { pid, meta }. 터미널 자체는 호스트(pty-host.js)가 들고 있다
+  const resuming = new Map() // 터미널 id -> 이어 여는 중인 세션. Claude가 스스로 등록하기 전까지 쓴다.
+
+  const boardsDir = path.join(dataDir, 'boards')
+  const tabsDir = path.join(dataDir, 'tabs')
+  const namesFile = path.join(dataDir, 'session-names.json')
+  const epicDir = (dir) => epicsDir(path.join(dataDir, 'epics'), dir)
+  const terminalName = (id) => String(id)
+
+  // ── 터미널 호스트 ──
+  // 터미널을 이 프로세스 밖의 호스트가 들고 있어, 다시 켜도 안에서 돌던 Claude가 이어서 돈다.
+  let host = null // 호스트 연결(Promise)
+  const hostSocket = path.join(os.tmpdir(), `miller-code-${require('node:crypto').createHash('sha256').update(dataDir).digest('hex').slice(0, 12)}.sock`)
+
+  function terminalExited(id) {
+    terminals.delete(id)
+    resuming.delete(id)
+    fs.rmSync(terminalFile(boardsDir, terminalName(id)), { force: true })
+    events.emit('terminal:exit', id)
+  }
+
+  function ensureHost() {
+    host ??= startHost(hostSocket, path.join(dataDir, 'pty-host.log'), {
+      onMessage: (message) => {
+        if (message.type === 'data') events.emit('terminal:data', message.id, message.data)
+        else if (message.type === 'exit') terminalExited(message.id)
+      },
+      onClose: () => {
+        host = null
+        for (const id of [...terminals.keys()]) terminalExited(id)
+      },
+    }, nodePath).then(async (connection) => {
+      for (const t of await connection.call('list')) terminals.set(t.id, { pid: t.pid, meta: t.meta })
+      return connection
+    }).catch((err) => {
+      host = null
+      throw err
+    })
+    return host
+  }
+  const hostSend = (type, payload) => host?.then((connection) => connection.send(type, payload)).catch(() => {})
+
+  function killAll(signal) {
+    for (const id of terminals.keys()) hostSend('kill', { id, signal })
+  }
+
+  // 모두 끝난 걸 확인하고 돌아온다(터미널별 보드 파일도 이때 지운다). 종료 신호를 무시하는 프로세스는 1.5초 뒤 강제로 끈다.
+  async function killAllAndWait() {
+    killAll()
+    const started = Date.now()
+    while (terminals.size) {
+      await new Promise((done) => setTimeout(done, 20))
+      if (process.platform !== 'win32' && Date.now() - started > 1500) killAll('SIGKILL')
+    }
+  }
+
+  // ── 세션 ──
+
+  // 터미널 id -> 그 안에서 지금 돌고 있는 Claude 세션 { id, cwd }
+  function currentSessions() {
+    const live = liveSessions([...terminals.values()].map((term) => term.pid))
+    const current = new Map()
+    for (const [id, term] of terminals) {
+      const starting = resuming.get(id)
+      if (live.has(term.pid) || Date.now() > starting?.until) resuming.delete(id)
+      const session = live.get(term.pid) ?? resuming.get(id)?.session
+      if (session) current.set(id, session)
+    }
+    return current
+  }
+
+  // 세션 목록에는 Miller Code 탭에 열린 세션만 넣는다.
+  // 대화 파일은 첫 메시지 뒤에 생기므로, 아직 대화가 없는 세션은 제목 없이 따로 넣는다.
+  async function openSessions(dir, current, names) {
+    if (!dir) return []
+    const cwd = dir.normalize('NFC')
+    const open = [...current.values()].filter((s) => s.cwd?.normalize('NFC') === cwd)
+    const listed = (await listSessions(dir, names)).filter((s) => open.some((o) => o.id === s.id))
+    for (const session of open) {
+      if (!listed.some((s) => s.id === session.id)) listed.unshift({ id: session.id, title: titleOf(names, session.id, null) || '새 세션', updatedAt: Date.now() })
+    }
+    return listed
+  }
+
+  // 확인할 카드 수: 결정 필요, 안 읽은 완료
+  function countCards(session) {
+    const cards = readCards(boardsDir, session)
+    const count = (f) => cards.filter(f).length
+    return {
+      waiting: count((c) => c.status === 'waiting'), working: count((c) => c.status === 'working'), done: count((c) => c.status === 'done'),
+      decisions: count((c) => c.status === 'needs_decision'), unread: count((c) => c.status === 'done' && !c.read),
+    }
+  }
+
+  // 사이드바와 탭 이름이 어긋나지 않도록 한 번에 함께 돌려준다.
+  async function sessionList(dir) {
+    const names = readNames(namesFile)
+    const current = currentSessions()
+    const tabs = await Promise.all([...current].map(async ([id, session]) =>
+      [id, { session: session.id, title: titleOf(names, session.id, await findSession(session)) }]))
+    const sessions = (await openSessions(dir, current, names)).map((session) => ({ ...session, ...countCards(session.id) }))
+    // 확인할 것이 있는 세션을 위로 올린다. 결정 필요 → 안 읽은 완료 → 나머지, 같은 무리 안에서는 최신순 그대로.
+    const rank = (s) => (s.decisions ? 0 : s.unread ? 1 : 2)
+    sessions.sort((a, b) => rank(a) - rank(b))
+    const epics = dir ? readEpics(epicDir(dir)) : { epics: [], sessions: {} }
+    return { folder: dir && path.basename(dir), sessions: sessions.map((s) => ({ ...s, epic: epics.sessions[s.id] ?? null })), tabs: Object.fromEntries(tabs), epics: epics.epics }
+  }
+
+  // 세션 목록에서 이름 바꾸기. 탭에 열려 있지 않아도 된다.
+  async function renameSession(dir, id, name) {
+    if (!/^[\w-]+$/.test(id)) throw new Error('잘못된 세션 ID입니다')
+    writeName(namesFile, id, String(name).trim().slice(0, 80), (await findSession({ id, cwd: dir }))?.customTitle)
+  }
+
+  // ── 에픽 ──
+  const epicTitle = (data, title, except) => {
+    const name = checkName(title).slice(0, 80)
+    if (data.epics.some((e) => e.id !== except && e.title.toLowerCase() === name.toLowerCase())) throw new Error('같은 이름의 에픽이 있습니다')
+    return name
+  }
+  const epicActions = {
+    add: (dir, title) => changeEpics(epicDir(dir), (data) => {
+      const epic = { id: crypto.randomUUID().slice(0, 8), title: epicTitle(data, title) }
+      fs.mkdirSync(epicDir(dir), { recursive: true })
+      fs.writeFileSync(docPath(epicDir(dir), epic), `# ${epic.title}\n\n`, { flag: 'wx' })
+      data.epics.push(epic)
+      return epic
+    }),
+    rename: (dir, id, title) => changeEpics(epicDir(dir), (data) => {
+      const epic = data.epics.find((e) => e.id === id)
+      if (!epic) throw new Error('없는 에픽입니다')
+      const name = epicTitle(data, title, id)
+      fs.renameSync(docPath(epicDir(dir), epic), docPath(epicDir(dir), { title: name }))
+      epic.title = name
+    }),
+    remove: (dir, id) => changeEpics(epicDir(dir), (data) => {
+      const epic = data.epics.find((e) => e.id === id)
+      if (!epic) return
+      fs.rmSync(docPath(epicDir(dir), epic), { force: true })
+      data.epics = data.epics.filter((e) => e !== epic)
+      for (const [session, epicId] of Object.entries(data.sessions)) if (epicId === id) delete data.sessions[session]
+    }),
+    close: (dir, id, closed) => changeEpics(epicDir(dir), (data) => {
+      const epic = data.epics.find((e) => e.id === id)
+      if (!epic) throw new Error('없는 에픽입니다')
+      if (closed) epic.closed = true
+      else delete epic.closed
+    }),
+    assign: (dir, session, id) => changeEpics(epicDir(dir), (data) => {
+      if (id && !data.epics.some((e) => e.id === id)) throw new Error('없는 에픽입니다')
+      if (id) data.sessions[session] = id
+      else delete data.sessions[session]
+    }),
+    doc: (dir, id) => {
+      const epic = readEpics(epicDir(dir)).epics.find((e) => e.id === id)
+      return epic && docPath(epicDir(dir), epic)
+    },
+  }
+
+  // ── Git ──
+  async function runGit(dir, action, ...args) {
+    if (!Object.hasOwn(git.actions, action)) throw new Error('알 수 없는 Git 작업입니다')
+    try {
+      return { value: await git.actions[action](dir, ...args) }
+    } catch (err) {
+      return { error: err.message }
+    }
+  }
+
+  // ── 터미널 ──
+  async function createTerminal(dir, { command, resume, cwd, epic, kind } = {}) {
+    if (!dir) throw new Error('열린 작업 공간이 없습니다')
+    if (resume && !await findSession({ id: resume, cwd: cwd ?? dir })) resume = undefined // 아직 대화가 없던 세션은 새로 시작한다
+    // 실행 명령을 다른 도구로 바꿨다면 모르는 옵션이 되므로 claude일 때만 붙인다.
+    if (command && /claude/i.test(command)) command += ` --plugin-dir '${pluginDir.replaceAll("'", "'\\''")}'`
+    if (resume) {
+      if (!/^[\w-]+$/.test(resume)) throw new Error('잘못된 세션 ID입니다')
+      command = `${command} --resume ${resume}`
+    }
+    const windows = process.platform === 'win32'
+    const shell = windows ? 'powershell.exe' : process.env.SHELL || os.userInfo().shell || '/bin/sh'
+    let id = nextId++
+    const meta = { space: dir, kind: typeof kind === 'string' ? kind : '터미널' } // 탭 저장 전에 앱이 꺼져도 다시 붙일 수 있게
+    // Finder에서 실행하면 PATH와 LANG이 비어 있으므로 로그인 셸로 띄우고 UTF-8을 보장한다.
+    const created = await (await ensureHost()).call('create', {
+      id, meta, file: shell, args: shellArgs(windows, shell, command),
+      cwd: cwd && fs.existsSync(cwd) ? cwd : dir,
+      env: { ...process.env, LANG: process.env.LANG || 'en_US.UTF-8', COLORTERM: 'truecolor',
+        // 플러그인이 쓴다. node가 따로 없어도 되도록 앱이면 Electron을 node로 실행한다.
+        MILLER_CODE_NODE: nodePath, MILLER_CODE_BOARDS: boardsDir, MILLER_CODE_TERMINAL: terminalName(id),
+        MILLER_CODE_EPICS: epicDir(dir), MILLER_CODE_EPIC: /^[\w-]+$/.test(epic ?? '') ? epic : '' },
+    })
+    id = created.id // 처음 버전의 호스트는 번호를 스스로 정한다
+    terminals.set(id, { pid: created.pid, meta })
+    if (resume) resuming.set(id, { session: { id: resume, cwd: cwd ?? dir }, until: Date.now() + 20000 })
+    events.emit('terminal:created', id, meta)
+    return id
+  }
+
+  // 다시 켠 뒤 살아 있는 터미널에 다시 붙는다. 화면을 되살릴 최근 출력을 돌려주고, 끝난 터미널이면 null
+  async function attachTerminal(id) {
+    if (!terminals.has(id)) return null
+    const replay = await (await ensureHost()).call('replay', { id })
+    return typeof replay === 'string' ? { data: replay } : replay // 처음 버전의 호스트는 크기 없이 출력만 준다
+  }
+
+  // ── 시스템 ──
+  let lastCpu = { idle: 0, total: 0 }
+  function usage() {
+    let idle = 0
+    let total = 0
+    for (const { times } of os.cpus()) {
+      idle += times.idle
+      total += times.user + times.nice + times.sys + times.idle + times.irq
+    }
+    const cpu = 1 - (idle - lastCpu.idle) / (total - lastCpu.total || 1)
+    lastCpu = { idle, total }
+    return { cpu, ...memoryUsage() }
+  }
+
+  // 요청 이름 -> 처리 함수. 데스크톱 IPC와 원격이 같은 이름을 쓴다.
+  const handlers = {
+    // 작업 공간 목록의 배지. 공간마다 그 폴더 세션들의 카드 수를 더한다.
+    'spaces:counts': (folders) => Promise.all(folders.map(async (dir) => {
+      const total = { decisions: 0, unread: 0 }
+      for (const session of await openSessions(dir, currentSessions(), {}).catch(() => [])) {
+        const count = countCards(session.id)
+        total.decisions += count.decisions
+        total.unread += count.unread
+      }
+      return total
+    })),
+    'sessions:list': sessionList,
+    'sessions:rename-session': renameSession,
+    // 탭에서 Claude가 돌고 있으면 세션 이름을 바꾸고 true를 돌려준다.
+    'sessions:rename': async (_dir, terminalId, name) => {
+      const session = currentSessions().get(terminalId)
+      if (!session) return false
+      writeName(namesFile, session.id, String(name), (await findSession(session))?.customTitle)
+      return true
+    },
+    ...Object.fromEntries(Object.entries(epicActions).map(([name, fn]) => [`epics:${name}`, fn])),
+
+    // ── 칸반보드 ── Claude를 켤 때 붙이는 플러그인이 카드를 만들고 옮긴다.
+    'board:load': (_dir, session) => readCards(boardsDir, session),
+    'board:move': (_dir, session, id, status, beforeId) => {
+      if (!Object.hasOwn(STATUSES, status)) throw new Error('알 수 없는 상태입니다')
+      changeCards(boardsDir, session, (cards) => {
+        const from = cards.findIndex((c) => c.id === id)
+        if (from < 0) return
+        const [card] = cards.splice(from, 1)
+        if (card.status !== status) card.read = status === 'done' // 사용자가 직접 완료로 옮긴 카드는 이미 아는 것이다
+        card.status = status
+        card.parked = status === 'waiting' // 사용자가 미뤄 둔 카드는 Claude에게 끝내라고 재촉하지 않는다
+        const before = cards.findIndex((c) => c.id === beforeId)
+        cards.splice(before < 0 ? cards.length : before, 0, card)
+      })
+    },
+    'board:read': (_dir, session, id) => changeCards(boardsDir, session, (cards) => {
+      const card = cards.find((c) => c.id === id)
+      if (card?.status === 'done') card.read = true
+    }),
+
+    // ── 파일 ──
+    'files:list': (dir, dirs) => (dir ? listDirs(dir, Array.isArray(dirs) ? dirs : ['']) : {}),
+    'files:read': (dir, file) => readText(dir, file).then((value) => ({ value, file: entryPath(dir, file) }), (err) => ({ error: err.code ? '파일을 읽지 못했습니다' : err.message })),
+    'files:create': (dir, parent, name, isFolder) => createEntry(dir, parent, name, isFolder).then(() => ({}), (err) => ({ error: err.message })),
+    'files:rename': (dir, file, name) => renameEntry(dir, file, name).catch((err) => ({ error: err.message })),
+    'files:duplicate': (dir, file) => duplicateEntry(dir, file).catch((err) => ({ error: err.message })),
+    'files:path': (dir, file) => entryPath(dir, file),
+    'files:trash': async (dir, file) => {
+      try {
+        const target = entryPath(dir, file)
+        await trash(target)
+        return { target }
+      } catch (err) {
+        console.error(err)
+        return { error: '삭제하지 못했습니다' }
+      }
+    },
+
+    // ── 텍스트 탭 ──
+    'document:read': (_dir, file) => readDocument(file).catch(() => null),
+    'document:save': async (_dir, { dir, name, ...options }) => {
+      try {
+        return await saveDocument({ ...options, file: options.file ?? documentPath(dir, name) })
+      } catch (err) {
+        if (err.code) console.error(err)
+        return { error: err.code ? '이 위치에 저장하지 못했습니다' : err.message }
+      }
+    },
+
+    git: runGit,
+
+    // ── 터미널 ──
+    'terminal:create': createTerminal,
+    'terminal:attach': attachTerminal,
+    'terminal:write': (id, data) => { hostSend('write', { id, data }) },
+    'terminal:resize': (id, cols, rows) => { hostSend('resize', { id, cols, rows }) },
+    'terminal:kill': (id) => { hostSend('kill', { id }) },
+
+    // ── 탭 ── states: 작업 폴더 -> { active, floatActive, floatOpen, tabs }
+    'tabs:load': (dir) => loadTabs(tabsDir, dir, terminals, new Set([...currentSessions().values()].map((s) => s.id))),
+    'tabs:save': (states) => {
+      const current = currentSessions()
+      for (const [target, { tabs, ...state }] of Object.entries(states)) {
+        saveTabs(tabsDir, target, { ...state, tabs: tabs.map(({ id, ...tab }) => ({ ...tab, session: current.get(id), terminal: terminals.has(id) ? id : undefined })) })
+      }
+    },
+
+    'system:usage': usage,
+  }
+
+  // 카드가 바뀌면 알린다(훅과 MCP 서버가 다른 프로세스에서 파일을 고친다).
+  function watchBoards() {
+    fs.mkdirSync(boardsDir, { recursive: true })
+    fs.watch(boardsDir, () => events.emit('boards:changed'))
+  }
+
+  return {
+    dataDir, boardsDir, pluginDir, events, handlers, terminals,
+    ensureHost, hostSend, killAll, killAllAndWait, currentSessions, epicActions, renameSession, runGit, watchBoards,
+  }
+}
+
+module.exports = { createCore, defaultDataDir, pluginDir }

@@ -33,4 +33,14 @@ type Api = {
 declare global {
   interface Window { millerCode: Api }
 }
-export const api = window.millerCode
+
+// 작업 공간에 딸린 요청은 첫 인자로 작업 폴더를 받는다. api는 지금 연 작업 공간을, apiIn(dir)은 그 공간을 채워 부른다.
+const SCOPED = ['listSessions', 'renameSession', 'renameSessionById', 'createTerminal', 'loadTabs', 'loadBoard', 'moveCard', 'markRead',
+  'listFiles', 'readFile', 'createFile', 'renameFile', 'duplicateFile', 'copyFilePath', 'revealFile', 'trashFile', 'readDocument', 'saveDocument', 'git', 'epics']
+const raw = window.millerCode
+const bind = (dir: () => string | null): Api => Object.fromEntries(Object.keys(raw).map((key) =>
+  [key, SCOPED.includes(key) ? (...args: unknown[]) => raw[key](dir(), ...args) : raw[key]])) as Api
+let current: string | null = null
+export const setCurrentSpace = (dir: string | null) => { current = dir }
+export const api = bind(() => current)
+export const apiIn = (dir: string) => bind(() => dir)
