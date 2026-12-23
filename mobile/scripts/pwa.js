@@ -37,6 +37,16 @@ html = html.replace(/<html lang="en">/, '<html lang="ko">').replace('</head>', `
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+// 홈 화면 앱의 상태 표시줄은 켤 때 한 번 정해진다. 다크면 화면을 노치 밑까지 깔고(흰 글자),
+// 라이트면 iOS가 밝은 막대에 검은 글자로 그리게 한다(black-translucent는 글자가 늘 흰색이라).
+(function () {
+  var saved = localStorage.getItem('theme')
+  var dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+  document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = dark ? 'black-translucent' : 'default'
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#1e2125' : '#f4f5f7'
+})()
+</script>
 <meta name="apple-mobile-web-app-title" content="Miller">
 <link rel="apple-touch-icon" href="${base}/apple-touch-icon.png">
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('${base}/sw.js', { scope: '${base}/' }).catch(() => {}))</script>
