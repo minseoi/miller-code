@@ -6,6 +6,9 @@
 //   node src/server.js unshare <폴더> 공유를 끈다
 //   node src/server.js list         공유한 작업 공간
 //   node src/server.js service      systemd 사용자 서비스로 등록한다(Linux)
+//   node src/server.js relay <주소>   릴레이를 쓴다(Tailscale 없는 기기용). relay off로 끈다
+//   node src/server.js pair         기기를 연결할 연결 코드를 만든다
+//   node src/server.js devices      연결한 기기 (revoke <이름|ID>로 연결을 끊는다)
 //
 // 서버를 꺼도 터미널은 터미널 호스트에서 계속 돈다. 다시 켜면 그대로 붙고,
 // 컴퓨터를 다시 켜 터미널이 사라졌으면 돌던 Claude 대화를 이어서 다시 연다.
@@ -15,18 +18,26 @@ const os = require('node:os')
 const path = require('node:path')
 const { createCore, defaultDataDir, lock } = require('./core')
 const { createHosting } = require('./hosting')
+const { relayFiles } = require('./relay-host')
 
 const dataDir = process.env.MILLER_CODE_DATA || defaultDataDir()
 const log = (...args) => console.log(new Date().toLocaleString('sv-SE'), ...args)
 
 function usage() {
-  console.log(`사용법: miller-server [start | share <폴더> | unshare <폴더> | list | service]
+  console.log(`사용법: miller-server [명령]
 
   start            서버를 켠다(기본)
   share <폴더>     작업 공간을 원격에 공유한다
   unshare <폴더>   공유를 끈다
   list             공유한 작업 공간을 보인다
   service          systemd 사용자 서비스로 등록하고 켠다(Linux)
+
+  relay <주소>     릴레이를 쓴다. 비밀값은 MILLER_RELAY_SECRET이나 입력으로 받는다
+  relay off        릴레이를 끈다
+  relay            릴레이 설정을 보인다
+  pair             기기를 연결할 연결 코드를 만든다(10분 동안 한 번)
+  devices          연결한 기기를 보인다
+  revoke <기기>    기기의 연결을 끊는다(이름이나 ID)
 
 데이터 폴더: ${dataDir} (MILLER_CODE_DATA로 바꾼다)`)
 }
@@ -43,6 +54,55 @@ function list() {
   const { shared } = createCore({ dataDir }).hostSettings()
   if (!shared.length) return console.log('공유한 작업 공간이 없습니다. miller-server share <폴더>로 공유하세요.')
   for (const dir of shared) console.log(`${fs.existsSync(dir) ? '  ' : '! '}${dir}`)
+}
+
+const ask = (question) => new Promise((resolve) => {
+  const rl = require('node:readline').createInterface({ input: process.stdin, output: process.stdout })
+  rl.question(question, (answer) => { rl.close(); resolve(answer.trim()) })
+})
+
+async function relay(url) {
+  const core = createCore({ dataDir })
+  if (!url) {
+    const config = core.hostSettings().relay
+    return console.log(config ? `릴레이: ${config.url}` : '릴레이를 쓰지 않습니다. miller-server relay <주소>로 켭니다.')
+  }
+  if (url === 'off') {
+    core.changeHost({ relay: null })
+    return console.log('릴레이를 껐습니다.')
+  }
+  if (!/^https?:\/\//.test(url)) throw new Error('릴레이 주소는 https://로 시작해야 합니다')
+  const secret = process.env.MILLER_RELAY_SECRET || await ask('릴레이 비밀값(MILLER_RELAY_SECRET): ')
+  if (!secret) throw new Error('비밀값이 필요합니다')
+  core.changeHost({ relay: { url: url.replace(/\/+$/, ''), secret } })
+  console.log(`릴레이를 씁니다: ${url}\n돌고 있는 서버는 바로 붙습니다. 기기를 연결하려면: miller-server pair`)
+}
+
+function pairCode() {
+  const config = createCore({ dataDir }).hostSettings().relay
+  if (!config) throw new Error('릴레이를 먼저 정하세요: miller-server relay <주소>')
+  const { code, expires } = relayFiles(dataDir).createCode(config.url)
+  console.log(`연결 코드 (${new Date(expires).toLocaleTimeString('sv-SE')}까지, 한 번만 쓸 수 있습니다):
+
+${code}
+
+휴대폰에서는 이 링크를 열면 바로 연결됩니다:
+${config.url}/pair#${code}
+
+다른 컴퓨터의 Miller Code에서는 작업 공간 + › 다른 컴퓨터의 작업 공간…에 붙여 넣습니다.`)
+}
+
+function devices() {
+  const list = relayFiles(dataDir).devices()
+  if (!list.length) return console.log('연결한 기기가 없습니다. miller-server pair로 연결 코드를 만드세요.')
+  const time = (t) => (t ? new Date(t).toLocaleString('sv-SE') : '-')
+  for (const d of list) console.log(`${d.name}\n  ID ${d.id}  연결 ${time(d.pairedAt)}  마지막 접속 ${time(d.lastSeen)}`)
+}
+
+function revoke(target) {
+  if (!target) return usage()
+  const device = relayFiles(dataDir).revoke(target)
+  console.log(`연결을 끊었습니다: ${device.name}`)
 }
 
 function service() {
@@ -78,7 +138,7 @@ async function start() {
   const holder = lock(dataDir)
   if (holder) throw new Error(`이 데이터 폴더를 다른 Miller Code(프로세스 ${holder})가 쓰고 있습니다. 데스크톱 앱을 끄고 다시 켜세요.`)
   const core = createCore({ dataDir, nodePath: process.execPath })
-  const hosting = createHosting(core)
+  const hosting = createHosting(core, { log, onPaired: (device) => log(`새 기기가 연결되었습니다: ${device.name}`) })
   await core.ensureHost()
   core.watchBoards()
   log(`데이터 폴더: ${dataDir}`)
@@ -103,11 +163,23 @@ async function start() {
   }
   await serve()
 
+  // 릴레이: 설정(host.json)이 바뀌면(miller-server relay) 다시 붙는다.
+  hosting.configureRelay()
+  let relayConfig = JSON.stringify(core.hostSettings().relay)
+  fs.watch(dataDir, (_event, file) => {
+    if (file !== 'host.json') return
+    const next = JSON.stringify(core.hostSettings().relay)
+    if (next === relayConfig) return
+    relayConfig = next
+    hosting.configureRelay()
+    if (!core.hostSettings().relay) log('릴레이를 껐습니다')
+  })
+
   // 꺼도 터미널은 남긴다(다시 켜면 붙는다). 끄기 전에 돌던 대화를 적어 둔다.
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => {
       save(core)
-      hosting.stop()
+      hosting.close()
       log('서버를 끕니다. 터미널은 계속 돕니다.')
       process.exit(0)
     })
@@ -148,7 +220,7 @@ async function restore(core) {
 }
 
 const [command = 'start', arg] = process.argv.slice(2)
-const commands = { start, share: () => share(arg, true), unshare: () => share(arg, false), list, service, help: usage, '--help': usage, '-h': usage }
+const commands = { start, share: () => share(arg, true), unshare: () => share(arg, false), list, service, relay: () => relay(arg), pair: pairCode, devices, revoke: () => revoke(arg), help: usage, '--help': usage, '-h': usage }
 if (!Object.hasOwn(commands, command)) {
   usage()
   process.exit(1)

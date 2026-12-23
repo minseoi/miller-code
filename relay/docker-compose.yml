@@ -1,0 +1,22 @@
+# VPS에서: .env에 MILLER_RELAY_SECRET과 MILLER_RELAY_DOMAIN을 적고 `docker compose up -d`.
+# Caddy가 도메인의 HTTPS 인증서를 자동으로 받는다(도메인의 DNS가 이 VPS를 가리켜야 한다).
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    environment:
+      MILLER_RELAY_SECRET: ${MILLER_RELAY_SECRET:?MILLER_RELAY_SECRET을 정하세요}
+      MILLER_RELAY_WEB: /web
+    volumes:
+      - ./web:/web:ro # 휴대폰 웹앱(mobile/dist를 복사해 둔다)
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      MILLER_RELAY_DOMAIN: ${MILLER_RELAY_DOMAIN:?MILLER_RELAY_DOMAIN을 정하세요}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+volumes:
+  caddy-data:

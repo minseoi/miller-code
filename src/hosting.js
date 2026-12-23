@@ -1,8 +1,10 @@
 // 원격 호스트: 이 컴퓨터의 작업 공간 중 공유한 것만 Tailscale 너머의 기기(휴대폰, 다른 컴퓨터의 Miller Code)에 연다.
 // 데스크톱 앱(main.js)과 헤드리스 서버(server.js)가 같이 쓴다. 전송과 인증은 remote.js가 맡는다.
+const crypto = require('node:crypto')
 const os = require('node:os')
 const path = require('node:path')
 const { PORT, startRemote } = require('./remote')
+const { createRelayHost } = require('./relay-host')
 
 // 원격 프로토콜 버전. 기기가 hello로 확인한다.
 const PROTOCOL = 2
@@ -38,7 +40,8 @@ const inside = (dir, file) => {
 }
 
 // onChanged()는 원격 기기가 무언가 바꿨을 때 불린다(이 컴퓨터의 창을 다시 그린다).
-function createHosting(core, { onChanged = () => {} } = {}) {
+// 기기는 두 길로 붙는다: Tailscale(remote.js)과 릴레이(relay-host.js). 붙은 뒤에는 똑같이 다룬다.
+function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRelayStatus = () => {}, log = () => {} } = {}) {
   let remote = null
   const clients = new Set() // { id, push, subs: 구독한 터미널 id 모음 }
 
@@ -123,25 +126,55 @@ function createHosting(core, { onChanged = () => {} } = {}) {
     return result
   }
 
+  // 붙은 기기의 연결({ send(text), close(), onmessage, onclose })을 받는다. 메시지는 { id, method, params } JSON이다.
+  function attach(channel, device = null) {
+    const client = { id: `remote-${crypto.randomUUID()}`, device, subs: new Set(), push: (message) => channel.send(JSON.stringify(message)) }
+    clients.add(client)
+    channel.onclose = () => {
+      clients.delete(client)
+      core.sizes.forgetClient(client.id)
+    }
+    channel.onmessage = async (text) => {
+      let message
+      try { message = JSON.parse(text) } catch { return }
+      const reply = (body) => channel.send(JSON.stringify({ id: message.id, ...body }))
+      try {
+        reply({ result: (await call(String(message.method), Array.isArray(message.params) ? message.params : [], client)) ?? null })
+      } catch (err) {
+        reply({ error: err.message })
+      }
+    }
+  }
+
+  const relay = createRelayHost({
+    dataDir: core.dataDir,
+    serve: attach,
+    direct: () => (remote?.served ? remote.url : null), // tailscale serve로 열려 있으면 기기가 Tailscale로 바로 붙어 본다
+    onPaired: (device) => { push(() => true, { event: 'notice', message: `새 기기가 연결되었습니다: ${device.name}` }); onPaired(device) },
+    onStatus: onRelayStatus,
+    log,
+  })
+  // 설정(host.json의 relay: { url, secret })대로 릴레이에 붙거나 끊는다.
+  const configureRelay = () => relay.configure(core.hostSettings().relay)
+
   return {
     PORT,
+    relay,
+    configureRelay,
     get running() { return !!remote },
     async start() {
       if (remote) return { url: remote.url, served: remote.served, port: PORT }
-      remote = await startRemote(call, {
-        opened: (client) => { client.subs = new Set(); clients.add(client) },
-        closed: (client) => {
-          clients.delete(client)
-          core.sizes.forgetClient(client.id)
-        },
-      })
+      remote = await startRemote(attach)
       return { url: remote.url, served: remote.served, port: PORT }
     },
     stop() {
+      remote?.close() // 끊긴 기기는 attach의 onclose가 정리한다
+      remote = null
+    },
+    close() {
       remote?.close()
       remote = null
-      for (const client of clients) core.sizes.forgetClient(client.id)
-      clients.clear()
+      relay.close()
     },
   }
 }

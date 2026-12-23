@@ -81,28 +81,18 @@ function peerUid(socket, tables = readTcpTables()) {
 // tailscaled(root)이나 이 컴퓨터 주인의 프로세스만 믿는다.
 const trustedUid = (uid) => uid === undefined || uid === 0 || uid === process.getuid?.()
 
-// call(method, params, client)는 원격 메서드를 실행한다. client.push로 그 기기에만 알림을 보낸다.
-// opened(client)와 closed(client)는 기기가 붙고 끊길 때 불린다. client.id는 연결마다 다르다.
-async function startRemote(call, { opened = () => {}, closed = () => {} } = {}) {
+// attach(channel)은 붙은 기기의 연결({ send(text), close(), onmessage, onclose })을 원격 서버(hosting.js)에 넘긴다.
+async function startRemote(attach) {
   const net = await tailnet()
   if (!net.login) throw new Error('Tailscale에 로그인되어 있지 않습니다')
   const allowed = (req) => trustedUid(peerUid(req.socket)) && req.headers['tailscale-user-login'] === net.login && (!req.headers.origin || sameTailnet(req.headers.origin, net.host))
   const server = http.createServer((req, res) => (allowed(req) ? serveFile(req, res) : res.writeHead(403).end()))
   const sockets = new WebSocketServer({ server, path: '/ws', maxPayload: 32 << 20, verifyClient: ({ req }) => allowed(req) })
   sockets.on('connection', (socket) => {
-    const client = { id: `remote-${crypto.randomUUID()}`, push: (message) => { if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message)) } }
-    opened(client)
-    socket.on('close', () => closed(client))
-    socket.on('message', async (data) => {
-      let message
-      try { message = JSON.parse(data) } catch { return }
-      const reply = (body) => { if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ id: message.id, ...body })) }
-      try {
-        reply({ result: (await call(String(message.method), Array.isArray(message.params) ? message.params : [], client)) ?? null })
-      } catch (err) {
-        reply({ error: err.message })
-      }
-    })
+    const channel = { send: (text) => { if (socket.readyState === socket.OPEN) socket.send(text) }, close: () => socket.close(), onmessage: null, onclose: null }
+    socket.on('message', (data) => channel.onmessage?.(String(data)))
+    socket.on('close', () => channel.onclose?.())
+    attach(channel)
   })
   await new Promise((done, fail) => server.once('error', (err) => fail(err.code === 'EADDRINUSE' ? new Error(`포트 ${PORT}을 다른 프로그램이 쓰고 있습니다`) : err)).listen(PORT, '127.0.0.1', done))
   return {

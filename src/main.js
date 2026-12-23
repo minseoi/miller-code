@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, clipboard, dialog, ipcMain, nativeTheme, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { createCore, lock, LOCAL } = require('./core')
@@ -35,7 +35,9 @@ core.events.on('terminal:resize', (id, cols, rows) => send('terminal:resize', id
 core.events.on('boards:changed', () => send('boards:changed'))
 
 // ── 원격 작업 공간 ── 다른 컴퓨터(호스트)의 공유한 작업 공간. 폴더는 'miller://호스트/폴더', 터미널은 'miller://호스트#번호'로 온다.
-const hosts = createHosts(send)
+// 다른 기기가 새로 연결되었다는 호스트의 알림은 OS 알림으로 띄운다.
+const hosts = createHosts((channel, ...args) => (channel === 'hosts:notice' ? notify(args[1]) : send(channel, ...args)), { dataDir: userData })
+const notify = (body) => { if (Notification.isSupported()) new Notification({ title: 'Miller Code', body }).show() }
 
 // 작업 폴더를 첫 인자로 받는 요청과 터미널 번호를 첫 인자로 받는 요청. 원격이면 그 호스트로 보낸다.
 const SPACE_CHANNELS = new Set([
@@ -136,6 +138,11 @@ handle('hosts:spaces', async (host) => {
   return shared.map((s) => ({ path: spaceKey(conn.host, s.path), name: s.name, host: conn.name ?? conn.host }))
 })
 handle('hosts:status', () => hosts.status())
+// 연결 코드로 다른 컴퓨터를 등록한다(릴레이를 거친다). 그 호스트의 공유 작업 공간을 돌려준다.
+handle('hosts:pair', async (code) => {
+  const { host } = await hosts.pair(String(code))
+  return host
+})
 
 // ── 테마 ──
 // 설정의 테마(system/dark/light)를 nativeTheme으로 정하면 화면의 CSS(prefers-color-scheme)가 따른다.
@@ -272,6 +279,7 @@ app.whenReady().then(async () => {
   app.dock?.setIcon(path.join(__dirname, '../assets/icon.png')) // 패키징 전에는 Electron 기본 아이콘이 Dock에 나온다
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu))
   core.watchBoards()
+  hosting.configureRelay()
   createWindow()
   for (const dir of [__dirname, core.pluginDir]) {
     fs.watch(dir, { recursive: true }, (_e, file) => { if (/\.(js|css|html|json)$/.test(file ?? '')) send('code:changed') })
@@ -285,10 +293,28 @@ app.on('will-quit', async (e) => {
   await core.killAllAndWait()
   app.quit()
 })
-app.on('before-quit', () => { quitting = true; hosting.stop(); hosts.close() })
+app.on('before-quit', () => { quitting = true; hosting.close(); hosts.close() })
 
 // ── 원격 ── 공유한 작업 공간을 휴대폰과 다른 컴퓨터에 연다.
-const hosting = createHosting(core, { onChanged: () => send('boards:changed') })
+const hosting = createHosting(core, {
+  onChanged: () => send('boards:changed'),
+  onPaired: (device) => notify(`새 기기가 연결되었습니다: ${device.name}`),
+  onRelayStatus: (status) => send('relay:status', status),
+  log: (message) => console.log(message),
+})
+// 릴레이: Tailscale 없는 기기가 이 컴퓨터에 붙는 길. 기기는 연결 코드로 등록한다.
+const relayInfo = () => ({ ...hosting.relay.status(), url: core.hostSettings().relay?.url ?? '', hasSecret: !!core.hostSettings().relay?.secret, devices: hosting.relay.devices() })
+handle('relay:get', () => relayInfo())
+handle('relay:set', (config) => {
+  const url = String(config?.url ?? '').trim().replace(/\/+$/, '')
+  if (url && !/^https?:\/\//.test(url)) throw new Error('릴레이 주소는 https://로 시작해야 합니다')
+  const secret = config?.secret === undefined ? core.hostSettings().relay?.secret : String(config.secret).trim()
+  core.changeHost({ relay: url ? { url, secret } : null })
+  hosting.configureRelay()
+  return relayInfo()
+})
+handle('relay:code', () => hosting.relay.createCode())
+handle('relay:revoke', (id) => { hosting.relay.revoke(String(id)); return relayInfo() })
 handle('remote:set', async (enabled) => {
   core.changeHost({ remote: !!enabled })
   if (!enabled) return void hosting.stop()

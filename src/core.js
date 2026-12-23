@@ -103,12 +103,12 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   function hostSettings() {
     let saved = {}
     try { saved = JSON.parse(fs.readFileSync(hostFile, 'utf8')) } catch {}
-    return { claudeProgram: 'claude', shared: [], remote: false, ...saved }
+    return { claudeProgram: 'claude', shared: [], remote: false, relay: null, ...saved }
   }
   function changeHost(change) {
     const next = { ...hostSettings(), ...change }
     fs.mkdirSync(dataDir, { recursive: true })
-    fs.writeFileSync(`${hostFile}.tmp`, JSON.stringify(next, null, 2))
+    fs.writeFileSync(`${hostFile}.tmp`, JSON.stringify(next, null, 2), { mode: 0o600 }) // 릴레이 비밀값이 들어 있다
     fs.renameSync(`${hostFile}.tmp`, hostFile)
     events.emit('host:changed', next)
     return next
@@ -507,7 +507,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     'system:usage': usage,
 
     'host:get': hostSettings,
-    'host:set': (change) => changeHost(Object.fromEntries(Object.entries(change ?? {}).filter(([key]) => ['claudeProgram', 'remote'].includes(key)))),
+    'host:set': (change) => changeHost(Object.fromEntries(Object.entries(change ?? {}).filter(([key]) => ['claudeProgram', 'remote', 'relay'].includes(key)))),
     'host:share': share,
   }
 

@@ -1,0 +1,12 @@
+{
+  "name": "miller-code-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Miller Code 릴레이: Tailscale 없는 기기를 집 서버에 잇는다. 내용은 종단 간 암호화되어 릴레이가 읽지 못한다.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "tweetnacl": "1.0.3",
+    "ws": "^8.18.0"
+  }
+}
