@@ -12,7 +12,7 @@ const SPACE_METHODS = new Set([
   'sessions:list', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
   'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc',
   'board:load', 'board:move', 'board:read', 'board:answer',
-  'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash',
+  'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash', 'files:upload',
   'document:read', 'document:save', 'git', 'terminal:create',
 ])
 // 터미널 번호를 첫 인자로 받는 요청. 공유한 공간의 터미널만 받는다.

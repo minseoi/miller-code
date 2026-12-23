@@ -443,6 +443,17 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     'files:rename': (dir, file, name) => renameEntry(dir, file, name).catch((err) => ({ error: err.message })),
     'files:duplicate': (dir, file) => duplicateEntry(dir, file).catch((err) => ({ error: err.message })),
     'files:path': (dir, file) => entryPath(dir, file),
+    // 다른 컴퓨터에서 붙여 넣은 이미지. 이 컴퓨터의 임시 폴더에 두고 경로를 돌려준다(Claude에 경로로 붙인다).
+    'files:upload': async (_dir, base64, ext = 'png') => {
+      if (typeof base64 !== 'string' || !/^[a-z0-9]{1,5}$/i.test(ext)) throw new Error('잘못된 파일입니다')
+      const data = Buffer.from(base64, 'base64')
+      if (!data.length || data.length > 20 * 1024 * 1024) throw new Error('20MB보다 큰 파일은 붙여 넣을 수 없습니다')
+      const dir = path.join(os.tmpdir(), `miller-code-images-${os.userInfo().uid}`)
+      await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 })
+      const file = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomUUID().slice(0, 6)}.${ext.toLowerCase()}`)
+      await fs.promises.writeFile(file, data, { mode: 0o600 })
+      return file
+    },
     'files:trash': async (dir, file) => {
       try {
         const target = entryPath(dir, file)

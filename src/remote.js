@@ -72,7 +72,7 @@ async function startRemote(call, { opened = () => {}, closed = () => {} } = {}) 
   if (!net.login) throw new Error('Tailscale에 로그인되어 있지 않습니다')
   const allowed = (req) => req.headers['tailscale-user-login'] === net.login && (!req.headers.origin || sameTailnet(req.headers.origin, net.host))
   const server = http.createServer((req, res) => (allowed(req) ? serveFile(req, res) : res.writeHead(403).end()))
-  const sockets = new WebSocketServer({ server, path: '/ws', maxPayload: 1 << 20, verifyClient: ({ req }) => allowed(req) })
+  const sockets = new WebSocketServer({ server, path: '/ws', maxPayload: 32 << 20, verifyClient: ({ req }) => allowed(req) })
   sockets.on('connection', (socket) => {
     const client = { id: `remote-${crypto.randomUUID()}`, push: (message) => { if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message)) } }
     opened(client)

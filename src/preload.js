@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('millerCode', {
   openSession: (dir, session) => ipcRenderer.invoke('sessions:open', dir, session), // 원격 공간: 호스트의 Claude 프로그램으로 이어 연다
   newSession: (dir, epic) => ipcRenderer.invoke('sessions:new', dir, epic),
   detachTerminal: (id) => ipcRenderer.invoke('terminal:detach', id),
+  uploadFile: (dir, base64, ext) => ipcRenderer.invoke('files:upload', dir, base64, ext),
+  readClipboard: () => ipcRenderer.invoke('clipboard:read'),
   attachTerminal: (id) => ipcRenderer.invoke('terminal:attach', id),
   loadTabs: (dir) => ipcRenderer.invoke('tabs:load', dir),
   saveTabs: (states) => ipcRenderer.send('tabs:save', states),

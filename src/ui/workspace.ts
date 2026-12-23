@@ -123,6 +123,13 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
   const serialize = new SerializeAddon.SerializeAddon()
   term.loadAddon(serialize)
   term.onData((data: string) => api.write(id, data))
+  // 원격 터미널의 Claude는 그 컴퓨터의 클립보드를 읽는다. 붙여 넣는 이미지는 그 컴퓨터로 올리고 경로를 붙인다.
+  if (remote) term.attachCustomKeyEventHandler((e: KeyboardEvent) => {
+    if (e.type !== 'keydown' || e.key.toLowerCase() !== 'v' || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey)) return true
+    e.preventDefault()
+    pasteRemote(id, folder, term)
+    return false
+  })
   const t = addTab(id, { area, folder, kind, name: numberedName(kind, name), command, content: null, term, fit, serialize })
   if (replay?.cols && replay.rows) t.pty = { cols: replay.cols, rows: replay.rows }
   attaching.delete(id)
@@ -164,6 +171,17 @@ export const newClaude = (epic?: string, resume?: string) => {
   // Claude가 세션을 등록하는 데 1~2초 걸리니, 5초 주기를 기다리지 않고 목록을 한 번 더 읽는다.
   setTimeout(refreshSessions, 2000)
   return newTab({ kind: 'Claude', epic, resume, claude: true, command: /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program })
+}
+
+async function pasteRemote(id: TabId, folder: string, term: any) {
+  const { image, text } = await api.readClipboard()
+  if (!image) return text && term.paste(text)
+  try {
+    const file: string = await apiIn(folder).uploadFile(image, 'png')
+    term.paste(`${/\s/.test(file) ? `'${file}'` : file} `)
+  } catch (err) {
+    console.error(err)
+  }
 }
 
 // 붙는 중인 터미널(attach)의 출력. 탭을 등록하기 전에 오면 모았다가 등록하며 잇는다.

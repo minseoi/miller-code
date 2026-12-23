@@ -42,7 +42,7 @@ const SPACE_CHANNELS = new Set([
   'sessions:list', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
   'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc',
   'board:load', 'board:move', 'board:read', 'board:answer',
-  'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash',
+  'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash', 'files:upload',
   'document:read', 'document:save', 'git', 'terminal:create', 'tabs:load',
 ])
 const TERMINAL_CHANNELS = new Set(['terminal:attach', 'terminal:write', 'terminal:resize', 'terminal:kill', 'terminal:claim', 'terminal:size'])
@@ -194,6 +194,13 @@ handle('folder:open', async (recent) => {
   return { path: resolved, name: path.basename(resolved) || resolved }
 })
 
+// 원격 터미널에 붙여 넣기: 이미지가 있으면 PNG(base64)를, 없으면 글을 준다.
+handle('clipboard:read', async () => {
+  for (const item of await clipboard.read()) {
+    if (item.types.includes('image/png')) return { image: Buffer.from(await (await item.getType('image/png')).arrayBuffer()).toString('base64') }
+  }
+  return { text: await clipboard.readText() }
+})
 handle('files:copy-path', async (dir, file) => clipboard.writeText(await route('files:path', [dir, file])))
 handle('files:reveal', (dir, file) => {
   if (isRemote(dir)) throw new Error('다른 컴퓨터의 파일은 Finder에서 열 수 없습니다')
