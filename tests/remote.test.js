@@ -1,7 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const { createSizes } = require('../src/screens')
-const { sameTailnet, peerUid } = require('../src/remote')
+const { sameTailnet, peerUid, WEB_APPS } = require('../src/remote')
 
 test('터미널 크기는 마지막으로 입력한 기기를 따르고, 되찾으면 그 기기의 크기로 돌아간다', () => {
   const applied = []
@@ -39,6 +39,7 @@ test('같은 tailnet의 https 주소에서 연 페이지만 받는다', () => {
   assert.ok(!sameTailnet('https://a.b.tail1234.ts.net', host))
   assert.ok(!sameTailnet('https://phone.tail9999.ts.net', host))
   assert.ok(!sameTailnet('garbage', host))
+  assert.deepStrictEqual(WEB_APPS, ['https://minseoi.github.io']) // GitHub Pages 웹앱은 startRemote에서 따로 받는다
 })
 
 test('127.0.0.1 연결을 연 프로세스의 uid를 /proc/net/tcp에서 찾는다', () => {

@@ -9,6 +9,8 @@ const { WebSocketServer } = require('ws')
 
 const PORT = Number(process.env.MILLER_CODE_PORT) || 6780 // 한 맥에서 둘을 띄울 때(테스트 등) 바꾼다
 const WEB_DIR = path.join(__dirname, '../mobile/dist')
+// GitHub Pages에 올린 휴대폰 웹앱. 포크해서 다른 곳에 올렸으면 MILLER_CODE_WEB_ORIGINS(쉼표로 여럿)에 적는다.
+const WEB_APPS = (process.env.MILLER_CODE_WEB_ORIGINS || 'https://minseoi.github.io').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean)
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2' }
 const TAILSCALE = ['/Applications/Tailscale.app/Contents/MacOS/Tailscale', '/usr/local/bin/tailscale', '/opt/homebrew/bin/tailscale', '/usr/bin/tailscale', '/usr/sbin/tailscale']
 const onPath = () => (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, 'tailscale'))
@@ -72,7 +74,7 @@ function gzipped(file, body) {
   return zipCache.get(key)
 }
 
-// 같은 tailnet의 다른 컴퓨터가 내려준 웹앱이면 받는다(휴대폰 웹앱이 여러 컴퓨터에 붙는다).
+// 같은 tailnet의 다른 컴퓨터가 내려준 웹앱이나 GitHub Pages의 웹앱이면 받는다(휴대폰 웹앱이 여러 컴퓨터에 붙는다).
 // 다른 사이트의 페이지가 휴대폰 브라우저에서 몰래 접속하지 못하게, 브라우저면 tailnet 주소에서 연 페이지만 받는다.
 function sameTailnet(origin, host) {
   const suffix = host.slice(host.indexOf('.'))
@@ -104,7 +106,7 @@ const trustedUid = (uid) => uid === undefined || uid === 0 || uid === process.ge
 async function startRemote(attach) {
   const net = await tailnet()
   if (!net.login) throw new Error('Tailscale에 로그인되어 있지 않습니다')
-  const allowed = (req) => trustedUid(peerUid(req.socket)) && req.headers['tailscale-user-login'] === net.login && (!req.headers.origin || sameTailnet(req.headers.origin, net.host))
+  const allowed = (req) => trustedUid(peerUid(req.socket)) && req.headers['tailscale-user-login'] === net.login && (!req.headers.origin || sameTailnet(req.headers.origin, net.host) || WEB_APPS.includes(req.headers.origin))
   const server = http.createServer((req, res) => (allowed(req) ? serveFile(req, res) : res.writeHead(403).end()))
   const sockets = new WebSocketServer({ server, path: '/ws', maxPayload: 32 << 20, verifyClient: ({ req }) => allowed(req) })
   sockets.on('connection', (socket) => {
@@ -143,4 +145,4 @@ async function peers() {
     .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
 }
 
-module.exports = { PORT, startRemote, serveCommand, sameTailnet, peers, peerUid }
+module.exports = { PORT, WEB_APPS, startRemote, serveCommand, sameTailnet, peers, peerUid }
