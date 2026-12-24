@@ -141,8 +141,8 @@ function SessionRow({ session, host, space, onMenu }: { session: Session; host: 
       <Link href={{ pathname: '/[session]', params: { session: session.id, title: session.title, host, space } }} asChild>
         <Pressable style={styles.sessionBody} onLongPress={onMenu}>
           <Text style={styles.title} numberOfLines={2}>{session.title}</Text>
-          <View style={[styles.info, !(session.working || session.decisions || session.unread) && styles.empty]}>
-            {session.working > 0 && <Text style={styles.working}>{session.working}개 작업중...</Text>}
+          <View style={styles.info}>
+            <Text style={styles.working}>{session.working > 0 ? `${session.working}개 작업중...` : '휴식중...'}</Text>
             {session.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent }]}>결정 필요: {session.decisions}</Text>}
             {session.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>완료된 작업: {session.unread}</Text>}
           </View>
@@ -177,7 +177,6 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   decision: { borderWidth: 1, borderColor: color.accent },
   title: { fontSize: 16, color: color.text },
   info: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  empty: { display: 'none' },
   working: { fontSize: 12, color: color.muted },
   circle: { minWidth: 20, paddingHorizontal: 6, borderRadius: 10, lineHeight: 20, textAlign: 'center', fontSize: 12, fontWeight: '600', color: color.bg, overflow: 'hidden' },
 })
