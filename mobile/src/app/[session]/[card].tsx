@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { type Card, type Question, STATUSES, call, cardNumber, cardQuestions, useRemote } from '../../remote'
+import { Markdown } from '../../components/markdown'
 import { type Colors, useStyles } from '../../theme'
 
 export default function CardDetail() {
@@ -42,7 +43,7 @@ export default function CardDetail() {
       )}
       {!!card.question && !deciding && <Section title="결정할 것"><Text style={styles.text}>{card.question}</Text></Section>}
       {!!card.answer && <Section title="결정한 내용"><Text style={styles.text} selectable>{card.answer}</Text></Section>}
-      {!!card.result && <Section title="결과"><Text style={styles.text} selectable>{card.result}</Text></Section>}
+      {!!card.result && <Section title="결과"><Markdown text={card.result} /></Section>}
       {!!card.steps?.length && (
         <Section title="할 일">
           {card.steps.map((s, i) => <Text key={i} style={[styles.text, s.done && styles.doneStep]}>{s.done ? '✓ ' : '○ '}{s.text}</Text>)}
