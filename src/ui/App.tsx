@@ -4,9 +4,9 @@ import { api } from './api'
 import { Dialogs, openSettings } from './dialogs'
 import { Sidebar } from './left/Sidebar'
 import { RightSidebar, ToggleRight } from './right/RightSidebar'
-import { Float, OpenFloat, Panes, TabBar, TabMenu, TextBars } from './Tabs'
+import { Float, OpenFloat, Panes, TabBar, TabMenu, TextBars, WebBars } from './Tabs'
 import {
-  activeId, areas, confirmClose, newClaude, newTab, newText, folder, openFolder, recentFolders, saveText, tabs, useWorkspace,
+  activeId, areas, confirmClose, newClaude, newTab, newText, newWeb, folder, openFolder, recentFolders, saveText, tabs, useWorkspace,
 } from './workspace'
 
 api.onCommand((name: string) => {
@@ -65,6 +65,7 @@ function NewMenu() {
       <button id="new-terminal" onClick={(e) => run(e, () => newTab())}>터미널</button>
       <button id="new-claude" onClick={(e) => run(e, () => newClaude())}>Claude</button>
       <button id="new-text" onClick={(e) => run(e, () => newText())}>텍스트</button>
+      <button id="new-web" title="개발 서버 같은 웹 페이지를 탭으로 엽니다" onClick={(e) => run(e, () => newWeb())}>웹</button>
     </div>
   )
 }
@@ -111,6 +112,7 @@ export function App() {
       <Float />
       <TabMenu />
       <TextBars />
+      <WebBars />
       <Icons />
       <Dialogs />
     </>

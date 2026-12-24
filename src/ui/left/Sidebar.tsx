@@ -29,6 +29,36 @@ function mirrorTitle(m: MirrorStatus) {
   return `이 컴퓨터의 복사본: ${m.dir}\n${state}${m.error ? `\n${m.error}` : ''}`
 }
 
+// 원격 공간의 복사본 동기화 켜고 끄기. 꺼짐은 흐린 아이콘, 켜짐은 상태 색(맞음·맞추는 중·끊김/오류)으로 보인다.
+// 끄면 맞추기만 멈추고 받아 둔 파일은 남는다. 다시 켜면 같은 폴더를 이어 쓴다.
+function MirrorToggle({ space, status, hostName }: { space: Space; status?: MirrorStatus; hostName?: string }) {
+  const on = !!status
+  const title = on ? `${mirrorTitle(status)}\n누르면 동기화를 끕니다(받아 둔 파일은 남습니다)` : '복사본 동기화 꺼짐\n누르면 이 컴퓨터의 ~/Miller 아래에 파일을 받아 두고 호스트를 따라 맞춥니다'
+  const toggle = (e: React.SyntheticEvent) => {
+    e.preventDefault()
+    e.stopPropagation() // 작업 공간 버튼 안이라 공간 열기로 번지지 않게 한다
+    if (on) api.disableMirror(space.path)
+    else api.enableMirror(space.path, hostName).catch(console.error)
+  }
+  return (
+    <span
+      className={`space-mirror ${on ? status.state : 'off'}`}
+      role="switch"
+      aria-checked={on}
+      tabIndex={0}
+      title={title}
+      aria-label={`복사본 동기화. ${title}`}
+      onClick={toggle}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggle(e) }}
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M21 12a9 9 0 0 0-15-6.7L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7" /><path d="M21 21v-5h-5" />
+        {!on && <path d="M4 20 20 4" />}
+      </svg>
+    </span>
+  )
+}
+
 function Spaces() {
   const { spaces, counts, shared, hosts, mirrors } = useStore()
   const addMenu = useRef<HTMLDivElement>(null)
@@ -76,17 +106,24 @@ function Spaces() {
             >
               <span className="space-name">{space.name}</span>
               {isRemote(space.path) && <span className="space-host" title={host?.via === 'relay' ? '다른 컴퓨터의 작업 공간 (릴레이로 연결, 종단 간 암호화)' : host?.via === 'direct' ? '다른 컴퓨터의 작업 공간 (Tailscale로 연결)' : '다른 컴퓨터의 작업 공간'}>@{space.host ?? hostOf(space.path).split('.')[0]}</span>}
-              {mirrors[space.path] && <span className={`space-mirror ${mirrors[space.path].state}`} title={mirrorTitle(mirrors[space.path])} aria-label={mirrorTitle(mirrors[space.path])}>⇣</span>}
+              {isRemote(space.path) && <MirrorToggle space={space} status={mirrors[space.path]} hostName={space.host ?? hosts[hostOf(space.path)]?.name} />}
               {shared.includes(space.path) && <span className="space-shared" title="원격에 공유 중" aria-label="원격에 공유 중">⇅</span>}
               {!!counts[space.path]?.decisions && <span className="dot decision" title="결정 필요">{counts[space.path].decisions}</span>}
               {!!counts[space.path]?.unread && <span className="dot done" title="안 읽은 완료">{counts[space.path].unread}</span>}
             </button>
+            {mirrors[space.path]?.state === 'error' && (
+              <div className="space-error" role="alert">
+                <p>복사본을 맞추지 못했습니다. {mirrors[space.path].error}</p>
+                <button onClick={() => api.syncMirror(space.path)}>다시 시도</button>
+              </div>
+            )}
           </li>
           )
         })}
       </ul>
       {createPortal(
         <div id="space-menu" className="menu" popover="auto" ref={menu}>
+          {target && !isRemote(target.path) && <button id="space-reveal" onClick={() => { menu.current!.hidePopover(); api.revealSpace(target.path).catch(console.error) }}>{navigator.platform.startsWith('Mac') ? 'Finder에서 보기' : '폴더 열기'}</button>}
           {target && !isRemote(target.path) && <button id="space-share" onClick={() => { menu.current!.hidePopover(); toggleShare(target) }}>{shared.includes(target.path) ? '원격 공유 끄기' : '원격 공유'}</button>}
           {target && isRemote(target.path) && (mirrors[target.path] ? <>
             <button id="mirror-terminal" onClick={async () => {

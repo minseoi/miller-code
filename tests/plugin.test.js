@@ -185,3 +185,19 @@ test('완료 카드에서 보낸 추가 작업은 원래 카드와 이어진 새
   assert.match(say('#9 추가 작업: 뭔가'), /this message is card c3/)
   assert.equal(readCards(dir, 's1')[2].parent, undefined)
 })
+
+test('open_web_tab은 Miller Code가 집어 갈 웹 탭 요청 파일을 남긴다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  const call = (args) => JSON.parse(spawnSync(process.execPath, [path.join(__dirname, '../plugin/server.js')], {
+    input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'open_web_tab', arguments: args } })}\n`,
+    encoding: 'utf8', env: { ...process.env, MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: '7' },
+  }).stdout).result
+  assert.match(call({ url: 'http://localhost:8099', mobile: true }).content[0].text, /web tab/)
+  const files = fs.readdirSync(dir)
+  assert.equal(files.length, 1)
+  assert.match(files[0], /^web-open-7-\d+\.webopen$/)
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, files[0]), 'utf8')), { terminal: '7', url: 'http://localhost:8099', mobile: true })
+  assert.equal(call({ url: 'file:///etc/passwd' }).isError, true)
+  assert.equal(fs.readdirSync(dir).length, 1)
+})

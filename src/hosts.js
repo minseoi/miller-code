@@ -300,10 +300,26 @@ function createHosts(send, { dataDir }) {
     return connections.get(host)
   }
 
+  // 호스트에서 Claude가 연 localhost 주소는 이 컴퓨터의 localhost가 아니다. 호스트의 Tailscale 이름으로 바꾼다(포트는 그대로, http).
+  // 릴레이로만 붙는 호스트는 닿을 길이 없으니 그대로 두고, 웹 탭이 못 연다고 알린다.
+  function hostUrl(host, raw) {
+    try {
+      const url = new URL(raw)
+      if (!/^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(url.hostname)) return url.href
+      const direct = host.startsWith('relay:') ? paired.get(host)?.direct : /^[a-z]+:\/\//i.test(host) ? host : `https://${host}`
+      if (!direct) return url.href
+      url.hostname = new URL(direct).hostname
+      return url.href
+    } catch {
+      return raw
+    }
+  }
+
   function onEvent(host, message) {
     const key = message.terminal === undefined ? null : terminalKey(host, message.terminal)
     if (message.event === 'changed') return send('boards:changed')
     if (message.event === 'notice') return send('hosts:notice', host, message.message)
+    if (message.event === 'web') return send('web:open', key, { url: hostUrl(host, message.url), mobile: message.mobile === true })
     if (message.event === 'created') return send('terminal:created', key, { ...message.meta, space: spaceKey(host, message.meta.space) })
     const sub = subs.get(key)
     if (!sub) return

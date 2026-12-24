@@ -55,6 +55,9 @@ contextBridge.exposeInMainWorld('millerCode', {
   disableMirror: (key) => ipcRenderer.invoke('mirror:disable', key),
   syncMirror: (key) => ipcRenderer.invoke('mirror:sync', key),
   revealMirror: (key) => ipcRenderer.invoke('mirror:reveal', key),
+  revealSpace: (dir) => ipcRenderer.invoke('space:reveal', dir),
+  webMobile: (id, on, height) => ipcRenderer.invoke('web:mobile', id, on, height),
+  webDevTools: (id) => ipcRenderer.invoke('web:devtools', id),
   mirrorTerminal: (key) => ipcRenderer.invoke('mirror:terminal', key), // 복사본 폴더의 로컬 터미널 번호
   onMirrorStatus: on('mirror:status'),
   pairHost: (code) => ipcRenderer.invoke('hosts:pair', code),
@@ -64,6 +67,7 @@ contextBridge.exposeInMainWorld('millerCode', {
   revokeDevice: (id) => ipcRenderer.invoke('relay:revoke', id),
   onRelayStatus: on('relay:status'),
   onBoardsChanged: on('boards:changed'),
+  onWebOpen: on('web:open'), // Claude가 연 웹 탭: (터미널, { url, mobile })
   onData: on('terminal:data'),
   onExit: on('terminal:exit'),
   onCreated: on('terminal:created'),

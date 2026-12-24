@@ -78,6 +78,7 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
   // 만든 기기는 돌려받은 번호로 탭을 연다. 나머지 기기에 알린다.
   core.events.on('terminal:created', (id, meta, creator) => { if (core.isShared(meta.space)) push((c) => c.id !== creator, { event: 'created', terminal: id, meta }) })
   core.events.on('boards:changed', () => broadcast('changed'))
+  core.events.on('web:open', (id, request) => push((c) => c.subs.has(id), { event: 'web', terminal: id, ...request }))
   core.events.on('host:changed', () => broadcast('changed'))
 
   async function subscribe(client, id) {

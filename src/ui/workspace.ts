@@ -45,6 +45,9 @@ export type Tab = {
   pane: HTMLDivElement
   wanted?: Size // 이 창에 맞는 터미널 크기
   pty?: Size // 터미널의 실제 크기. 다른 기기가 마지막으로 입력했으면 그 기기의 크기다
+  url?: string // 웹 탭: 지금 주소
+  mobile?: boolean // 웹 탭: 휴대폰처럼 보기
+  loadError?: string // 웹 탭: 페이지를 못 열었을 때
 }
 type Size = { cols: number; rows: number }
 export const tabs = new Map<TabId, Tab>()
@@ -260,6 +263,7 @@ let closingId: TabId | null = null
 export async function confirmClose(id: TabId | null) {
   const t = id === null ? null : tabs.get(id)
   if (!t || document.querySelector('dialog[open]')) return
+  if (isWeb(t)) return removeTab(id!)
   const text = t.saved !== undefined
   closingId = id
   const ok = (text && !isDirty(t)) || await ask(`‘${tabTitle(t)}’ 탭을 닫을까요?`, text ? '저장하지 않은 내용이 사라집니다.' : '이 터미널에서 실행 중인 작업이 종료됩니다.', '닫기')
@@ -323,6 +327,84 @@ export function newText({ folder = currentFolder!, name, content = '', file = nu
   t.dirty = isDirty(t)
   activate(id)
   return id
+}
+
+// ── 웹 탭 ──
+// <webview>로 띄운다. 페이지는 이 앱과 다른 저장소(partition)에서 샌드박스로 돌고, 앱의 api에 닿지 않는다(main.js가 막는다).
+export const WEB_KIND = '웹'
+export const isWeb = (t: Tab) => t.kind === WEB_KIND
+// 'localhost:8099'처럼 적어도 열리게 맞춘다. 로컬 주소는 http, 그 밖은 https.
+export function webAddress(input: string) {
+  const text = input.trim()
+  if (/^https?:\/\//i.test(text)) return text
+  return `${/^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(text) ? 'http' : 'https'}://${text}`
+}
+type NewWeb = { folder?: string; name?: string; url?: string; mobile?: boolean; area?: Area }
+export function newWeb({ folder = currentFolder!, name, url = 'http://localhost:8099', mobile = false, area = 'main' }: NewWeb = {}) {
+  const id = `web-${crypto.randomUUID()}`
+  const t = addTab(id, { area, folder, kind: WEB_KIND, name: numberedName(WEB_KIND, name), url: webAddress(url), mobile, term: null })
+  t.pane.classList.add('web')
+  const bar = document.createElement('div') // 주소창은 React가 그린다(WebBars)
+  bar.className = 'web-bar'
+  const body = document.createElement('div')
+  body.className = 'web-body'
+  const view = document.createElement('webview') as any
+  view.setAttribute('partition', 'persist:web-tab')
+  view.setAttribute('src', t.url!)
+  body.append(view)
+  t.pane.append(bar, body)
+  const moved = (e: any) => { if (e.isMainFrame !== false) { t.url = e.url; delete t.loadError; changed() } }
+  view.addEventListener('did-navigate', moved)
+  view.addEventListener('did-navigate-in-page', moved)
+  view.addEventListener('did-fail-load', (e: any) => {
+    if (!e.isMainFrame || e.errorCode === -3) return // -3: 다른 주소로 옮기느라 멈춘 것
+    t.loadError = `${e.validatedURL}을(를) 열지 못했습니다 (${e.errorDescription || e.errorCode}). 개발 서버가 켜져 있는지 확인하세요.`
+    changed()
+  })
+  view.addEventListener('dom-ready', () => { if (t.mobile) setWebMobile(id, true) }, { once: true })
+  t.term = { view, focus: () => view.focus(), dispose: () => view.remove() }
+  body.classList.toggle('mobile', mobile)
+  activate(id)
+  return id
+}
+// Claude가 터미널에서 웹 탭을 열어 달라고 했다. 그 터미널이 든 작업 공간에 연다. 그 터미널을 이 창에서 안 보고 있으면 지금 공간에 연다.
+api.onWebOpen((terminal: TabId, { url, mobile }: { url: string; mobile: boolean }) => {
+  const owner = tabs.get(terminal)
+  const space = owner?.folder ?? currentFolder
+  if (!space) return
+  const href = (u?: string) => { try { return new URL(webAddress(u ?? '')).href } catch { return u } } // 'localhost:8099'와 '…:8099/'를 같게 본다
+  const same = [...tabs].find(([, t]) => isWeb(t) && t.folder === space && href(t.url) === href(url))
+  if (same) { // 같은 주소가 이미 열려 있으면 그 탭을 새로 불러 앞으로
+    if (space === currentFolder) activate(same[0])
+    if (same[1].mobile !== mobile) setWebMobile(same[0], mobile)
+    else same[1].term.view.reload()
+    return
+  }
+  if (space !== currentFolder) return void newWebLater.push({ folder: space, url, mobile })
+  newWeb({ folder: space, url, mobile })
+})
+// 다른 공간을 보고 있을 때 온 요청은 그 공간을 열 때 연다.
+const newWebLater: NewWeb[] = []
+export function openWebLater(dir: string) {
+  for (const request of newWebLater.filter((r) => r.folder === dir)) newWeb(request)
+  newWebLater.splice(0, newWebLater.length, ...newWebLater.filter((r) => r.folder !== dir))
+}
+
+export function setWebMobile(id: TabId, on: boolean) {
+  const t = tabs.get(id)
+  if (!t || !isWeb(t)) return
+  t.mobile = on
+  t.pane.querySelector('.web-body')!.classList.toggle('mobile', on)
+  changed()
+  api.webMobile(t.term.view.getWebContentsId(), on, t.term.view.clientHeight).then(() => t.term.view.reload()).catch(console.error)
+}
+export function goWeb(id: TabId, input: string) {
+  const t = tabs.get(id)
+  if (!t || !isWeb(t) || !input.trim()) return
+  t.url = webAddress(input)
+  delete t.loadError
+  t.term.view.loadURL(t.url).catch(() => {}) // 실패는 did-fail-load가 알린다
+  changed()
 }
 
 export const textNotice = new Map<TabId, string>()
@@ -480,6 +562,7 @@ export async function openFolder(recent?: Folder) {
   refreshGit()
   refreshFiles()
   await restoreTabs(opened.path)
+  openWebLater(opened.path)
   return true
 }
 
@@ -500,7 +583,7 @@ async function restoreTabs(dir: string) {
   const ids: TabId[] = []
   for (const tab of saved.tabs) {
     // 그새 끝난 원격 터미널은 건너뛴다.
-    const id = tab.kind === '텍스트' ? newText({ ...tab, folder: dir }) : await newTab({ ...tab, folder: dir }).catch((err) => { console.error(err); return null })
+    const id = tab.kind === '텍스트' ? newText({ ...tab, folder: dir }) : tab.kind === WEB_KIND ? newWeb({ ...tab, folder: dir }) : await newTab({ ...tab, folder: dir }).catch((err) => { console.error(err); return null })
     if (id !== null) ids.push(id)
   }
   if (tabs.has(ids[saved.floatActive])) activate(ids[saved.floatActive])
@@ -523,6 +606,7 @@ function tabStates() {
       floatActive: own.findIndex(([id]) => id === activeOf(dir, 'float')),
       floatOpen: dir === currentFolder ? float.open : !!folderActive.get(dir)?.floatOpen,
       tabs: own.map(([id, t]) => {
+        if (isWeb(t)) return { id, area: t.area, name: t.name, kind: t.kind, url: t.url, mobile: t.mobile }
         if (t.saved !== undefined) return { id, area: t.area, name: t.name, kind: t.kind, content: t.term.getText(), file: t.file, saved: t.saved, rich: t.term.isRich() }
         t.content ??= t.serialize.serialize({ scrollback: 1000, excludeAltBuffer: true, excludeModes: true })
         return { id, area: t.area, name: t.name, kind: t.kind, command: t.command, content: t.content, cols: t.term.cols }
@@ -542,7 +626,7 @@ export async function removeSpace(space: Folder) {
   if (restoredFolders.has(space.path)) api.saveTabsSync(tabStates())
   // 다른 컴퓨터의 공간이면 터미널은 그 컴퓨터에서 계속 돌게 두고 보지만 않는다.
   for (const [id, t] of own) {
-    if (t.saved === undefined) {
+    if (t.saved === undefined && !isWeb(t)) {
       if (isRemote(space.path) && typeof id !== 'number') api.detachTerminal(id)
       else api.kill(id) // 복사본의 로컬 터미널도 이 컴퓨터의 것이라 끈다
     }

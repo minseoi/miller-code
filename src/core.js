@@ -526,7 +526,24 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   // 카드가 바뀌면 알린다(훅과 MCP 서버가 다른 프로세스에서 파일을 고친다).
   function watchBoards() {
     fs.mkdirSync(boardsDir, { recursive: true })
-    fs.watch(boardsDir, () => events.emit('boards:changed'))
+    fs.watch(boardsDir, (_event, file) => {
+      if (file?.endsWith('.webopen')) return takeWebOpen(path.join(boardsDir, file))
+      events.emit('boards:changed')
+    })
+  }
+
+  // Claude가 웹 탭을 열어 달라고 한 요청(plugin/server.js의 open_web_tab). 읽고 지운 뒤 그 터미널을 보여 주는 화면에 알린다.
+  function takeWebOpen(file) {
+    let request
+    try {
+      request = JSON.parse(fs.readFileSync(file, 'utf8'))
+      fs.rmSync(file, { force: true })
+    } catch {
+      return // 지운 뒤에 온 알림이거나 쓰는 중이다
+    }
+    const id = Number(request.terminal)
+    if (!Number.isInteger(id) || typeof request.url !== 'string' || !/^https?:\/\//i.test(request.url)) return
+    events.emit('web:open', id, { url: request.url, mobile: request.mobile === true })
   }
 
   return {

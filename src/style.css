@@ -103,6 +103,16 @@ footer { flex: none; display: flex; align-items: center; justify-content: flex-e
 .pane { position: absolute; inset: 0; padding: 8px 4px 8px 12px; background: #16181b; visibility: hidden; } /* 터미널 둘레도 터미널 색 */
 .pane.active { visibility: visible; }
 .pane.text { padding: 0; background: var(--bg); display: flex; flex-direction: column; }
+.pane.web { padding: 0; background: var(--bg); display: flex; flex-direction: column; }
+.web-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 38px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.web-address { flex: 1; min-width: 120px; height: 26px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.web-toggle { padding: 3px 8px; font-size: 12px; border: 1px solid var(--line); border-radius: 6px; }
+.web-toggle[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.web-error { flex-basis: 100%; margin: 2px 4px; font-size: 12px; color: var(--error); }
+.web-body { flex: 1; min-height: 0; display: flex; justify-content: center; background: #fff; }
+.web-body webview { flex: 1; height: 100%; }
+.web-body.mobile { padding: 16px; background: var(--bar, #e9ebee); }
+.web-body.mobile webview { flex: none; width: 390px; height: min(844px, 100%); border-radius: 18px; overflow: hidden; box-shadow: 0 2px 16px rgba(0,0,0,.25); }
 .text-bar { flex: none; display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 4px 12px; border-bottom: 1px solid var(--line); }
 .text-tools { display: flex; flex-wrap: wrap; gap: 2px; }
 .text-tools button { min-width: 28px; height: 28px; padding: 0 6px; color: var(--muted); }
@@ -458,15 +468,22 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 #space-list .dot { flex: none; }
 #space-list button.active { background: var(--selection); color: var(--text); }
 #space-list button.missing { color: var(--error); text-decoration: line-through; }
+.space-error { margin: 2px 0 6px; padding: 6px 10px; font-size: 12px; line-height: 1.5; color: var(--error); white-space: normal; border-left: 2px solid var(--danger); }
+#space-list .space-error button { display: inline; width: auto; margin-top: 4px; padding: 2px 8px; color: var(--text); border: 1px solid var(--line); border-radius: 4px; }
 
 /* 다른 기기의 크기로 보이는 터미널: 내 화면 크기로 되돌릴지 묻는다 */
 .size-notice { position: absolute; right: 12px; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 8px; background: #2a2f36; color: #d9dce1; font-size: 12px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.35); }
 .size-notice button { padding: 3px 10px; border-radius: 6px; border: 0; background: #e2a65a; color: #16181b; font-weight: 600; font-size: 12px; cursor: pointer; }
 .space-shared { margin-left: 4px; font-size: 11px; color: var(--muted, #8a929b); }
 /* 복사본 모드: 맞으면 흐리게, 맞추는 중이면 강조색, 끊기거나 오류면 경고색 */
-.space-mirror { margin-left: 4px; font-size: 11px; color: var(--muted, #8a929b); }
+.space-mirror { display: inline-flex; margin-left: 4px; padding: 2px; border-radius: 4px; cursor: pointer; color: var(--done); }
+.space-mirror:hover, .space-mirror:focus-visible { background: var(--hover); }
+.space-mirror.off { color: var(--muted); opacity: .55; }
+.space-mirror.off:hover, .space-mirror.off:focus-visible { opacity: 1; }
 .space-mirror.syncing { color: var(--accent); }
+.space-mirror.syncing svg { animation: mirror-spin 1.2s linear infinite; }
 .space-mirror.offline, .space-mirror.error { color: var(--danger); }
+@keyframes mirror-spin { to { transform: rotate(360deg); } }
 .space-host { margin-left: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
 
 /* 원격 작업 공간 추가 */

@@ -4,7 +4,9 @@ import { createPortal } from 'react-dom'
 import {
   FLOAT_MIN, activate, areas, claimSize, confirmClose, fitTab, sizeDiffers, useWorkspace, focusTerminal, finishRename, float, floatBounds, floatEnabled, folder, isMarkdown, layoutFloat, maximizeFloat,
   minimizeFloat, newTab, openFloat, renameTab, renaming, setRich, tabTitle, tabs, textNotice, type Area, type TabId,
+  goWeb, isWeb, setWebMobile, type Tab,
 } from './workspace'
+import { api } from './api'
 
 let menuTab: TabId | null = null
 
@@ -144,6 +146,43 @@ export function TextBars() {
       String(id),
     )
   })
+}
+
+// 웹 탭의 주소창. 칸 안의 .web-bar에 그린다.
+export function WebBars() {
+  return [...tabs].filter(([, t]) => isWeb(t) && t.term).map(([id, t]) => createPortal(<WebBar id={id} t={t} />, t.pane.querySelector<HTMLElement>('.web-bar')!, String(id)))
+}
+
+function WebBar({ id, t }: { id: TabId; t: Tab }) {
+  const view = t.term.view
+  const input = useRef<HTMLInputElement>(null)
+  // 고치는 중이 아니면 주소창을 지금 주소로 맞춘다.
+  useEffect(() => { if (input.current && document.activeElement !== input.current) input.current.value = t.url ?? '' })
+  const can = (method: string) => { try { return view[method]() } catch { return false } } // 처음 불러오기 전에는 부르면 오류가 난다
+  return (
+    <>
+      <button className="icon" aria-label="뒤로" title="뒤로" disabled={!can('canGoBack')} onClick={() => view.goBack()}>←</button>
+      <button className="icon" aria-label="앞으로" title="앞으로" disabled={!can('canGoForward')} onClick={() => view.goForward()}>→</button>
+      <button className="icon" aria-label="새로고침" title="새로고침" onClick={() => view.reload()}>↻</button>
+      <input
+        ref={input}
+        className="web-address"
+        aria-label="주소"
+        spellCheck={false}
+        defaultValue={t.url}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) { goWeb(id, e.currentTarget.value); e.currentTarget.blur() }
+          if (e.key === 'Escape') { e.currentTarget.value = t.url ?? ''; e.currentTarget.blur() }
+        }}
+        onFocus={(e) => e.currentTarget.select()}
+      />
+      <button className="web-toggle" aria-pressed={!!t.mobile} title="휴대폰 크기와 터치로 보기" onClick={() => setWebMobile(id, !t.mobile)}>휴대폰</button>
+      <button className="icon" aria-label="개발자 도구" title="개발자 도구" onClick={() => api.webDevTools(view.getWebContentsId()).catch(console.error)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6" /></svg>
+      </button>
+      {t.loadError && <p className="web-error" role="alert">{t.loadError}</p>}
+    </>
+  )
 }
 
 export function OpenFloat() {

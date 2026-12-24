@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Notification, clipboard, dialog, ipcMain, nativeTheme, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, clipboard, dialog, ipcMain, nativeTheme, session, shell, webContents } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { createCore, lock, LOCAL } = require('./core')
@@ -34,6 +34,7 @@ core.events.on('terminal:exit', (id) => send('terminal:exit', id))
 core.events.on('terminal:created', (id, meta, creator) => { if (creator !== LOCAL) send('terminal:created', id, meta) })
 core.events.on('terminal:resize', (id, cols, rows) => send('terminal:resize', id, cols, rows))
 core.events.on('boards:changed', () => send('boards:changed'))
+core.events.on('web:open', (id, request) => send('web:open', id, request))
 
 // ── 원격 작업 공간 ── 다른 컴퓨터(호스트)의 공유한 작업 공간. 폴더는 'miller://호스트/폴더', 터미널은 'miller://호스트#번호'로 온다.
 // 다른 기기가 새로 연결되었다는 호스트의 알림은 OS 알림으로 띄운다.
@@ -185,6 +186,58 @@ handle('theme:set', (theme) => {
   fs.writeFileSync(themeFile(), theme)
 })
 
+// ── 웹 탭 ──
+// 웹 탭은 <webview>로 띄운다. 띄운 페이지가 이 앱의 권한(터미널, 파일)에 닿지 않게 preload와 Node 없이 샌드박스로 돌리고,
+// 저장소도 따로 쓴다. 권한 요청·다운로드·새 창은 막고, http(s) 말고는 열지 않는다(file:로 로컬 파일을 읽지 못하게).
+const WEB_PARTITION = 'persist:web-tab'
+const webUrl = (url) => { try { return ['http:', 'https:'].includes(new URL(url).protocol) } catch { return false } }
+app.on('web-contents-created', (_e, contents) => {
+  contents.on('will-attach-webview', (event, prefs, params) => {
+    delete prefs.preload
+    Object.assign(prefs, { nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false })
+    if (contents !== win?.webContents || params.partition !== WEB_PARTITION || !webUrl(params.src)) event.preventDefault()
+  })
+  if (contents.getType() !== 'webview') return
+  contents.setWindowOpenHandler(({ url }) => { if (webUrl(url)) shell.openExternal(url); return { action: 'deny' } }) // 새 창은 기본 브라우저로
+  const guard = (e, url) => { if (!webUrl(url)) e.preventDefault() }
+  contents.on('will-navigate', guard)
+  contents.on('will-redirect', guard)
+})
+app.whenReady().then(() => {
+  const web = session.fromPartition(WEB_PARTITION)
+  web.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+  web.setPermissionCheckHandler(() => false)
+  web.on('will-download', (e) => e.preventDefault())
+  // 탐색 막기를 건너뛰는 길(앱이 직접 loadURL 하는 경우)까지 막는다: 이 저장소에서는 file:을 아예 읽지 못한다.
+  web.protocol.handle('file', () => new Response('웹 탭에서는 로컬 파일을 열 수 없습니다', { status: 403 }))
+})
+// 이 창의 웹 탭만 다룬다.
+const webTab = (id) => {
+  const wc = webContents.fromId(id)
+  if (!wc || wc.getType() !== 'webview' || wc.hostWebContents !== win?.webContents) throw new Error('웹 탭이 아닙니다')
+  return wc
+}
+const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+// 휴대폰처럼 보기: DevTools의 기기 모드와 같은 설정(390 폭 모바일 뷰포트, 터치, 3배율, 아이폰 UA). 높이는 화면의 웹 칸 높이를 받는다.
+handle('web:mobile', async (id, on, height = 844) => {
+  const wc = webTab(id)
+  const dbg = wc.debugger
+  if (!dbg.isAttached()) dbg.attach('1.3')
+  if (on) {
+    const h = Math.max(200, Math.min(2000, Math.round(Number(height) || 844)))
+    await dbg.sendCommand('Emulation.setDeviceMetricsOverride', { width: 390, height: h, screenWidth: 390, screenHeight: h, deviceScaleFactor: 3, mobile: true })
+    await dbg.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    await dbg.sendCommand('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' })
+    await dbg.sendCommand('Emulation.setUserAgentOverride', { userAgent: IPHONE_UA, platform: 'iPhone' })
+  } else {
+    await dbg.sendCommand('Emulation.clearDeviceMetricsOverride')
+    await dbg.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: false })
+    await dbg.sendCommand('Emulation.setEmitTouchEventsForMouse', { enabled: false })
+    await dbg.sendCommand('Emulation.setUserAgentOverride', { userAgent: wc.session.getUserAgent() })
+  }
+})
+handle('web:devtools', (id) => { const wc = webTab(id); if (wc.isDevToolsOpened()) wc.closeDevTools(); else wc.openDevTools({ mode: 'detach' }) })
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1360,
@@ -196,7 +249,7 @@ function createWindow() {
     titleBarStyle: 'hidden',
     titleBarOverlay: { height: 36, ...windowColors().overlay },
     trafficLightPosition: { x: 12, y: 11 },
-    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), webviewTag: true }, // webviewTag: 웹 탭
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -231,6 +284,12 @@ handle('clipboard:read', async () => {
   return { text: await clipboard.readText() }
 })
 handle('files:copy-path', async (dir, file) => clipboard.writeText(await route('files:path', [dir, file])))
+// 작업 공간 폴더를 Finder(파일 관리자)에서 연다. 이 컴퓨터의 공간만 된다.
+handle('space:reveal', async (dir) => {
+  if (isRemote(dir)) throw new Error('다른 컴퓨터의 작업 공간은 Finder에서 열 수 없습니다')
+  const error = await shell.openPath(dir)
+  if (error) throw new Error(error)
+})
 handle('files:reveal', (dir, file) => {
   if (isRemote(dir)) throw new Error('다른 컴퓨터의 파일은 Finder에서 열 수 없습니다')
   shell.showItemInFolder(handlers['files:path'](dir, file))
@@ -305,7 +364,7 @@ app.whenReady().then(async () => {
   createWindow()
   mirrors.init()
   for (const dir of [__dirname, core.pluginDir]) {
-    fs.watch(dir, { recursive: true }, (_e, file) => { if (/\.(js|css|html|json)$/.test(file ?? '')) send('code:changed') })
+    fs.watch(dir, { recursive: true }, (_e, file) => { if (/\.(js|ts|tsx|css|html|json)$/.test(file ?? '')) send('code:changed') })
   }
 })
 // 그냥 끌 때는 터미널을 모두 닫고, 끝난 걸 확인한 다음 종료한다(터미널별 보드 파일도 이때 지운다).
@@ -348,7 +407,13 @@ handle('remote:set', async (enabled) => {
   }
 })
 app.on('window-all-closed', () => app.quit())
-ipcMain.on('app:relaunch', () => {
+ipcMain.on('app:relaunch', async () => {
+  // 다시 켜기만 하면 메인 프로세스만 새 코드가 되고 화면(build/ui.js)은 예전 것이 남는다. 먼저 다시 묶는다.
+  try {
+    await require('../scripts/build').build()
+  } catch (err) {
+    return dialog.showErrorBox('업데이트하지 못했습니다', `화면 코드를 빌드하지 못했습니다.\n\n${err.message}`)
+  }
   keepTerminals = true // 새 버전으로 다시 켜도 터미널은 호스트에서 계속 돈다
   app.relaunch()
   app.quit()

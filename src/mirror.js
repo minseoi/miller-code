@@ -34,6 +34,12 @@ async function writeEntry(target, entry, data) {
   await fs.promises.utimes(target, mtime, mtime)
 }
 
+// 호스트가 요청을 모르면 그 컴퓨터의 Miller Code가 예전 코드로 돌고 있는 것이다(켠 뒤에 업데이트했거나 다시 켜지 않았다).
+const UNKNOWN = /알 수 없는 요청/
+const hostMessage = (err) => (UNKNOWN.test(err.message)
+  ? '호스트의 Miller Code가 복사본 모드를 모릅니다. 호스트 컴퓨터에서 Miller Code를 최신으로 업데이트하고 다시 켜 주세요(헤드리스 서버는 서비스 재시작).'
+  : err.message)
+
 // 지운 파일의 빈 부모 폴더를 복사본 폴더 바로 아래까지 지운다.
 async function prune(root, file) {
   for (let dir = path.dirname(file); dir.length > root.length && dir.startsWith(root); dir = path.dirname(dir)) {
@@ -111,9 +117,8 @@ function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.ho
         setStatus(m, { state: 'synced', files: list.length, changed: stale.length })
       } while (m.dirty)
     } catch (err) {
-      const unknown = /알 수 없는 요청/.test(err.message)
       setStatus(m, conn.status === 'connected'
-        ? { state: 'error', error: unknown ? '호스트의 Miller Code가 복사본 모드를 모릅니다. 호스트를 업데이트하세요.' : err.message }
+        ? { state: 'error', error: hostMessage(err) }
         : { state: 'offline', error: conn.error || '호스트와 연결이 끊겼습니다' })
     } finally {
       m.running = false
@@ -127,7 +132,7 @@ function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.ho
     try {
       await conn.call('sync:watch', m.remote)
     } catch (err) {
-      if (/알 수 없는 요청/.test(err.message)) return setStatus(m, { state: 'error', error: '호스트의 Miller Code가 복사본 모드를 모릅니다. 호스트를 업데이트하세요.' })
+      if (UNKNOWN.test(err.message)) return setStatus(m, { state: 'error', error: hostMessage(err) })
     }
     await reconcile(m)
   }

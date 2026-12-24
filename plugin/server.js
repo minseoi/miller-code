@@ -1,5 +1,6 @@
 // Claude에게 카드 도구를 주는 MCP 서버(stdio, 줄 단위 JSON-RPC).
 const fs = require('node:fs')
+const path = require('node:path')
 const readline = require('node:readline')
 const { STATUSES, changeCards, addCard, toTop, terminalFile } = require('./board')
 
@@ -19,6 +20,15 @@ const TOOLS = [
       type: 'object',
       properties: { title: text, description: { ...text, description: 'What was asked and what done looks like' }, steps },
       required: ['title', 'description'],
+    },
+  },
+  {
+    name: 'open_web_tab',
+    description: 'Open a web page (such as a dev server) as a web tab in the Miller Code window that shows this terminal, so the user can see it. Use http://localhost:<port> for a server running on this machine: if the user is viewing from another computer, Miller Code points it at this machine. Set mobile to show it phone-sized with touch.',
+    inputSchema: {
+      type: 'object',
+      properties: { url: { ...text, description: 'http(s) address, e.g. http://localhost:8099' }, mobile: { type: 'boolean', description: 'Show phone-sized (390 wide) with touch' } },
+      required: ['url'],
     },
   },
   {
@@ -48,6 +58,15 @@ const string = (value, name) => {
 const checklist = (value) => value.map((s) => ({ text: string(s?.text, 'step text'), done: s.done === true }))
 
 function callTool(name, args) {
+  if (name === 'open_web_tab') {
+    const url = string(args.url, 'url')
+    if (!/^https?:\/\//i.test(url)) throw new Error('url must start with http:// or https://')
+    // Miller Code가 이 폴더를 지켜보다가 이 터미널을 보여 주는 창에 웹 탭을 연다(core.js watchBoards).
+    const file = path.join(dir, `web-open-${terminal}-${Date.now()}.webopen`)
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ terminal, url, mobile: args.mobile === true }), { mode: 0o600 })
+    fs.renameSync(`${file}.tmp`, file)
+    return `Asked Miller Code to open ${url} in a web tab${args.mobile ? ' (phone-sized)' : ''}. If no tab appears, the user is not viewing this terminal in Miller Code: give them the address instead.`
+  }
   const session = fs.readFileSync(terminalFile(dir, terminal), 'utf8')
   if (name === 'create_card') {
     const card = { status: 'waiting', title: string(args.title, 'title'), body: string(args.description, 'description'), steps: checklist(args.steps ?? []) }
