@@ -1,16 +1,15 @@
-// 한 작업 공간: 세션, 터미널, 파일, 변경, 그래프를 위쪽 탭으로 오간다.
+// 한 작업 공간: 세션, 파일, 변경, 그래프를 위쪽 탭으로 오간다.
 // 세션은 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native'
 import { Files } from '../components/files'
 import { Changes, Graph } from '../components/git'
-import { Terminals } from '../components/terminals'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from '../components/sheet'
 import { type Epic, type Session, type State, call, useConnected, useRemote } from '../remote'
 import { type Colors, useStyles } from '../theme'
 
-const VIEWS = [['sessions', '세션'], ['terminals', '터미널'], ['files', '파일'], ['changes', '변경'], ['graph', '그래프']] as const
+const VIEWS = [['sessions', '세션'], ['files', '파일'], ['changes', '변경'], ['graph', '그래프']] as const
 type View_ = (typeof VIEWS)[number][0]
 
 export default function Space() {
@@ -32,8 +31,7 @@ export default function Space() {
       {view === 'files' ? <Files host={host} space={path} />
         : view === 'changes' ? <Changes host={host} space={path} />
           : view === 'graph' ? <Graph host={host} space={path} />
-            : view === 'terminals' ? <Terminals host={host} space={path} />
-              : <Sessions host={host} space={path} />}
+            : <Sessions host={host} space={path} />}
     </>
   )
 }
