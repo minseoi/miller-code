@@ -153,6 +153,8 @@ export function Board({ board }: { board: { id: string; title: string } }) {
           onMove={(status) => moveCard(detail!, status)}
           onRead={async () => { await api.markRead(board.id, detail!); await load() }}
           onClose={() => { focusCard(detail); setDetail(null) }}
+          onOpen={setDetail}
+          cards={cards}
         />,
         document.body,
       )}
@@ -168,13 +170,15 @@ function Markdown({ text }: { text: string }) {
   return <div className="rich result" ref={box} />
 }
 
-function Detail({ card, open, session, onMove, onRead, onClose }: {
+function Detail({ card, open, session, onMove, onRead, onClose, onOpen, cards }: {
   card: Card | null
   open: boolean
   session: string
   onMove: (status: Status) => void
   onRead: () => Promise<void>
   onClose: () => void
+  onOpen: (id: string) => void
+  cards: Card[]
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
@@ -207,14 +211,76 @@ function Detail({ card, open, session, onMove, onRead, onClose }: {
                   : <ul>{(card.options ?? []).map((o, i) => <li key={i}>{o}</li>)}</ul>}
               </>
             )}
+            {card.parent && <><h2>이어 받은 작업</h2><CardLinks ids={[card.parent]} cards={cards} onOpen={onOpen} /></>}
             {card.answer && <><h2>결정한 내용</h2><p>{card.answer}</p></>}
             {card.result && <><h2>결과</h2><Markdown text={card.result} /></>}
             {!!card.steps?.length && <><h2>할 일</h2><ul className="steps">{card.steps.map((s, i) => <li key={i} className={s.done ? 'done' : undefined}>{s.text}</li>)}</ul></>}
+            {!!card.followUps?.length && <><h2>이어진 작업</h2><CardLinks ids={card.followUps} cards={cards} onOpen={onOpen} /></>}
+            {card.status === 'done' && <FollowUp key={`${session}/${card.id}`} id={`${session}/${card.id}`} session={session} card={card} />}
           </div>
           <button id="mark-read" className="primary" hidden={card.status !== 'done' || !!card.read} onClick={async () => { await onRead(); dialog.current!.close() }}>읽었어요</button>
         </article>
       )}
     </dialog>
+  )
+}
+
+function CardLinks({ ids, cards, onOpen }: { ids: string[]; cards: Card[]; onOpen: (id: string) => void }) {
+  return (
+    <ul className="card-links">
+      {ids.map((id) => {
+        const target = cards.find((c) => c.id === id)
+        return <li key={id}><button onClick={() => onOpen(id)} disabled={!target}><span className="card-number">#{id.slice(1)}</span>{target?.title ?? '(지워진 카드)'}</button></li>
+      })}
+    </ul>
+  )
+}
+
+// 완료 카드에 이어서 할 일을 보낸다. 창을 닫았다 열어도 쓰던 글이 남도록 카드마다 기억한다.
+const followUps = new Map<string, string>()
+
+function FollowUp({ id, session, card }: { id: string; session: string; card: Card }) {
+  const [text, setLocal] = useState(() => followUps.get(id) ?? '')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  const mounted = useRef(true)
+  useEffect(() => () => { mounted.current = false }, [])
+  const setText = (next: string) => {
+    if (next) followUps.set(id, next)
+    else followUps.delete(id)
+    if (mounted.current) setLocal(next)
+  }
+  const submit = async () => {
+    if (!text.trim() || sending) return
+    setSending(true)
+    setError('')
+    try {
+      await api.followUp(session, card.id, text)
+      setText('')
+    } catch (err) {
+      if (mounted.current) setError((err as Error).message)
+    }
+    if (mounted.current) setSending(false)
+  }
+  return (
+    <div className="answer follow-up">
+      <h2>추가 작업</h2>
+      <textarea
+        rows={2}
+        placeholder="이 작업에 이어서 할 일"
+        aria-label="추가 작업 내용"
+        disabled={sending}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return // 한글 조합을 끝내는 Enter로는 보내지 않는다
+          e.preventDefault()
+          submit()
+        }}
+      />
+      <button className="primary" disabled={sending || !text.trim()} onClick={submit}>추가 작업</button>
+      <p className="error" role="alert">{error}</p>
+    </div>
   )
 }
 

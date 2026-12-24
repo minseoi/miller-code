@@ -14,12 +14,12 @@ const PROTOCOL = 2
 const SPACE_METHODS = new Set([
   'sessions:list', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
   'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc',
-  'board:load', 'board:move', 'board:read', 'board:answer',
+  'board:load', 'board:move', 'board:read', 'board:answer', 'board:follow-up',
   'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash', 'files:upload',
   'document:read', 'document:save', 'git', 'terminal:create',
 ])
 // 둘째 인자가 세션 ID인 요청. 그 작업 공간의 세션만 받는다.
-const SESSION_METHODS = new Set(['sessions:open', 'sessions:close', 'sessions:rename-session', 'board:load', 'board:move', 'board:read', 'board:answer'])
+const SESSION_METHODS = new Set(['sessions:open', 'sessions:close', 'sessions:rename-session', 'board:load', 'board:move', 'board:read', 'board:answer', 'board:follow-up'])
 // 터미널 번호를 첫 인자로 받는 요청. 공유한 공간의 터미널만 받는다.
 const TERMINAL_METHODS = new Set(['terminal:write', 'terminal:resize', 'terminal:claim', 'terminal:kill', 'terminal:size'])
 // 입력·크기는 어느 기기가 했는지 함께 넘긴다(마지막으로 입력한 기기의 크기를 따른다).

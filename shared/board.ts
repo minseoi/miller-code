@@ -13,6 +13,8 @@ export type Card = {
   answer?: string
   result?: string
   read?: boolean
+  parent?: string // 이 카드가 이어 받은 완료 카드
+  followUps?: string[] // 이 카드에서 이어진 추가 작업 카드
 }
 export type Session = { id: string; title: string; updatedAt: number; waiting: number; working: number; done: number; decisions: number; unread: number; epic?: string | null }
 export type Epic = { id: string; title: string; closed?: boolean }

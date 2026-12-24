@@ -161,3 +161,27 @@ test('에픽 안내 문서는 배정이나 문서가 바뀔 때만 전한다', (
   assert.doesNotMatch(hook('s1', 'UserPromptSubmit'), /epic/)
   assert.doesNotMatch(hook('s2', 'SessionStart'), /epic/)
 })
+
+test('완료 카드에서 보낸 추가 작업은 원래 카드와 이어진 새 카드가 된다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  const say = (prompt) => {
+    const out = spawnSync(process.execPath, [path.join(__dirname, '../plugin/hook.js')], { input: JSON.stringify({ session_id: 's1', hook_event_name: 'UserPromptSubmit', prompt }), encoding: 'utf8', env: { ...process.env, MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: 't1' } })
+    assert.equal(out.status, 0, out.stderr)
+    return JSON.parse(out.stdout).hookSpecificOutput.additionalContext
+  }
+  say('버튼 만들어줘')
+  changeCards(dir, 's1', (cards) => Object.assign(cards[0], { status: 'done', result: '버튼을 만들었다' }))
+
+  const context = say('#1 추가 작업: 색도 바꿔줘\n파란색으로')
+  assert.match(context, /follow-up to finished card c1 "버튼 만들어줘"/)
+  assert.match(context, /new card c2, already "working"/)
+  assert.match(context, /c1 result: 버튼을 만들었다/)
+  const [parent, card] = readCards(dir, 's1')
+  assert.deepStrictEqual([parent.status, parent.followUps], ['done', ['c2']])
+  assert.deepStrictEqual([card.status, card.title, card.body, card.parent], ['working', '색도 바꿔줘', '색도 바꿔줘\n파란색으로', 'c1'])
+
+  // 없는 카드 번호면 보통 메시지로 받는다
+  assert.match(say('#9 추가 작업: 뭔가'), /this message is card c3/)
+  assert.equal(readCards(dir, 's1')[2].parent, undefined)
+})

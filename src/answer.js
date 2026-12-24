@@ -3,11 +3,24 @@
 // ponytail: Claude Code 2.1.353의 선택창 모양을 읽는다. 모양이 바뀌면 엉뚱한 답을 넣는 대신 오류를 보여 준다.
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
+// 제어 문자가 키 입력으로 해석되지 않게 지운다.
+const clean = (t) => t.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '').trim()
+const pressOn = (screen) => async (keys) => { await screen.press(keys); await sleep(150) }
+const pasteOn = (press) => (text) => press(`\x1b[200~${text}\x1b[201~`) // 붙여넣기로 보내야 줄바꿈이 전송으로 처리되지 않는다
+
+// 완료 카드의 추가 작업을 메시지로 보낸다. 훅이 번호를 보고 원래 카드에 잇는 새 카드를 만든다.
+async function sendFollowUp(screen, number, typed) {
+  const text = clean(typed)
+  if (!text) throw new Error('추가할 작업을 적어 주세요')
+  const press = pressOn(screen)
+  await pasteOn(press)(`${number} 추가 작업: ${text}`)
+  await press('\r')
+}
+
 async function sendAnswer(screen, number, questions, picks, typed) {
-  // 제어 문자가 키 입력으로 해석되지 않게 지운다.
-  const texts = typed.map((t) => t.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '').trim())
-  const press = async (keys) => { await screen.press(keys); await sleep(150) }
-  const paste = (text) => press(`\x1b[200~${text}\x1b[201~`) // 붙여넣기로 보내야 줄바꿈이 전송으로 처리되지 않는다
+  const texts = typed.map(clean)
+  const press = pressOn(screen)
+  const paste = pasteOn(press)
   const rows = () => screen.lines()
   const option = (label, n) => rows().find((r) => r.replace(/^❯\s*/, '').replace(/\[.\]\s+/, '').startsWith(`${n + 1}. ${label.slice(0, 10)}`))
   const checked = (label, n) => /^(❯\s*)?\d+\. \[[^\s\]]\]/.test(option(label, n) ?? '')
@@ -63,4 +76,4 @@ function checkAnswer(questions, picks, texts) {
   return { picks, texts: questions.map((_, i) => texts[i] ?? '') }
 }
 
-module.exports = { sendAnswer, checkAnswer }
+module.exports = { sendAnswer, sendFollowUp, checkAnswer }

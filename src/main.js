@@ -44,7 +44,7 @@ const notify = (body) => { if (Notification.isSupported()) new Notification({ ti
 const SPACE_CHANNELS = new Set([
   'sessions:list', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
   'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc',
-  'board:load', 'board:move', 'board:read', 'board:answer',
+  'board:load', 'board:move', 'board:read', 'board:answer', 'board:follow-up',
   'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash', 'files:upload',
   'document:read', 'document:save', 'git', 'terminal:create', 'tabs:load',
 ])

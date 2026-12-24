@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('millerCode', {
   moveCard: (dir, ...args) => ipcRenderer.invoke('board:move', dir, ...args),
   markRead: (dir, session, id) => ipcRenderer.invoke('board:read', dir, session, id),
   answer: (dir, session, cardId, picks, texts) => ipcRenderer.invoke('board:answer', dir, session, cardId, picks, texts),
+  followUp: (dir, session, cardId, text) => ipcRenderer.invoke('board:follow-up', dir, session, cardId, text),
   listFiles: (dir, dirs) => ipcRenderer.invoke('files:list', dir, dirs),
   readFile: (dir, file) => ipcRenderer.invoke('files:read', dir, file),
   createFile: (dir, parent, name, isFolder) => ipcRenderer.invoke('files:create', dir, parent, name, isFolder),

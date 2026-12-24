@@ -1,4 +1,4 @@
-// 카드 상세: 상태 옮기기, 결정에 답하기, 읽음 표시
+// 카드 상세: 상태 옮기기, 결정에 답하기, 추가 작업 보내기, 읽음 표시
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
@@ -18,6 +18,7 @@ export default function CardDetail() {
   const run = (promise: Promise<unknown>) => promise.then(() => { setError(''); reload() }, (err: Error) => setError(err.message))
   const questions = cardQuestions(card)
   const deciding = card.status === 'needs_decision' && !!card.question
+  const open = (target: string) => router.push({ pathname: '/[session]/[card]', params: { host, space, session, card: target } })
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -32,6 +33,7 @@ export default function CardDetail() {
       </View>
       {!!error && <Text style={styles.error}>{error}</Text>}
 
+      {!!card.parent && <Section title="이어 받은 작업"><CardLinks ids={[card.parent]} cards={data!} onOpen={open} /></Section>}
       {!!card.body && <Section title="요청 내용"><Text style={styles.text} selectable>{card.body}</Text></Section>}
       {deciding && (
         <Section title="결정할 것">
@@ -44,6 +46,12 @@ export default function CardDetail() {
       {!!card.steps?.length && (
         <Section title="할 일">
           {card.steps.map((s, i) => <Text key={i} style={[styles.text, s.done && styles.doneStep]}>{s.done ? '✓ ' : '○ '}{s.text}</Text>)}
+        </Section>
+      )}
+      {!!card.followUps?.length && <Section title="이어진 작업"><CardLinks ids={card.followUps} cards={data!} onOpen={open} /></Section>}
+      {card.status === 'done' && (
+        <Section title="추가 작업">
+          <FollowUpForm key={card.id} onSend={(text) => call(host, 'board:follow-up', space, session, card.id, text).then(reload)} />
         </Section>
       )}
       {card.status === 'done' && !card.read && (
@@ -61,6 +69,53 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     <View style={styles.section}>
       <Text style={styles.heading}>{title}</Text>
       {children}
+    </View>
+  )
+}
+
+function CardLinks({ ids, cards, onOpen }: { ids: string[]; cards: Card[]; onOpen: (id: string) => void }) {
+  const styles = useStyles(makeStyles)
+  return (
+    <View style={{ gap: 6 }}>
+      {ids.map((id) => {
+        const target = cards.find((c) => c.id === id)
+        return (
+          <Pressable key={id} disabled={!target} style={styles.option} onPress={() => onOpen(id)}>
+            <Text style={styles.text} numberOfLines={2}><Text style={styles.muted}>#{id.slice(1)} </Text>{target?.title ?? '(지워진 카드)'}</Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
+// 완료 카드에 이어서 할 일을 보낸다. 훅이 원래 카드와 이어진 새 카드를 만든다.
+function FollowUpForm({ onSend }: { onSend: (text: string) => Promise<unknown> }) {
+  const styles = useStyles(makeStyles)
+  const color = useStyles((c) => c)
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  const send = () => {
+    setSending(true)
+    setError('')
+    onSend(text).then(() => { setText(''); setSending(false) }, (err: Error) => { setSending(false); setError(err.message) })
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      <TextInput
+        style={styles.input}
+        value={text}
+        onChangeText={setText}
+        placeholder="이 작업에 이어서 할 일"
+        placeholderTextColor={color.muted}
+        multiline
+        editable={!sending}
+      />
+      {!!error && <Text style={styles.error}>{error}</Text>}
+      <Pressable style={[styles.primary, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim() || sending} onPress={send}>
+        <Text style={styles.primaryText}>{sending ? '보내는 중…' : '추가 작업'}</Text>
+      </Pressable>
     </View>
   )
 }

@@ -144,9 +144,30 @@ function answerFrom(session, text) {
   })
 }
 
+// 완료 카드에서 보낸 추가 작업(#3 추가 작업: ...)은 새 카드로 만들고 원래 카드와 서로 잇는다.
+function followUpFrom(session, text) {
+  const [, number, rest] = text.match(/^#(\d+)\s*추가\s*작업\s*:\s*([\s\S]+)$/) ?? []
+  if (!number || !readCards(dir, session).some((c) => c.id === `c${number}`)) return null
+  const queued = readCards(dir, session).some((c) => c.status === 'working')
+  return changeCards(dir, session, (cards) => {
+    const parent = cards.find((c) => c.id === `c${number}`)
+    const card = addCard(cards, { status: queued ? 'waiting' : 'working', title: titleFrom(rest), body: rest.trim(), steps: [], parent: parent.id })
+    parent.followUps = [...(parent.followUps ?? []), card.id]
+    return { card, parent, queued }
+  })
+}
+
+const clip = (text, n) => (text.length > n ? `${text.slice(0, n)}…` : text)
+
 // 카드를 만들지 Claude가 판단하게 두면 빠뜨린다. 메시지가 오는 순간 여기서 만든다.
 function cardFor(session, prompt) {
   if (/^\s*<task-notification>/.test(prompt)) return '' // 백그라운드 작업 알림은 사용자가 보낸 말이 아니다
+  const follow = followUpFrom(session, prompt.trim())
+  if (follow) {
+    const { card, parent, queued } = follow
+    const state = queued ? `"waiting" in the queue behind cards still being worked on. Set it to "working" when you start on it` : 'already "working"'
+    return `Miller Code board: this message is a follow-up to finished card ${parent.id} "${parent.title}". It is new card ${card.id}, ${state}, linked to ${parent.id}. Leave ${parent.id} as it is. Do not create another card for it. Before your final reply, call update_card on ${card.id}: "done" with a one-line result, or "needs_decision" with a question if you need something from the user.\n${parent.id} request: ${clip(parent.body ?? parent.title, 1500)}${parent.result ? `\n${parent.id} result: ${clip(parent.result, 3000)}` : ''}`
+  }
   const answered = answerFrom(session, prompt.trim())
   if (answered) return `Miller Code board: this message was taken as the answer to card ${answered.id} "${answered.title}"${answered.question ? ` (question: ${answered.question})` : ''}, which is "working" again. If it is not an answer, set ${answered.id} back to "needs_decision" and call create_card for this message. Before your final reply, set the card to "done" or "needs_decision".`
   const pending = readCards(dir, session).filter((c) => c.status === 'needs_decision')

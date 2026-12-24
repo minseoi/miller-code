@@ -31,6 +31,7 @@ type Api = {
   loadBoard(session: string): Promise<Card[]>
   moveCard(session: string, id: string, status: Card['status'], beforeId?: string | null): Promise<void>
   markRead(session: string, id: string): Promise<void>
+  followUp(session: string, cardId: string, text: string): Promise<void>
   epics(action: string, ...args: unknown[]): Promise<any>
   onBoardsChanged(listener: () => void): void
   listFiles(dirs: string[]): Promise<Record<string, Entry[]>>
@@ -50,7 +51,7 @@ declare global {
 }
 
 // 작업 공간에 딸린 요청은 첫 인자로 작업 폴더를 받는다. api는 지금 연 작업 공간을, apiIn(dir)은 그 공간을 채워 부른다.
-const SCOPED = ['listSessions', 'renameSession', 'renameSessionById', 'createTerminal', 'openSession', 'newSession', 'uploadFile', 'loadTabs', 'loadBoard', 'moveCard', 'markRead', 'answer',
+const SCOPED = ['listSessions', 'renameSession', 'renameSessionById', 'createTerminal', 'openSession', 'newSession', 'uploadFile', 'loadTabs', 'loadBoard', 'moveCard', 'markRead', 'answer', 'followUp',
   'listFiles', 'readFile', 'createFile', 'renameFile', 'duplicateFile', 'copyFilePath', 'revealFile', 'trashFile', 'readDocument', 'saveDocument', 'git', 'epics']
 const raw = window.millerCode
 const bind = (dir: () => string | null): Api => Object.fromEntries(Object.keys(raw).map((key) =>

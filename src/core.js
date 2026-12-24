@@ -13,7 +13,7 @@ const git = require('./git')
 const { readNames, writeName, titleOf } = require('./names')
 const { startHost } = require('./pty-client')
 const { listSessions, findSession, liveSessions, sessionStartedIn } = require('./sessions')
-const { sendAnswer, checkAnswer } = require('./answer')
+const { sendAnswer, sendFollowUp, checkAnswer } = require('./answer')
 const { createScreens, createSizes } = require('./screens')
 const { saveTabs, loadTabs } = require('./tabs')
 const { trash } = require('./trash')
@@ -377,6 +377,17 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     }, cardNumber(card), questions, checked.picks, checked.texts)
   }
 
+  // 완료 카드에 추가 작업을 보낸다. 그 세션의 터미널에 메시지로 넣는다.
+  async function followUp(_dir, session, cardId, text) {
+    const card = readCards(boardsDir, session).find((c) => c.id === cardId)
+    if (card?.status !== 'done') throw new Error('완료된 카드가 아닙니다')
+    if (typeof text !== 'string') throw new Error('잘못된 내용입니다')
+    const id = terminalOf(session)
+    if (id === undefined) throw new Error('이 대화가 탭에 열려 있지 않아 보낼 수 없습니다.')
+    await screens.settle(id)
+    await sendFollowUp({ press: async (keys) => { hostSend('write', { id, data: keys }); await screens.settle(id) } }, cardNumber(card), text)
+  }
+
   // ── 시스템 ──
   let lastCpu = { idle: 0, total: 0 }
   function usage() {
@@ -437,6 +448,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
       if (card?.status === 'done') card.read = true
     }),
     'board:answer': answer,
+    'board:follow-up': followUp,
 
     // ── 파일 ──
     'files:list': (dir, dirs) => (dir ? listDirs(dir, Array.isArray(dirs) ? dirs : ['']) : {}),
