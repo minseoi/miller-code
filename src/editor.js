@@ -73,6 +73,15 @@ const letters = (md) => md.replace(/^[\s>]*\d+[.)]\s/gm, '').replace(/&\w+;/g, '
 
 const fits = (md, rich) => !/^---\n|<!--/.test(md) && letters(md) === letters(rich) // 머리말과 주석은 다른 글로 바뀐다
 
+// 읽기 전용으로 그린다. 담지 못하는 내용이 있으면 원문을 그대로 보인다.
+export function renderMarkdown(parent, text) {
+  const view = new Editor({ element: parent, extensions, editable: false, content: text, contentType: 'markdown' })
+  if (fits(text, view.getMarkdown())) return () => view.destroy()
+  view.destroy()
+  parent.textContent = text
+  return () => { parent.textContent = '' }
+}
+
 export function createEditor(parent, { text = '', isMarkdown = true, onChange, onSelect }) {
   const sourceBox = parent.appendChild(document.createElement('div'))
   const richBox = parent.appendChild(document.createElement('div'))

@@ -95,6 +95,42 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
   assert.equal(card('c8').status, 'waiting')
 })
 
+test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  const run = (script, input) => {
+    const out = spawnSync(process.execPath, [path.join(__dirname, '../plugin', script)], { input: `${JSON.stringify(input)}\n`, encoding: 'utf8', env: { ...process.env, MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: 't1', MILLER_CODE_EPICS: '' } })
+    assert.equal(out.status, 0, out.stderr)
+    return out.stdout
+  }
+  const hook = (name, extra) => run('hook.js', { session_id: 's1', hook_event_name: name, ...extra })
+  const say = (prompt) => hook('UserPromptSubmit', { prompt })
+  const done = (id) => run('server.js', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_card', arguments: { id, status: 'done', result: '요약' } } })
+  const stop = (last_assistant_message, extra) => hook('Stop', { last_assistant_message, ...extra })
+  const results = () => readCards(dir, 's1').map((c) => c.result)
+
+  say('하나')
+  done('c1')
+  assert.equal(stop('## 자세한 응답'), '')
+  assert.deepStrictEqual(results(), ['## 자세한 응답'])
+
+  // 상태를 빠뜨려 돌려보내면 짧은 마무리 말이 아니라 먼저 쓴 응답이 남는다. 앞 턴의 결과는 그대로다
+  say('둘')
+  assert.match(stop('먼저 쓴 자세한 응답'), /block/)
+  done('c2')
+  stop('끝', { stop_hook_active: true })
+  assert.deepStrictEqual(results(), ['## 자세한 응답', '먼저 쓴 자세한 응답'])
+
+  // 응답 전에 중단되면 요약이 남고, 다음 턴의 응답이 적히지 않는다
+  say('셋')
+  done('c3')
+  say('넷')
+  done('c4')
+  stop('넷의 응답', { background_tasks: [{}] })
+  assert.deepStrictEqual(results().slice(2), ['요약', '넷의 응답'])
+  assert.ok(readCards(dir, 's1').every((c) => !('replying' in c) && !('reply' in c)))
+})
+
 test('에픽 안내 문서는 배정이나 문서가 바뀔 때만 전한다', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
   t.after(() => fs.rmSync(dir, { recursive: true }))

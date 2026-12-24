@@ -11,7 +11,7 @@ You are running inside Miller Code, which shows the user a kanban board for this
 
 - For real work, give the card a short title and steps, and mark steps done as you finish them.
 - When you cannot continue without the user's choice or input, set status "needs_decision" with a question and options, then ask the user and stop. Do not ask about things you can reasonably decide yourself.
-- When the answer is ready or the work is finished and checked, set status "done" with a short result before writing your final reply.
+- When the answer is ready or the work is finished and checked, set status "done" with a one-line result before writing your final reply. Miller Code then replaces that result with your full final reply, so make the reply complete on its own.
 - If one message contains clearly unrelated jobs, add a card for each extra one with create_card and do them one at a time.
 - The user sees card c3 as "#3" and may refer to it that way. "#3 결정: ..." is their decision on card c3. Use the same form when you mention a card to them.
 - Write card text in the user's language, briefly. Do not narrate board updates in your replies.`
@@ -28,6 +28,7 @@ function handle(input) {
     case 'UserPromptSubmit': {
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(terminalFile(dir, terminal), session)
+      saveReply(session, '') // 중단된 턴에서 끝낸 카드에 다음 응답이 적히지 않게 한다
       const start = input.hook_event_name === 'SessionStart'
       const lead = start ? GUIDE : cardFor(session, input.prompt ?? '')
       const cards = open()
@@ -62,8 +63,8 @@ function handle(input) {
     }
     case 'Stop': {
       // stop_hook_active: 이미 한 번 돌려보낸 뒤다. 계속 막으면 끝나지 않으니 한 번만 묻는다.
-      if (input.stop_hook_active || input.background_tasks?.length) return null
-      const left = open().filter((c) => c.status === 'working' || (c.status === 'waiting' && !c.parked))
+      const left = input.stop_hook_active || input.background_tasks?.length ? [] : open().filter((c) => c.status === 'working' || (c.status === 'waiting' && !c.parked))
+      saveReply(session, input.last_assistant_message ?? '', left.map((c) => c.id))
       if (!left.length) return null
       return {
         decision: 'block',
@@ -72,6 +73,25 @@ function handle(input) {
     }
   }
   return null
+}
+
+// 이번 턴에 끝낸 카드(replying)의 결과를 최종 응답 전문으로 바꾼다.
+// left는 상태를 안 바꿔 돌려보내는 카드다. 다음 응답은 짧은 마무리일 수 있으니 지금 응답을 적어 두고 둘 중 긴 쪽을 쓴다.
+function saveReply(session, message, left = []) {
+  const reply = message.trim()
+  if (!left.length && !readCards(dir, session).some((c) => c.replying || c.reply)) return
+  changeCards(dir, session, (cards) => {
+    for (const card of cards) {
+      const best = reply.length > (card.reply?.length ?? 0) ? reply : card.reply
+      if (left.length && (card.replying || left.includes(card.id))) {
+        if (best) card.reply = best
+        continue
+      }
+      if (card.replying && reply && best) card.result = best
+      delete card.replying
+      delete card.reply
+    }
+  })
 }
 
 const EPIC_LIMIT = 8000
@@ -134,7 +154,7 @@ function cardFor(session, prompt) {
   const queued = readCards(dir, session).some((c) => c.status === 'working')
   const card = changeCards(dir, session, (cards) => addCard(cards, { status: queued ? 'waiting' : 'working', title: titleFrom(prompt), body: prompt.trim(), steps: [] }))
   const state = queued ? `"waiting" in the queue behind cards still being worked on. Set it to "working" when you start on it` : 'already "working"'
-  return `Miller Code board: this message is card ${card.id}, ${state}. Do not create another card for it. Before your final reply, call update_card on it: "done" with a short result, or "needs_decision" with a question if you need something from the user.${pending.length > 1 ? ` Several cards are waiting for a decision (${pending.map((c) => c.id).join(', ')}). If this message answers one of them, set that card to "working" with the answer and ${card.id} to "done"; if you cannot tell which one, ask.` : ''}`
+  return `Miller Code board: this message is card ${card.id}, ${state}. Do not create another card for it. Before your final reply, call update_card on it: "done" with a one-line result, or "needs_decision" with a question if you need something from the user.${pending.length > 1 ? ` Several cards are waiting for a decision (${pending.map((c) => c.id).join(', ')}). If this message answers one of them, set that card to "working" with the answer and ${card.id} to "done"; if you cannot tell which one, ask.` : ''}`
 }
 
 // Miller Code 밖에서 불렸으면 아무 일도 하지 않는다.

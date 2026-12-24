@@ -34,7 +34,7 @@ const TOOLS = [
         question: { ...text, description: 'What the user must decide' },
         options: { type: 'array', items: text, description: 'Choices for the question' },
         answer: { ...text, description: 'What the user decided' },
-        result: { ...text, description: 'Short summary of what was done' },
+        result: { ...text, description: 'One-line summary. Your full final reply replaces it when the turn ends.' },
       },
       required: ['id'],
     },
@@ -72,6 +72,8 @@ function callTool(name, args) {
     if (args.status) {
       if (card.status !== args.status) toTop(cards, card)
       card.status = args.status
+      if (args.status === 'done') card.replying = true // 턴이 끝나면 훅이 최종 응답을 결과로 적는다
+      else delete card.replying
       delete card.parked
       delete card.read // 새로 끝낸 결과는 다시 읽어야 한다
     }

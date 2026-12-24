@@ -160,6 +160,14 @@ export function Board({ board }: { board: { id: string; title: string } }) {
   )
 }
 
+declare const MillerCodeEditor: { renderMarkdown: (parent: HTMLElement, text: string) => () => void }
+
+function Markdown({ text }: { text: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => MillerCodeEditor.renderMarkdown(box.current!, text), [text])
+  return <div className="rich result" ref={box} />
+}
+
 function Detail({ card, open, session, onMove, onRead, onClose }: {
   card: Card | null
   open: boolean
@@ -200,7 +208,7 @@ function Detail({ card, open, session, onMove, onRead, onClose }: {
               </>
             )}
             {card.answer && <><h2>결정한 내용</h2><p>{card.answer}</p></>}
-            {card.result && <><h2>결과</h2><p>{card.result}</p></>}
+            {card.result && <><h2>결과</h2><Markdown text={card.result} /></>}
             {!!card.steps?.length && <><h2>할 일</h2><ul className="steps">{card.steps.map((s, i) => <li key={i} className={s.done ? 'done' : undefined}>{s.text}</li>)}</ul></>}
           </div>
           <button id="mark-read" className="primary" hidden={card.status !== 'done' || !!card.read} onClick={async () => { await onRead(); dialog.current!.close() }}>읽었어요</button>
