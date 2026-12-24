@@ -66,8 +66,9 @@ function layoutGraph(commits, main = null) {
     const i = lanes.indexOf(null, keep ? 1 : 0)
     return i < 0 ? Math.max(lanes.length, keep ? 1 : 0) : i
   }
-  return commits.map((commit) => {
-    const top = lanes.flatMap((hash, i) => (hash === commit.hash ? [i] : []))
+  return commits.map((commit, row) => {
+    // 첫 줄 위에는 커밋이 없으니 비워 둔 main 칸이 있어도 위로 나가는 선은 없다.
+    const top = lanes.flatMap((hash, i) => (row > 0 && hash === commit.hash ? [i] : []))
     const pass = lanes.flatMap((hash, i) => (hash && hash !== commit.hash ? [i] : []))
     const column = onMain.has(commit.hash) ? 0 : top[0] ?? free()
     const rowDashed = dashed

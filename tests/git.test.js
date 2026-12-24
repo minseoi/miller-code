@@ -99,6 +99,8 @@ test('main은 맨 왼쪽 칸에 두고, main 끝보다 위는 점선으로 비�
     { column: 0, bottom: [], dashed: false },
   ])
   assert.deepEqual(rows[0].pass, [0])
+  // main이 가장 최신이면 위로 나가는 선이 없다
+  assert.deepEqual(layoutGraph([{ hash: 'm', parents: [], refs: ['main'] }], 'm')[0].top, [])
 })
 
 test('전부 커밋, 되돌리기, 동기화, 커밋의 파일', async (t) => {

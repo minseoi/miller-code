@@ -177,8 +177,8 @@ export function Graph({ git, shown }: { git: Git; shown: boolean }) {
     <div id="graph" role="tabpanel" aria-labelledby="graph-tab" hidden={!shown}>
       <label id="graph-all"><input type="checkbox" checked={git.all} onChange={(e) => git.setAll(e.currentTarget.checked)} />모든 브랜치</label>
       <ol id="git-commits" style={{ '--graph': `${lanes * LANE}px` } as React.CSSProperties}>
-        {commits.flatMap((c) => [
-          <CommitRow key={c.hash} commit={c} lanes={lanes} open={c.hash === git.openCommit} onToggle={() => git.toggleCommit(c.hash)} />,
+        {commits.flatMap((c, i) => [
+          <CommitRow key={c.hash} commit={c} first={i === 0} lanes={lanes} open={c.hash === git.openCommit} onToggle={() => git.toggleCommit(c.hash)} />,
           ...(c.hash === git.openCommit ? [<CommitFiles key={`${c.hash}:files`} commit={c} lanes={lanes} files={git.commitFiles.get(c.hash)} />] : []),
         ])}
       </ol>
@@ -187,12 +187,12 @@ export function Graph({ git, shown }: { git: Git; shown: boolean }) {
   )
 }
 
-function CommitRow({ commit, lanes, open, onToggle }: { commit: Commit; lanes: number; open: boolean; onToggle: () => void }) {
+function CommitRow({ commit, first, lanes, open, onToggle }: { commit: Commit; first: boolean; lanes: number; open: boolean; onToggle: () => void }) {
   const middle = ROW / 2
   const line = (from: number, y1: number, to: number, y2: number, lane: number, key: string, dash = false) => (
     <path key={key} d={`M${laneX(from)} ${y1}C${laneX(from)} ${(y1 + y2) / 2} ${laneX(to)} ${(y1 + y2) / 2} ${laneX(to)} ${y2}`} stroke={laneColor(lane)} strokeDasharray={dash ? '3 3' : undefined} />
   )
-  // main 끝보다 위쪽의 맨 왼쪽 줄은 커밋이 없는 자리라 점선이다.
+  // main 끝보다 위쪽의 맨 왼쪽 줄은 커밋이 없는 자리라 점선이다. 첫 줄에서는 최신 커밋의 점 높이에서 시작한다.
   const dash = (lane: number) => commit.dashed && lane === 0
   return (
     <li>
@@ -201,7 +201,7 @@ function CommitRow({ commit, lanes, open, onToggle }: { commit: Commit; lanes: n
         title={`${commit.hash.slice(0, 7)}  ${commit.subject}\n${commit.author} · ${yearFormat.format(commit.time)} ${clockFormat.format(commit.time)}`}
       >
         <svg width={lanes * LANE} height={ROW} aria-hidden="true">
-          {commit.pass.map((lane) => line(lane, 0, lane, ROW, lane, `p${lane}`, dash(lane)))}
+          {commit.pass.map((lane) => line(lane, first ? middle : 0, lane, ROW, lane, `p${lane}`, dash(lane)))}
           {commit.top.map((lane) => line(lane, 0, commit.column, middle, lane, `t${lane}`, dash(lane)))}
           {commit.bottom.map((lane) => line(commit.column, middle, lane, ROW, lane, `b${lane}`))}
           {commit.stub !== null && <>
