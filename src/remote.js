@@ -59,7 +59,7 @@ function serveFile(req, res) {
     const gzip = /\bgzip\b/.test(req.headers['accept-encoding'] ?? '') && /\.(js|css|html|json|svg)$/.test(file)
     res.writeHead(200, {
       'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream',
-      'cache-control': /(index\.html|sw\.js|manifest\.json)$/.test(file) ? 'no-cache' : file.includes(`${path.sep}_expo${path.sep}`) ? 'max-age=31536000, immutable' : 'max-age=3600',
+      'cache-control': /(index\.html|sw\.js|manifest\.json|version\.json)$/.test(file) ? 'no-cache' : file.includes(`${path.sep}_expo${path.sep}`) ? 'max-age=31536000, immutable' : 'max-age=3600',
       ...(gzip && { 'content-encoding': 'gzip' }),
       vary: 'accept-encoding',
     })
