@@ -5,6 +5,7 @@ const { createCore, lock, LOCAL } = require('./core')
 const { createHosting } = require('./hosting')
 const { createHosts, isRemote, spaceKey, terminalKey, parseSpace, parseTerminal } = require('./hosts')
 const { peers } = require('./remote')
+const { createMirrors } = require('./mirror')
 
 // 예전 이름(Miller) 때 쓰던 데이터 폴더가 있으면 새 이름 폴더로 옮겨 최근 폴더·탭·카드를 잇는다.
 const oldData = path.join(app.getPath('appData'), 'miller')
@@ -138,6 +139,27 @@ handle('hosts:spaces', async (host) => {
   return shared.map((s) => ({ path: spaceKey(conn.host, s.path), name: s.name, host: conn.name ?? conn.host }))
 })
 handle('hosts:status', () => hosts.status())
+
+// ── 복사본 모드 ── 원격 작업 공간의 파일을 이 컴퓨터 폴더에 받아 두고 호스트를 따라 맞춘다(호스트 → 이 컴퓨터 한쪽).
+// 작업은 호스트에서 하고, 복사본에서는 로컬 터미널로 앱을 띄워 본다.
+const mirrors = createMirrors(hosts, { dataDir: userData, send })
+handle('mirror:list', () => mirrors.list())
+handle('mirror:enable', (key, hostName) => {
+  if (!isRemote(key)) throw new Error('원격 작업 공간만 복사본을 둘 수 있습니다')
+  return mirrors.enable(key, hostName ? String(hostName) : undefined)
+})
+handle('mirror:disable', (key) => mirrors.disable(key))
+handle('mirror:sync', (key) => mirrors.sync(key))
+handle('mirror:reveal', (key) => {
+  const dir = mirrors.dirOf(key)
+  if (dir) shell.openPath(dir)
+})
+// 복사본 폴더에서 도는 이 컴퓨터의 터미널. 탭은 원격 공간에 붙는다.
+handle('mirror:terminal', (key) => {
+  const dir = mirrors.dirOf(key)
+  if (!dir) throw new Error('이 작업 공간에는 복사본이 없습니다')
+  return handlers['terminal:create'](dir, { kind: '로컬 터미널' })
+})
 // 연결 코드로 다른 컴퓨터를 등록한다(릴레이를 거친다). 그 호스트의 공유 작업 공간을 돌려준다.
 handle('hosts:pair', async (code) => {
   const { host } = await hosts.pair(String(code))
@@ -281,6 +303,7 @@ app.whenReady().then(async () => {
   core.watchBoards()
   hosting.configureRelay()
   createWindow()
+  mirrors.init()
   for (const dir of [__dirname, core.pluginDir]) {
     fs.watch(dir, { recursive: true }, (_e, file) => { if (/\.(js|css|html|json)$/.test(file ?? '')) send('code:changed') })
   }

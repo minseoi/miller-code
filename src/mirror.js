@@ -1,0 +1,205 @@
+// 복사본 모드의 기기 쪽: 원격 작업 공간의 파일을 이 컴퓨터의 폴더에 받아 두고, 호스트에서 바뀌면 따라 맞춘다.
+// 작업(Claude, 터미널)은 그대로 호스트에서 하고, 이 컴퓨터에서는 복사본으로 앱을 띄워 보는 데 쓴다.
+// 방향은 호스트 → 이 컴퓨터 한쪽뿐이다. 복사본에서 고친 파일은 다음에 맞출 때 호스트의 것으로 돌아간다.
+// 호스트가 목록에 넣지 않는 파일(.gitignore에 든 node_modules, build 등)은 건드리지 않는다.
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { resolveInside } = require('./sync')
+const { parseSpace } = require('./hosts')
+
+const PARALLEL = 8
+
+const sameFile = (stat, entry) => (entry.link !== undefined
+  ? stat.isSymbolicLink()
+  : stat.isFile() && stat.size === entry.size && Math.trunc(stat.mtimeMs) === entry.mtime)
+
+async function writeEntry(target, entry, data) {
+  const existing = await fs.promises.lstat(target).catch(() => null)
+  if (existing?.isDirectory()) await fs.promises.rm(target, { recursive: true, force: true })
+  await fs.promises.mkdir(path.dirname(target), { recursive: true })
+  if (entry.link !== undefined) {
+    await fs.promises.rm(target, { force: true })
+    await fs.promises.symlink(entry.link, target)
+    return
+  }
+  // 반쯤 쓴 파일을 실행하지 않게 옆에 쓰고 이름을 바꾼다. 수정 시각을 호스트와 맞춰 두면 다음에 견줄 때 다시 받지 않는다.
+  const temp = `${target}.miller-sync`
+  await fs.promises.writeFile(temp, data, { mode: entry.mode })
+  await fs.promises.chmod(temp, entry.mode)
+  await fs.promises.rename(temp, target)
+  // 초 단위 소수로 넘기면 밀리초가 하나 내려앉기도 해서(…177.9999) 밀리초 한가운데를 준다.
+  const mtime = (entry.mtime + 0.5) / 1000
+  await fs.promises.utimes(target, mtime, mtime)
+}
+
+// 지운 파일의 빈 부모 폴더를 복사본 폴더 바로 아래까지 지운다.
+async function prune(root, file) {
+  for (let dir = path.dirname(file); dir.length > root.length && dir.startsWith(root); dir = path.dirname(dir)) {
+    try { await fs.promises.rmdir(dir) } catch { return }
+  }
+}
+
+async function pool(items, fn) {
+  let next = 0
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, items.length) }, async () => {
+    while (next < items.length) await fn(items[next++])
+  }))
+}
+
+const safeName = (name) => String(name).replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'host'
+
+// send(channel, ...args)로 창에 상태를 알린다: 'mirror:status', 공간, { state, dir, files, error, at }.
+// state는 syncing(맞추는 중) | synced(맞음) | offline(호스트와 끊김) | error.
+function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.homedir(), 'Miller') }) {
+  const configFile = path.join(dataDir, 'mirrors.json')
+  const stateDir = path.join(dataDir, 'mirrors')
+  const readConfig = () => { try { return JSON.parse(fs.readFileSync(configFile, 'utf8')) } catch { return {} } }
+  const writeConfig = (config) => {
+    fs.mkdirSync(dataDir, { recursive: true })
+    fs.writeFileSync(`${configFile}.tmp`, JSON.stringify(config, null, 2))
+    fs.renameSync(`${configFile}.tmp`, configFile)
+  }
+  const stateFile = (key) => path.join(stateDir, `${crypto.createHash('sha1').update(key).digest('hex')}.json`)
+  // 지난번에 받아 둔 파일 목록. 호스트에서 사라진 파일 중 이 목록에 있는 것만 지운다.
+  const readState = (key) => { try { return JSON.parse(fs.readFileSync(stateFile(key), 'utf8')) } catch { return { files: [] } } }
+  const writeState = (key, state) => {
+    fs.mkdirSync(stateDir, { recursive: true })
+    fs.writeFileSync(stateFile(key), JSON.stringify(state))
+  }
+
+  const mirrors = new Map() // 공간 -> { key, host, remote, dir, status, running, dirty, timer }
+  const watchedHosts = new Set()
+
+  function setStatus(m, change) {
+    m.status = { ...m.status, ...change, dir: m.dir, at: Date.now() }
+    send('mirror:status', m.key, m.status)
+  }
+
+  async function reconcile(m) {
+    if (m.running) { m.dirty = true; return }
+    m.running = true
+    const conn = hosts.connection(m.host)
+    try {
+      do {
+        m.dirty = false
+        if (!mirrors.has(m.key)) return
+        setStatus(m, { state: 'syncing', error: '' })
+        const list = await conn.call('sync:manifest', m.remote)
+        const wanted = new Map(list.map((entry) => [entry.path, entry]))
+        const stale = []
+        for (const entry of list) {
+          const target = resolveInside(m.dir, entry.path) // 호스트가 복사본 밖을 가리키면 여기서 멈춘다
+          const stat = await fs.promises.lstat(target).catch(() => null)
+          if (!stat || !sameFile(stat, entry)) stale.push(entry)
+          else if (entry.link !== undefined && await fs.promises.readlink(target) !== entry.link) stale.push(entry)
+        }
+        await pool(stale, async (entry) => {
+          if (entry.link !== undefined) return writeEntry(resolveInside(m.dir, entry.path), entry)
+          const got = await conn.call('sync:read', m.remote, entry.path).catch(() => null) // 그새 지워졌으면 다음에 맞춘다
+          if (got) await writeEntry(resolveInside(m.dir, entry.path), { ...entry, mtime: got.mtime }, Buffer.from(got.data, 'base64'))
+        })
+        for (const rel of readState(m.key).files) {
+          if (wanted.has(rel)) continue
+          let target
+          try { target = resolveInside(m.dir, rel) } catch { continue }
+          await fs.promises.rm(target, { force: true })
+          await prune(m.dir, target)
+        }
+        writeState(m.key, { files: [...wanted.keys()] })
+        setStatus(m, { state: 'synced', files: list.length, changed: stale.length })
+      } while (m.dirty)
+    } catch (err) {
+      const unknown = /알 수 없는 요청/.test(err.message)
+      setStatus(m, conn.status === 'connected'
+        ? { state: 'error', error: unknown ? '호스트의 Miller Code가 복사본 모드를 모릅니다. 호스트를 업데이트하세요.' : err.message }
+        : { state: 'offline', error: conn.error || '호스트와 연결이 끊겼습니다' })
+    } finally {
+      m.running = false
+    }
+  }
+
+  // 호스트에 감시를 걸고 처음부터 견준다. 다시 붙을 때마다 부른다(끊긴 사이에 바뀐 것을 메운다).
+  async function start(m) {
+    const conn = hosts.connection(m.host)
+    if (conn.status !== 'connected') return setStatus(m, { state: 'offline', error: conn.error || '' })
+    try {
+      await conn.call('sync:watch', m.remote)
+    } catch (err) {
+      if (/알 수 없는 요청/.test(err.message)) return setStatus(m, { state: 'error', error: '호스트의 Miller Code가 복사본 모드를 모릅니다. 호스트를 업데이트하세요.' })
+    }
+    await reconcile(m)
+  }
+
+  function watchHost(host) {
+    if (watchedHosts.has(host)) return
+    watchedHosts.add(host)
+    const conn = hosts.connection(host)
+    const ofHost = () => [...mirrors.values()].filter((m) => m.host === host)
+    conn.on('connected', () => { for (const m of ofHost()) start(m) })
+    conn.on('status', (status, error) => {
+      if (status !== 'connected') for (const m of ofHost()) setStatus(m, { state: 'offline', error })
+    })
+    conn.on('event', (message) => {
+      if (message.event !== 'sync') return
+      for (const m of ofHost()) {
+        if (m.remote !== message.space) continue
+        clearTimeout(m.timer)
+        m.timer = setTimeout(() => reconcile(m), 100)
+      }
+    })
+  }
+
+  function open(key, dir) {
+    const { host, dir: remote } = parseSpace(key)
+    const m = { key, host, remote, dir, status: { state: 'offline', dir }, running: false, dirty: false, timer: null }
+    mirrors.set(key, m)
+    watchHost(host)
+    start(m)
+    return m
+  }
+
+  // 새 복사본 폴더: ~/Miller/<호스트>/<폴더 이름>. 이미 다른 것이 든 폴더면 뒤에 번호를 붙인다.
+  function pickDir(key, hostName) {
+    const base = path.join(root, safeName(hostName), safeName(path.basename(parseSpace(key).dir)))
+    const used = new Set(Object.values(readConfig()).map((c) => c.dir))
+    for (let n = 1; ; n++) {
+      const dir = n === 1 ? base : `${base}-${n}`
+      if (used.has(dir)) continue
+      try { if (fs.readdirSync(dir).length) continue } catch {}
+      return dir
+    }
+  }
+
+  return {
+    // 저장해 둔 복사본을 다시 맞추기 시작한다(앱을 켤 때).
+    init() { for (const [key, { dir, off }] of Object.entries(readConfig())) if (!off) open(key, dir) },
+    list: () => Object.fromEntries([...mirrors].map(([key, m]) => [key, m.status])),
+    dirOf: (key) => mirrors.get(key)?.dir ?? null,
+    enable(key, hostName) {
+      if (mirrors.has(key)) return mirrors.get(key).dir
+      // 껐다가 다시 켜면 받아 두었던 폴더를 그대로 쓴다(이 컴퓨터에서 설치한 node_modules도 남아 있다).
+      const before = readConfig()[key]
+      const reuse = before?.dir && fs.existsSync(before.dir)
+      const dir = reuse ? before.dir : pickDir(key, hostName ?? parseSpace(key).host)
+      fs.mkdirSync(dir, { recursive: true })
+      writeConfig({ ...readConfig(), [key]: { dir } })
+      if (!reuse) writeState(key, { files: [] })
+      return open(key, dir).dir
+    },
+    // 맞추기를 멈춘다. 받아 둔 파일과 폴더 자리는 남겨 두어 다시 켜면 이어 쓴다.
+    disable(key) {
+      const m = mirrors.get(key)
+      if (!m) return
+      mirrors.delete(key)
+      clearTimeout(m.timer)
+      writeConfig({ ...readConfig(), [key]: { dir: m.dir, off: true } })
+      hosts.connection(m.host).send('sync:unwatch', m.remote)
+      send('mirror:status', key, null)
+    },
+    sync: (key) => { const m = mirrors.get(key); if (m) start(m) },
+  }
+}
+
+module.exports = { createMirrors }

@@ -460,6 +460,10 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .size-notice { position: absolute; right: 12px; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 8px; background: #2a2f36; color: #d9dce1; font-size: 12px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.35); }
 .size-notice button { padding: 3px 10px; border-radius: 6px; border: 0; background: #e2a65a; color: #16181b; font-weight: 600; font-size: 12px; cursor: pointer; }
 .space-shared { margin-left: 4px; font-size: 11px; color: var(--muted, #8a929b); }
+/* 복사본 모드: 맞으면 흐리게, 맞추는 중이면 강조색, 끊기거나 오류면 경고색 */
+.space-mirror { margin-left: 4px; font-size: 11px; color: var(--muted, #8a929b); }
+.space-mirror.syncing { color: var(--accent); }
+.space-mirror.offline, .space-mirror.error { color: var(--danger); }
 .space-host { margin-left: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
 
 /* 원격 작업 공간 추가 */

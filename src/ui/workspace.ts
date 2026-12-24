@@ -93,7 +93,8 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
     scrollback: 10000,
     theme: TERMINAL_THEME,
   })
-  const remote = isRemote(folder)
+  // 원격 공간에 붙은 이 컴퓨터의 터미널(복사본 폴더에서 도는 것)은 번호가 숫자다. 그 밖의 원격 터미널은 'miller://…#번호'.
+  const remote = isRemote(folder) && typeof attach !== 'number'
   // 원격 터미널은 만든 뒤 붙어서(구독) 화면과 출력을 받는다.
   if (remote && attach === undefined) {
     const on = apiIn(folder)
@@ -140,6 +141,12 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
   fitTab(id)
   if (!background) term.focus()
   return id
+}
+
+// 원격 공간의 복사본 폴더에서 이 컴퓨터의 터미널을 연다. 앱을 이 컴퓨터에서 띄워 볼 때 쓴다.
+export async function openMirrorTerminal(folder: string) {
+  const id: number = await api.mirrorTerminal(folder)
+  return newTab({ folder, kind: '로컬 터미널', attach: id })
 }
 
 // 창에 맞는 크기를 알린다. 터미널을 마지막으로 입력한 기기가 이 창이면 그 크기로 바뀌고(terminal:resize 알림),
@@ -536,11 +543,12 @@ export async function removeSpace(space: Folder) {
   // 다른 컴퓨터의 공간이면 터미널은 그 컴퓨터에서 계속 돌게 두고 보지만 않는다.
   for (const [id, t] of own) {
     if (t.saved === undefined) {
-      if (isRemote(space.path)) api.detachTerminal(id)
-      else api.kill(id)
+      if (isRemote(space.path) && typeof id !== 'number') api.detachTerminal(id)
+      else api.kill(id) // 복사본의 로컬 터미널도 이 컴퓨터의 것이라 끈다
     }
     removeTab(id)
   }
+  if (isRemote(space.path)) api.disableMirror(space.path).catch(console.error) // 보이지 않는 공간을 계속 맞추지 않는다(받은 파일은 남긴다)
   restoredFolders.delete(space.path)
   folderActive.delete(space.path)
   const rest = spaces().filter((s) => s.path !== space.path)

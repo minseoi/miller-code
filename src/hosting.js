@@ -5,6 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { PORT, startRemote } = require('./remote')
 const { createRelayHost } = require('./relay-host')
+const sync = require('./sync')
 
 // 원격 프로토콜 버전. 기기가 hello로 확인한다.
 const PROTOCOL = 2
@@ -44,6 +45,9 @@ const inside = (dir, file) => {
 function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRelayStatus = () => {}, log = () => {} } = {}) {
   let remote = null
   const clients = new Set() // { id, push, subs: 구독한 터미널 id 모음 }
+
+  // 복사본 모드: 기기가 구독한 공간의 파일이 바뀌면 알린다(기기는 목록을 다시 받아 견준다).
+  const watchers = sync.createWatchers({ onChange: (dir, subscribers) => { if (core.isShared(dir)) for (const client of subscribers) client.push({ event: 'sync', space: dir }) } })
 
   const spaceOf = (id) => core.terminals.get(id)?.meta?.space
   const needSpace = (dir) => {
@@ -102,6 +106,10 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     },
     'terminal:subscribe': subscribe,
     'terminal:unsubscribe': (client, id) => { client.subs.delete(id) },
+    'sync:manifest': async (_client, dir) => sync.manifest(needSpace(dir)),
+    'sync:read': (_client, dir, file) => sync.read(needSpace(dir), file),
+    'sync:watch': (client, dir) => watchers.add(needSpace(dir), client),
+    'sync:unwatch': (client, dir) => { watchers.remove(dir, client) },
   }
 
   async function call(method, params, client) {
@@ -132,6 +140,7 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     clients.add(client)
     channel.onclose = () => {
       clients.delete(client)
+      watchers.forget(client)
       core.sizes.forgetClient(client.id)
     }
     channel.onmessage = async (text) => {
@@ -173,6 +182,7 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     close() {
       remote?.close()
       remote = null
+      watchers.close()
       relay.close()
     },
   }

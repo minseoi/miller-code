@@ -1,6 +1,6 @@
 // 왼쪽 사이드바가 같이 쓰는 값: 세션 목록, 작업 공간 목록과 배지 수, 지금 보는 화면(세션 목록·보드)
 import { useSyncExternalStore } from 'react'
-import { api, type Epic, type HostStatus, type Session, type Space, type SpaceCounts } from '../api'
+import { api, type Epic, type HostStatus, type MirrorStatus, type Session, type Space, type SpaceCounts } from '../api'
 import { changed, folder, tabs } from '../workspace'
 
 type State = {
@@ -11,9 +11,10 @@ type State = {
   counts: Record<string, SpaceCounts>
   shared: string[] // 원격에 공유한 이 컴퓨터의 작업 공간
   hosts: Record<string, HostStatus> // 원격 공간의 호스트 연결 상태
+  mirrors: Record<string, MirrorStatus> // 이 컴퓨터에 복사본을 둔 원격 공간
   board: { id: string; title: string } | null // 보드를 연 세션
 }
-let state: State = { sessions: [], epics: [], message: '', spaces: [], counts: {}, shared: [], hosts: {}, board: null }
+let state: State = { sessions: [], epics: [], message: '', spaces: [], counts: {}, shared: [], hosts: {}, mirrors: {}, board: null }
 const listeners = new Set<() => void>()
 const set = (change: Partial<State>) => {
   state = { ...state, ...change }
@@ -79,5 +80,12 @@ api.hostStatus().then((hosts: Record<string, HostStatus>) => set({ hosts: { ...h
 api.onHostStatus((host: string, status: HostStatus) => {
   set({ hosts: { ...state.hosts, [host]: status } })
   if (status.status === 'connected') { refreshCounts(); if (folder()?.startsWith('miller://')) refreshSessions() }
+})
+api.mirrors().then((mirrors: Record<string, MirrorStatus>) => set({ mirrors: { ...mirrors, ...state.mirrors } }))
+api.onMirrorStatus((space: string, status: MirrorStatus | null) => {
+  const mirrors = { ...state.mirrors }
+  if (status) mirrors[space] = status
+  else delete mirrors[space]
+  set({ mirrors })
 })
 state.spaces = savedSpaces()

@@ -1,9 +1,9 @@
 // 왼쪽 사이드바: 작업 공간 목록, 세션 목록 또는 칸반보드
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { hostOf, isRemote, type Space } from '../api'
+import { api, hostOf, isRemote, type MirrorStatus, type Space } from '../api'
 import { openRemoteSpace } from '../dialogs'
-import { folder as currentFolder, openFolder, removeSpace } from '../workspace'
+import { folder as currentFolder, openFolder, openMirrorTerminal, removeSpace } from '../workspace'
 import { makeResizable } from '../resizable'
 import { Board } from './Board'
 import { Sessions } from './Sessions'
@@ -23,8 +23,14 @@ export function showMenu(menu: HTMLElement | null, x: number, y: number) {
   menu.showPopover()
 }
 
+// 복사본 상태 설명: 어디에 받아 두었고 지금 맞는지
+function mirrorTitle(m: MirrorStatus) {
+  const state = { syncing: '맞추는 중', synced: `맞음 (파일 ${m.files ?? 0}개)`, offline: '호스트와 끊김', error: '오류' }[m.state]
+  return `이 컴퓨터의 복사본: ${m.dir}\n${state}${m.error ? `\n${m.error}` : ''}`
+}
+
 function Spaces() {
-  const { spaces, counts, shared, hosts } = useStore()
+  const { spaces, counts, shared, hosts, mirrors } = useStore()
   const addMenu = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(localStorage.getItem('spacesOpen') !== '0')
   const [missing, setMissing] = useState(new Set<string>())
@@ -70,6 +76,7 @@ function Spaces() {
             >
               <span className="space-name">{space.name}</span>
               {isRemote(space.path) && <span className="space-host" title={host?.via === 'relay' ? '다른 컴퓨터의 작업 공간 (릴레이로 연결, 종단 간 암호화)' : host?.via === 'direct' ? '다른 컴퓨터의 작업 공간 (Tailscale로 연결)' : '다른 컴퓨터의 작업 공간'}>@{space.host ?? hostOf(space.path).split('.')[0]}</span>}
+              {mirrors[space.path] && <span className={`space-mirror ${mirrors[space.path].state}`} title={mirrorTitle(mirrors[space.path])} aria-label={mirrorTitle(mirrors[space.path])}>⇣</span>}
               {shared.includes(space.path) && <span className="space-shared" title="원격에 공유 중" aria-label="원격에 공유 중">⇅</span>}
               {!!counts[space.path]?.decisions && <span className="dot decision" title="결정 필요">{counts[space.path].decisions}</span>}
               {!!counts[space.path]?.unread && <span className="dot done" title="안 읽은 완료">{counts[space.path].unread}</span>}
@@ -81,6 +88,18 @@ function Spaces() {
       {createPortal(
         <div id="space-menu" className="menu" popover="auto" ref={menu}>
           {target && !isRemote(target.path) && <button id="space-share" onClick={() => { menu.current!.hidePopover(); toggleShare(target) }}>{shared.includes(target.path) ? '원격 공유 끄기' : '원격 공유'}</button>}
+          {target && isRemote(target.path) && (mirrors[target.path] ? <>
+            <button id="mirror-terminal" onClick={async () => {
+              menu.current!.hidePopover()
+              if (target.path === current || await openFolder(target)) openMirrorTerminal(target.path).catch(console.error)
+            }}>복사본에서 터미널 열기</button>
+            <button id="mirror-reveal" onClick={() => { menu.current!.hidePopover(); api.revealMirror(target.path) }}>{navigator.platform.startsWith('Mac') ? '복사본을 Finder에서 보기' : '복사본 폴더 열기'}</button>
+            <button id="mirror-sync" onClick={() => { menu.current!.hidePopover(); api.syncMirror(target.path) }}>지금 다시 맞추기</button>
+            <button id="mirror-off" onClick={() => { menu.current!.hidePopover(); api.disableMirror(target.path) }}>복사본 그만 맞추기</button>
+          </> : <button id="mirror-on" title="이 컴퓨터의 ~/Miller 아래에 파일을 받아 두고 호스트에서 바뀔 때마다 맞춥니다. 작업은 그대로 그 컴퓨터에서 합니다." onClick={() => {
+            menu.current!.hidePopover()
+            api.enableMirror(target.path, target.host ?? hosts[hostOf(target.path)]?.name).catch(console.error)
+          }}>이 컴퓨터에 복사본 두기</button>)}
           <button id="space-remove" onClick={() => { menu.current!.hidePopover(); if (target) removeSpace(target) }}>목록에서 빼기</button>
         </div>,
         document.body,

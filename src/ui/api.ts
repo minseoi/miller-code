@@ -20,6 +20,8 @@ export type Device = { id: string; name: string; pairedAt: number; lastSeen: num
 export type RelayInfo = { status: 'off' | 'connecting' | 'connected' | 'disconnected'; error: string; url: string; hasSecret: boolean; devices: Device[] }
 // IPC 오류에서 Electron이 붙인 앞부분을 뗀다.
 export const errorText = (err: unknown) => String((err as Error)?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+// 복사본 모드: 원격 공간의 파일을 이 컴퓨터 폴더(dir)에 받아 둔 상태
+export type MirrorStatus = { state: 'syncing' | 'synced' | 'offline' | 'error'; dir: string; files?: number; changed?: number; error?: string; at: number }
 export type SpaceCounts = { decisions: number; unread: number }
 
 type Api = {

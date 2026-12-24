@@ -49,6 +49,13 @@ contextBridge.exposeInMainWorld('millerCode', {
   hostSpaces: (host) => ipcRenderer.invoke('hosts:spaces', host),
   hostStatus: () => ipcRenderer.invoke('hosts:status'),
   onHostStatus: on('hosts:status'),
+  mirrors: () => ipcRenderer.invoke('mirror:list'),
+  enableMirror: (key, hostName) => ipcRenderer.invoke('mirror:enable', key, hostName),
+  disableMirror: (key) => ipcRenderer.invoke('mirror:disable', key),
+  syncMirror: (key) => ipcRenderer.invoke('mirror:sync', key),
+  revealMirror: (key) => ipcRenderer.invoke('mirror:reveal', key),
+  mirrorTerminal: (key) => ipcRenderer.invoke('mirror:terminal', key), // 복사본 폴더의 로컬 터미널 번호
+  onMirrorStatus: on('mirror:status'),
   pairHost: (code) => ipcRenderer.invoke('hosts:pair', code),
   getRelay: () => ipcRenderer.invoke('relay:get'),
   setRelay: (config) => ipcRenderer.invoke('relay:set', config),
