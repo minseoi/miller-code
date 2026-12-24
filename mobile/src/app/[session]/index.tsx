@@ -1,15 +1,27 @@
 // 세션 화면: 작업보드와 터미널을 위쪽 탭으로 오간다. 보드는 상태별로 카드를 세로로 늘어놓는다.
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native'
 import { TerminalPane } from '../../components/terminal-pane'
-import { type Card, STATUSES, cardMatches, cardNumber, useRemote } from '../../remote'
+import { type Card, STATUSES, type State, call, cardMatches, cardNumber, useRemote } from '../../remote'
 import { type Colors, useStyles } from '../../theme'
 
 export default function SessionScreen() {
   const styles = useStyles(makeStyles)
-  const { session, title, mode, host, space } = useLocalSearchParams<{ session: string; title?: string; mode?: string; host: string; space: string }>()
+  const { session, title, mode, host, space, terminal: started } = useLocalSearchParams<{ session: string; title?: string; mode?: string; host: string; space: string; terminal?: string }>()
   const terminal = mode === 'terminal'
+  // 방금 만든 세션은 터미널 번호(terminal)로 열고, 세션 ID는 'new'로 둔다.
+  // Claude가 첫 메시지를 받아 세션 ID가 생기면 주소를 그 ID로 바꿔 보드도 보이게 한다.
+  const pending = session === 'new'
+  useEffect(() => {
+    if (!pending || started === undefined) return
+    const check = () => call<State>(host, 'sessions:list', space).then((s) => {
+      const id = s.tabs[started]?.session
+      if (id) router.setParams({ session: id })
+    }, () => {})
+    const timer = setInterval(check, 2000)
+    return () => clearInterval(timer)
+  }, [pending, started, host, space])
   return (
     <>
       <Stack.Screen options={{ title: title ?? '세션' }} />
@@ -23,7 +35,11 @@ export default function SessionScreen() {
           )
         })}
       </View>
-      {terminal ? <TerminalPane host={host} space={space} session={session} /> : <Board host={host} space={space} session={session} />}
+      {terminal
+        // 번호로 연 터미널은 세션 ID가 생겨도 다시 붙지 않도록 번호로만 계속 본다.
+        ? (started !== undefined ? <TerminalPane host={host} space={space} terminal={Number(started)} /> : <TerminalPane host={host} space={space} session={session} />)
+        : pending ? <Text style={[styles.muted, { padding: 24, textAlign: 'center' }]}>터미널에서 첫 메시지를 보내면 보드가 생깁니다.</Text>
+          : <Board host={host} space={space} session={session} />}
     </>
   )
 }
