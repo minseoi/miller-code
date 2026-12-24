@@ -160,6 +160,8 @@ npm test        # 단위 테스트
 npm run build   # src/editor.js를 build/editor.js로 묶는다 (npm start 때 자동 실행)
 ```
 
+휴대폰 웹앱 화면은 `cd mobile && npm run web`으로 띄워 브라우저에서 봅니다. 개발 서버에서만 호스트 목록에 **데모**가 생기고, 열면 가짜 작업 공간·세션·카드로 모든 화면을 볼 수 있습니다(`mobile/src/demo.ts`, 바꾼 내용은 새로고침하면 처음으로 돌아갑니다). 릴리스 빌드에는 들어가지 않습니다.
+
 앱 안의 물음표 아이콘 → **새 버전으로 업데이트**를 누르면 고친 코드로 다시 켜집니다. `plugin/hook.js`는 이벤트마다 새로 읽히므로 바로 반영되고, `plugin/server.js`는 Claude를 다시 시작해야 반영됩니다.
 
 ## 라이선스

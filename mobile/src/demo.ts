@@ -1,0 +1,165 @@
+// 개발용 가짜 호스트. `npm run web`(개발 서버)에서만 호스트 목록에 '데모'로 나타난다.
+// 실제 호스트처럼 채널로 요청을 받아 메모리의 작업 공간·세션·카드로 답한다. 바꾼 내용은 새로고침하면 처음으로 돌아간다.
+// 릴리스 빌드(__DEV__가 false)에서는 remote.ts가 이 파일을 부르지 않는다.
+import type { Card, Epic, Session } from '../../shared/board'
+import type { RawChannel } from '../../shared/e2ee'
+import type { GitState } from '../../shared/git'
+
+const SPACE = '/demo/miller-code'
+const now = Date.now()
+const minutes = (n: number) => now - n * 60_000
+
+type DemoSession = { id: string; title: string; updatedAt: number; epic: string | null; cards: Card[]; terminal: number | null }
+
+function initial() {
+  const epics: Epic[] = [{ id: 'e1', title: '모바일 웹앱' }, { id: 'e2', title: '지난 작업', closed: true }]
+  const sessions: DemoSession[] = [
+    {
+      id: 'demo-1', title: '카드 상세에 추가 작업 넣기', updatedAt: minutes(2), epic: 'e1', terminal: 1,
+      cards: [
+        { id: 'c1', status: 'done', title: '추가 작업 버튼 만들기', body: '완료한 카드 안에 텍스트 영역이랑 추가 작업 버튼 만들어줘.', steps: [{ text: '데스크톱 상세 창', done: true }, { text: '모바일 카드 화면', done: true }], result: '## 바꾼 것\n- 완료 카드 상세에 **추가 작업** 입력칸과 버튼\n- 보내면 원래 카드와 *이어진* 새 카드가 생김\n  1. 훅이 `#1 추가 작업:`을 알아본다\n  2. 두 카드에 서로 링크를 단다\n\n## 확인\n- [x] `npm test` 통과\n- [ ] 실제 휴대폰\n\n> 커밋은 하지 않았다.\n\n| 파일 | 바꾼 것 |\n|---|---|\n| hook.js | 추가 작업 알아보기 |\n| Board.tsx | 입력칸·버튼 |\n\n```sh\nnpm test\n```\n\n자세한 건 [README](https://github.com/minseoi/miller-code)를 보세요. ~~옛 방식~~', followUps: ['c3'] },
+        { id: 'c2', status: 'needs_decision', title: '추가 작업을 어떻게 담을지', body: '추가 작업은 그 블럭 안에서 해결할지, 새 블럭을 만들지 고민이다', question: '완료 카드에서 추가 작업을 보내면 어떻게 담을까?', options: ['A: 새 카드를 만들고 원래 카드와 링크(추천)', 'B: 같은 카드를 다시 작업 중으로'] },
+        { id: 'c3', status: 'working', title: '버튼 색도 바꾸기', body: '색도 바꿔줘', parent: 'c1', steps: [{ text: '색 정하기', done: true }, { text: '적용하기', done: false }] },
+        { id: 'c4', status: 'waiting', title: '세션 목록 배지 정리', body: '작업 중일 때만 "n개 작업중..."을 띄우자', steps: [] },
+      ],
+    },
+    {
+      id: 'demo-2', title: '알림 방법 정리', updatedAt: minutes(45), epic: 'e1', terminal: null,
+      cards: [{ id: 'c1', status: 'done', title: '플랫폼별 알림 방법', body: '데스크탑, 맥, 웹앱에서 알림 보여주는 방법 정리해줘', steps: [], result: '데스크톱은 Electron Notification, 웹앱은 Web Push가 필요하다.' }],
+    },
+    {
+      id: 'demo-3', title: '확대 막기', updatedAt: minutes(300), epic: null, terminal: null,
+      cards: [{ id: 'c1', status: 'done', title: '입력할 때 확대 막기', steps: [], result: 'viewport에 maximum-scale=1을 넣었다.', read: true }],
+    },
+    {
+      id: 'demo-4', title: '예전 정리 작업', updatedAt: minutes(5000), epic: 'e2', terminal: null,
+      cards: [],
+    },
+  ]
+  return { epics, sessions, nextTerminal: 2, nextEpic: 3 }
+}
+
+const FILES: Record<string, { name: string; dir: boolean }[]> = {
+  '': [{ name: 'mobile', dir: true }, { name: 'src', dir: true }, { name: 'README.md', dir: false }, { name: 'package.json', dir: false }],
+  mobile: [{ name: 'src', dir: true }, { name: 'package.json', dir: false }],
+  'mobile/src': [{ name: 'demo.ts', dir: false }, { name: 'remote.ts', dir: false }, { name: 'theme.ts', dir: false }],
+  src: [{ name: 'main.js', dir: false }, { name: 'core.js', dir: false }],
+}
+
+const GIT: GitState = {
+  branch: 'main', upstream: 'origin/main', ahead: 1, behind: 0,
+  files: [
+    { path: 'mobile/src/demo.ts', index: '?', work: '?', staged: false, unstaged: true },
+    { path: 'mobile/src/remote.ts', index: ' ', work: 'M', staged: false, unstaged: true },
+    { path: 'README.md', index: 'M', work: ' ', staged: true, unstaged: false },
+  ],
+  commits: [
+    { hash: 'a1b2c3d', subject: 'feat: 완료 카드에 추가 작업을 보낸다', author: 'demo', time: minutes(30), refs: ['HEAD -> main'], column: 0, top: [0], pass: [], bottom: [0], stub: null, dashed: false },
+    { hash: 'b2c3d4e', subject: 'fix: 그래프 점선을 최신 커밋까지만 그린다', author: 'demo', time: minutes(90), refs: ['origin/main'], column: 0, top: [0], pass: [], bottom: [0], stub: null, dashed: false },
+    { hash: 'c3d4e5f', subject: 'feat: 새 세션을 터미널 탭으로 연다', author: 'demo', time: minutes(600), refs: [], column: 0, top: [0], pass: [], bottom: [], stub: null, dashed: false },
+  ],
+  more: false,
+  branches: { local: ['main'], remote: ['origin/main'] },
+}
+
+const TERMINAL_TEXT = '\x1b[1m데모 터미널\x1b[0m\r\n\r\n이 화면은 가짜 데이터입니다. 입력하면 그대로 다시 보여 줍니다.\r\n\r\n> '
+
+export function openDemo(channelOf: (send: (text: string) => void, close: () => void) => RawChannel) {
+  let state = initial()
+  const channel = channelOf((text) => setTimeout(() => receive(text), 30), () => setTimeout(() => channel.closed(), 0))
+  const push = (message: object) => setTimeout(() => channel.deliver(JSON.stringify(message)), 30)
+  const changed = () => push({ event: 'changed' })
+
+  const sessionOf = (id: string) => {
+    const found = state.sessions.find((s) => s.id === id)
+    if (!found) throw new Error('없는 세션입니다')
+    return found
+  }
+  const cardOf = (session: string, id: string) => {
+    const card = sessionOf(session).cards.find((c) => c.id === id)
+    if (!card) throw new Error('없는 카드입니다')
+    return card
+  }
+  const addCard = (session: DemoSession, card: Omit<Card, 'id'>) => {
+    const id = `c${Math.max(0, ...session.cards.map((c) => Number(c.id.slice(1)))) + 1}`
+    session.cards.push({ id, ...card })
+    return id
+  }
+  const count = (cards: Card[], status: Card['status']) => cards.filter((c) => c.status === status).length
+  const summary = (s: DemoSession): Session => ({
+    id: s.id, title: s.title, updatedAt: s.updatedAt, epic: s.epic,
+    waiting: count(s.cards, 'waiting'), working: count(s.cards, 'working'), done: count(s.cards, 'done'),
+    decisions: count(s.cards, 'needs_decision'), unread: s.cards.filter((c) => c.status === 'done' && !c.read).length,
+  })
+  const tabs = () => Object.fromEntries(state.sessions.filter((s) => s.terminal !== null).map((s) => [s.terminal, { session: s.id, title: s.title }]))
+
+  const handlers: Record<string, (...params: any[]) => unknown> = {
+    hello: () => ({ protocol: 2, name: '데모' }),
+    ping: () => true,
+    spaces: () => {
+      const all = state.sessions.map(summary)
+      return [{ path: SPACE, name: 'miller-code (데모)', decisions: all.reduce((n, s) => n + s.decisions, 0), unread: all.reduce((n, s) => n + s.unread, 0) }]
+    },
+    'sessions:list': () => ({ folder: SPACE, sessions: state.sessions.map(summary).sort((a, b) => b.updatedAt - a.updatedAt), epics: state.epics, tabs: tabs() }),
+    'sessions:new': (_space: string, epic: string | null) => {
+      const terminal = state.nextTerminal++
+      state.sessions.push({ id: `demo-new-${terminal}`, title: '새 세션', updatedAt: Date.now(), epic: epic ?? null, cards: [], terminal })
+      return terminal
+    },
+    'sessions:open': (_space: string, session: string) => {
+      const s = sessionOf(session)
+      s.terminal ??= state.nextTerminal++
+      return s.terminal
+    },
+    'sessions:rename-session': (_space: string, session: string, title: string) => { sessionOf(session).title = title },
+    'epics:add': (_space: string, title: string) => { state.epics.push({ id: `e${state.nextEpic++}`, title }) },
+    'epics:rename': (_space: string, id: string, title: string) => { const epic = state.epics.find((e) => e.id === id); if (epic) epic.title = title },
+    'board:load': (_space: string, session: string) => sessionOf(session).cards,
+    'board:move': (_space: string, session: string, id: string, status: Card['status']) => {
+      const card = cardOf(session, id)
+      card.status = status
+      delete card.read
+    },
+    'board:read': (_space: string, session: string, id: string) => { cardOf(session, id).read = true },
+    'board:answer': (_space: string, session: string, id: string, picks: number[][], texts: string[]) => {
+      const card = cardOf(session, id)
+      card.answer = [...(picks[0] ?? []).map((n) => card.options?.[n]), texts[0]].filter(Boolean).join(', ')
+      card.status = 'working'
+    },
+    'board:follow-up': (_space: string, session: string, id: string, text: string) => {
+      if (!text.trim()) throw new Error('추가할 작업을 적어 주세요')
+      const s = sessionOf(session)
+      const parent = cardOf(session, id)
+      if (parent.status !== 'done') throw new Error('완료된 카드가 아닙니다')
+      const child = addCard(s, { status: 'working', title: text.trim().split('\n')[0].slice(0, 60), body: text.trim(), steps: [], parent: parent.id })
+      parent.followUps = [...(parent.followUps ?? []), child]
+    },
+    'files:list': (_space: string, dirs: string[]) => Object.fromEntries(dirs.map((d) => [d, FILES[d] ?? []])),
+    'files:read': (_space: string, file: string) => ({ value: `# ${file}\n\n데모 파일입니다. 고쳐서 저장해도 새로고침하면 돌아옵니다.\n`, file }),
+    'document:save': () => ({}),
+    'files:upload': () => 'demo-upload.png',
+    'files:create': () => ({}),
+    'files:rename': () => ({}),
+    'files:trash': () => ({}),
+    git: (_space: string, action: string) => (action === 'load' ? { value: GIT } : action === 'commitFiles' ? { value: [{ path: 'mobile/src/demo.ts', state: 'A' }] } : { value: null }),
+    'terminal:subscribe': (terminal: number) => ({ terminal, data: TERMINAL_TEXT, cols: 60, rows: 20, seq: 0 }),
+    'terminal:unsubscribe': () => null,
+    'terminal:resize': () => null,
+    'terminal:write': (terminal: number, data: string) => { push({ event: 'output', terminal, data: data === '\r' ? '\r\n> ' : data }) },
+  }
+
+  function receive(text: string) {
+    const { id, method, params } = JSON.parse(text)
+    const handler = handlers[method]
+    try {
+      if (!handler) throw new Error(`데모에서는 아직 안 되는 요청입니다: ${method}`)
+      const result = handler(...(params ?? []))
+      push({ id, result: result ?? null })
+      if (!['hello', 'ping', 'spaces', 'sessions:list', 'board:load', 'files:list', 'files:read', 'git', 'terminal:subscribe'].includes(method)) changed()
+    } catch (err) {
+      push({ id, error: (err as Error).message })
+    }
+  }
+
+  return channel
+}

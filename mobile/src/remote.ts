@@ -2,6 +2,7 @@
 // 호스트는 두 가지로 가리킨다:
 //   https 주소(https://<컴퓨터>.ts.net)  Tailscale로 바로 붙는다
 //   'relay:<호스트 ID>'                   연결 코드로 등록한 호스트. 내 릴레이를 거치고, 내용은 종단 간 암호화된다
+//   'demo:'                              개발 서버에서만 있는 가짜 호스트(demo.ts). 릴리스 빌드에는 없다
 // 각 호스트는 공유한 작업 공간만 보여 준다.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
@@ -34,7 +35,10 @@ export function hostUrl(address: string) {
   return url.origin
 }
 export const isRelayHost = (host: string) => host.startsWith('relay:')
-export const hostLabel = (host: string) => (isRelayHost(host) ? paired[host]?.name || '릴레이 호스트' : new URL(host).hostname.split('.')[0])
+// 개발 서버(__DEV__)에서만 쓰는 가짜 호스트. 릴리스 빌드에서는 목록에 넣지 않고 붙지도 않는다.
+const DEMO_HOST = 'demo:'
+const isDemo = (host: string) => __DEV__ && host === DEMO_HOST
+export const hostLabel = (host: string) => (isDemo(host) ? '데모' : isRelayHost(host) ? paired[host]?.name || '릴레이 호스트' : new URL(host).hostname.split('.')[0])
 
 // ── 연결 코드로 등록한 호스트 ──
 // 기기 키와 릴레이 토큰을 기기에 저장한다(웹은 브라우저 저장소).
@@ -150,6 +154,9 @@ class Connection {
 
   // 릴레이 호스트는 Tailscale 주소를 알면 그쪽을 먼저 보고, 잠깐 기다려도 안 되면 릴레이와 겨룬다. 먼저 붙는 쪽을 쓴다.
   private async open(): Promise<{ channel: Channel; via: 'direct' | 'relay' }> {
+    // __DEV__를 조건에 바로 써야 릴리스 빌드가 이 줄을 지우고 demo.ts도 번들에서 빠진다.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- 개발 서버에서만 부른다
+    if (__DEV__ && this.host === DEMO_HOST) return { channel: require('./demo').openDemo(e2ee.channelOf), via: 'direct' }
     if (!isRelayHost(this.host)) return this.openDirect(this.host)
     await loaded
     const record = paired[this.host]
@@ -340,13 +347,13 @@ const loaded = Promise.all([findHome(), AsyncStorage.getItem(HOSTS_KEY), AsyncSt
   home = found
   paired = savedPaired ? JSON.parse(savedPaired) : {}
   const list: string[] = saved ? JSON.parse(saved) : process.env.EXPO_PUBLIC_MILLER_URL ? [hostUrl(process.env.EXPO_PUBLIC_MILLER_URL)] : []
-  hosts = [...new Set([...(home ? [home] : []), ...list])]
+  hosts = [...new Set([...(__DEV__ ? [DEMO_HOST] : []), ...(home ? [home] : []), ...list])]
   for (const fn of hostListeners) fn()
 }).catch(() => {})
 
 function setHosts(next: string[]) {
   hosts = next
-  AsyncStorage.setItem(HOSTS_KEY, JSON.stringify(next.filter((h) => h !== home))).catch(() => {})
+  AsyncStorage.setItem(HOSTS_KEY, JSON.stringify(next.filter((h) => h !== home && h !== DEMO_HOST))).catch(() => {})
   for (const fn of hostListeners) fn()
 }
 export const isHome = (host: string) => host === home
