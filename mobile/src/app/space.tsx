@@ -67,7 +67,17 @@ function Sessions({ host, space }: { host: string; space: string }) {
   const ask = (title: string, value: string, action: string, submit: (v: string) => Promise<unknown>) =>
     setPrompt({ title, value, action, submit: async (v) => { await submit(v); reload() } })
   const confirm = (title: string, label: string, onPress: () => unknown) => setMenu({ title, items: [{ label, danger: true, onPress }] })
-  const newSession = (epic = '') => run('sessions:new', space, epic)
+  // 새 세션은 Claude가 첫 메시지를 받아야 목록에 생긴다. 그래서 만든 터미널로 바로 들어가 첫 메시지를 쓰게 한다.
+  const newSession = async (epic = '') => {
+    setFailure('')
+    try {
+      const terminal = await call<number>(host, 'sessions:new', space, epic)
+      router.push({ pathname: '/terminal', params: { host, space, terminal: String(terminal), title: '새 Claude 세션' } })
+    } catch (err) {
+      setFailure((err as Error).message)
+    }
+    reload()
+  }
 
   const epicMenu = (epic: Epic) => setMenu({
     title: epic.title,
