@@ -17,6 +17,7 @@ const nacl = require('tweetnacl')
 const { WebSocketServer } = require('ws')
 
 const PORT = Number(process.env.PORT) || 8080
+const BIND = process.env.MILLER_RELAY_BIND || undefined // 127.0.0.1이면 이 컴퓨터 안에서만 받는다(tailscale funnel 뒤에 둘 때). 비우면 모든 주소(Docker)
 const DATA_DIR = process.env.MILLER_RELAY_DATA || path.join(__dirname, 'data')
 const SECRET_FILE = path.join(DATA_DIR, 'secret')
 const DOMAIN = process.env.MILLER_RELAY_DOMAIN
@@ -217,5 +218,5 @@ server.on('upgrade', (req, socket, head) => {
   }
 })
 
-server.listen(PORT, () => log(`Miller Code 릴레이가 ${PORT}번 포트에서 기다립니다`))
+server.listen(PORT, BIND, () => log(`Miller Code 릴레이가 ${BIND ?? '*'}:${PORT}에서 기다립니다`))
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0))

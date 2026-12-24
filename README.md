@@ -99,6 +99,15 @@ docker compose exec relay node server.js secret # 컴퓨터에 넣을 주소와 
 
 새 버전은 같은 `docker compose pull && docker compose up -d`로 받습니다. 직접 빌드하려면 `docker build -t ghcr.io/minseoi/miller-code-relay relay/`.
 
+**VPS 없이 Tailscale Funnel로 띄우기**: 늘 켜 두는 집 서버가 있으면 그 서버에서 릴레이를 돌리고 Funnel(인터넷 공개)로 열어도 됩니다. Funnel은 443·8443·10000 포트만 쓸 수 있으니, 비어 있는 포트를 고릅니다(Miller Code를 tailnet에 연 포트에는 Funnel을 켜지 마세요).
+
+```sh
+cd relay && npm install
+PORT=7790 MILLER_RELAY_BIND=127.0.0.1 MILLER_RELAY_DATA=~/.config/miller-relay MILLER_RELAY_DOMAIN=<기기>.ts.net:10000 node server.js   # systemd 사용자 서비스로 두면 좋다
+tailscale funnel --bg --https 10000 http://127.0.0.1:7790
+MILLER_RELAY_DATA=~/.config/miller-relay node server.js secret   # 주소와 비밀값
+```
+
 **2. 호스트를 릴레이에 붙이기**: 데스크톱 앱은 설정 › 원격 › 릴레이에 위에서 본 주소와 비밀값을 넣습니다. 헤드리스 서버는 `miller-server relay https://relay.example.com`.
 
 **3. 기기 연결**: 설정 › 원격 › **연결 코드 만들기** › **복사**(헤드리스 서버는 `miller-server pair`). 코드를 메신저나 메모로 기기에 옮겨서
