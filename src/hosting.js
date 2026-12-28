@@ -1,6 +1,7 @@
 // 원격 호스트: 이 컴퓨터의 작업 공간 중 공유한 것만 Tailscale 너머의 기기(휴대폰, 다른 컴퓨터의 Miller Code)에 연다.
 // 데스크톱 앱(main.js)과 헤드리스 서버(server.js)가 같이 쓴다. 전송과 인증은 remote.js가 맡는다.
 const crypto = require('node:crypto')
+const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { PORT, startRemote } = require('./remote')
