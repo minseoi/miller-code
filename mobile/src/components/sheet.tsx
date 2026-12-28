@@ -1,6 +1,6 @@
 // 화면 가운데에 뜨는 메뉴와 입력 창. 시스템 창(Alert·confirm) 대신 직접 그린다.
 import { type ComponentProps, useEffect, useState } from 'react'
-import { Modal as RNModal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Modal as RNModal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useVisibleArea } from './keyboard'
 import { type Colors, useStyles } from '../theme'
 
@@ -162,6 +162,100 @@ function PromptBody({ request, onClose }: { request: PromptRequest; onClose: () 
   )
 }
 
+// 고를 것이 많을 때: 위에 검색칸, 아래에 묶음별 목록. 맨 위 '＋ 새로 만들기'를 누르면 이름을 받아 만든다.
+// 검색어와 같은 이름이 없으면 '‘검색어’ 만들기'도 바로 보인다.
+export type PickItem = { key: string; label: string; group: string; checked?: boolean }
+export function SearchPicker({ open, title, items, placeholder, createLabel, onPick, onCreate, onClose }: {
+  open: boolean; title: string; items: PickItem[]; placeholder: string; createLabel: string
+  onPick: (item: PickItem) => Promise<unknown>; onCreate: (name: string) => Promise<unknown>; onClose: () => void
+}) {
+  return (
+    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+      {open && <SearchPickerBody title={title} items={items} placeholder={placeholder} createLabel={createLabel} onPick={onPick} onCreate={onCreate} onClose={onClose} />}
+    </Modal>
+  )
+}
+
+function SearchPickerBody({ title, items, placeholder, createLabel, onPick, onCreate, onClose }: {
+  title: string; items: PickItem[]; placeholder: string; createLabel: string
+  onPick: (item: PickItem) => Promise<unknown>; onCreate: (name: string) => Promise<unknown>; onClose: () => void
+}) {
+  const styles = useStyles(makeStyles)
+  const color = useStyles((c) => c)
+  const [query, setQuery] = useState('')
+  const [creating, setCreating] = useState(false) // 새로 만들기: 검색칸이 이름 칸이 된다
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const area = useVisibleArea()
+  const q = query.trim()
+  const shown = creating ? [] : items.filter((item) => item.label.toLowerCase().includes(q.toLowerCase()))
+  const groups = [...new Set(shown.map((item) => item.group))]
+  const exists = items.some((item) => item.label === q)
+  const act = async (job: () => Promise<unknown>) => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await job()
+      onClose()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const create = () => q && act(() => onCreate(q))
+  return (
+    <Pressable style={[styles.backdrop, { paddingTop: 20 + area.top, paddingBottom: 20 + area.bottom }]} onPress={onClose}>
+      <Pressable style={[styles.sheet, styles.picker]} onPress={() => {}}>
+        <Text style={styles.title}>{creating ? createLabel : title}</Text>
+        <TextInput
+          style={styles.input}
+          value={query}
+          onChangeText={(text) => { setQuery(text); setError('') }}
+          onSubmitEditing={creating ? create : undefined}
+          placeholder={creating ? '이름' : placeholder}
+          placeholderTextColor={color.muted}
+          autoCorrect={false}
+          autoCapitalize="none"
+          autoFocus={creating}
+          returnKeyType={creating ? 'done' : 'search'}
+        />
+        {!!error && <Text style={styles.error}>{error}</Text>}
+        {creating
+          ? (
+              <View style={styles.buttons}>
+                <Pressable style={styles.button} onPress={() => { setCreating(false); setError('') }}><Text style={styles.cancel}>뒤로</Text></Pressable>
+                <Pressable style={[styles.button, styles.primary, (!q || busy) && { opacity: 0.4 }]} disabled={!q || busy} onPress={create}>
+                  <Text style={styles.primaryText}>{busy ? '만드는 중…' : '만들기'}</Text>
+                </Pressable>
+              </View>
+            )
+          : (
+              <ScrollView style={styles.pickList} keyboardShouldPersistTaps="handled">
+                <Pressable style={styles.item} onPress={() => (q && !exists ? create() : setCreating(true))}>
+                  <Text style={[styles.itemText, { color: color.accentText }]} numberOfLines={1}>{q && !exists ? `＋ ‘${q}’ ${createLabel}` : `＋ ${createLabel}`}</Text>
+                </Pressable>
+                {groups.map((group) => (
+                  <View key={group}>
+                    <Text style={styles.group}>{group}</Text>
+                    {shown.filter((item) => item.group === group).map((item) => (
+                      <Pressable key={item.key} style={({ pressed }) => [styles.item, styles.pickRow, pressed && { backgroundColor: color.fill }]} disabled={busy || item.checked} onPress={() => act(() => onPick(item))}>
+                        <Text style={[styles.itemText, { flex: 1 }, item.checked && { fontWeight: '600' }]} numberOfLines={1}>{item.label}</Text>
+                        {item.checked && <Text style={styles.check}>✓</Text>}
+                      </Pressable>
+                    ))}
+                  </View>
+                ))}
+                {!shown.length && !!q && <Text style={styles.empty}>‘{q}’와 맞는 것이 없습니다</Text>}
+              </ScrollView>
+            )}
+        {busy && !creating && <Text style={styles.empty}>바꾸는 중…</Text>}
+      </Pressable>
+    </Pressable>
+  )
+}
+
 const makeStyles = (color: Colors) => StyleSheet.create({
   // 가운데에 띄운다. 키보드가 뜨면 아래 여백(paddingBottom)만큼 위로 비켜 남은 영역의 가운데에 온다.
   backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.45)' },
@@ -173,6 +267,12 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   cancel: { fontSize: 16, color: color.muted, textAlign: 'center' },
   input: { margin: 8, padding: 10, fontSize: 16, color: color.text, borderRadius: 8, borderWidth: 1, borderColor: color.line, backgroundColor: color.bg },
   area: { minHeight: 120, maxHeight: 260 },
+  picker: { maxHeight: '80%' },
+  pickList: { flexGrow: 0 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  group: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 2, fontSize: 12, fontWeight: '600', color: color.muted },
+  check: { fontSize: 16, fontWeight: '600', color: color.accentText },
+  empty: { paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: color.muted },
   error: { marginHorizontal: 12, color: color.error },
   buttons: { flexDirection: 'row', gap: 8, padding: 8 },
   button: { flex: 1, alignItems: 'center', padding: 12, borderRadius: 8 },

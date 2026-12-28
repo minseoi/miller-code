@@ -51,7 +51,7 @@ const FILES: Record<string, { name: string; dir: boolean }[]> = {
 }
 
 const GIT: GitState = {
-  branch: 'main', upstream: 'origin/main', ahead: 1, behind: 0,
+  branch: 'main', upstream: 'origin/main', ahead: 1, behind: 2,
   files: [
     { path: 'mobile/src/demo.ts', index: '?', work: '?', staged: false, unstaged: true },
     { path: 'mobile/src/remote.ts', index: ' ', work: 'M', staged: false, unstaged: true },
@@ -66,13 +66,14 @@ const GIT: GitState = {
     {"hash":"c3d4e5f","subject":"feat: 새 세션을 터미널 탭으로 연다","author":"demo","time":minutes(600),"refs":["tag: v0.1.0"],"column":0,"top":[0],"pass":[],"bottom":[],"stub":null,"dashed":false},
   ],
   more: false,
-  branches: { local: ['main'], remote: ['origin/main'] },
+  branches: { local: ['main', 'graph-lanes', 'mobile-branch-picker', 'fix/terminal-select'], remote: ['origin/main', 'origin/graph-lanes', 'origin/release/v0.1'] },
 }
 
 const TERMINAL_TEXT = '\x1b[1m데모 터미널\x1b[0m\r\n\r\n이 화면은 가짜 데이터입니다. 입력하면 그대로 다시 보여 줍니다.\r\n\r\n> '
 
 export function openDemo(channelOf: (send: (text: string) => void, close: () => void) => RawChannel) {
   let state = initial()
+  let git = GIT
   const channel = channelOf((text) => setTimeout(() => receive(text), 30), () => setTimeout(() => channel.closed(), 0))
   const push = (message: object) => setTimeout(() => channel.deliver(JSON.stringify(message)), 30)
   const changed = () => push({ event: 'changed' })
@@ -170,7 +171,22 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
     'files:create': () => ({}),
     'files:rename': () => ({}),
     'files:trash': () => ({}),
-    git: (_space: string, action: string) => (action === 'load' ? { value: GIT } : action === 'commitFiles' ? { value: [{ path: 'mobile/src/demo.ts', state: 'A' }] } : { value: null }),
+    git: async (_space: string, action: string, name?: string) => {
+      if (action === 'load') return { value: git }
+      if (action === 'commitFiles') return { value: [{ path: 'mobile/src/demo.ts', state: 'A' }] }
+      // 브랜치 바꾸기·만들기와 가져오기·받기·올리기는 잠깐 기다렸다 반영한다
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      if (action === 'switchTo' && name) git = { ...git, branch: name }
+      if (action === 'switchToRemote' && name) {
+        const local = name.replace(/^[^/]+\//, '')
+        git = { ...git, branch: local, branches: { ...git.branches, local: git.branches.local.includes(local) ? git.branches.local : [...git.branches.local, local] } }
+      }
+      if (action === 'createBranch' && name) git = { ...git, branch: name, branches: { ...git.branches, local: [...git.branches.local, name] } }
+      if (action === 'pull') git = { ...git, behind: 0 }
+      if (action === 'push') git = { ...git, ahead: 0 }
+      changed()
+      return { value: null }
+    },
     'terminal:subscribe': (terminal: number) => ({ terminal, data: TERMINAL_TEXT, cols: 60, rows: 20, seq: 0 }),
     'terminal:unsubscribe': () => null,
     'terminal:resize': () => null,

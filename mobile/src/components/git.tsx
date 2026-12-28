@@ -9,7 +9,7 @@ import { usePullRefresh } from './pull-refresh'
 import { Loading } from './loading'
 import { Toggle } from './list'
 import { type Colors, useStyles } from '../theme'
-import { Menu, type MenuItem, Prompt, type PromptRequest } from './sheet'
+import { Menu, type MenuItem, type PickItem, SearchPicker } from './sheet'
 
 type Result<T> = { value?: T; error?: string }
 const time = new Intl.DateTimeFormat('ko', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -60,7 +60,7 @@ export function Changes({ host, space }: { host: string; space: string }) {
   const { state, loaded, error, busy, run } = useGit(host, space, 1)
   const [message, setMessage] = useState('')
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null)
-  const [prompt, setPrompt] = useState<PromptRequest | null>(null)
+  const [picking, setPicking] = useState(false)
   const { attach: pullAttach, indicator: pullIndicator, refreshControl: pullControl } = usePullRefresh(() => refreshHosts([host]))
   if (loaded && state === null) return <Text style={styles.notice}>Git 저장소가 아닙니다</Text>
   if (!state) return <Loading host={host} label="변경 사항 불러오는 중" error={error} />
@@ -78,23 +78,18 @@ export function Changes({ host, space }: { host: string; space: string }) {
     title: `${what}의 변경을 되돌릴까요? 새 파일은 휴지통으로 갑니다.`,
     items: [{ label: '되돌리기', danger: true, onPress: () => run('discard', paths) }],
   })
-  const moreMenu = () => ({
-    items: [
-      { label: '가져오기 (fetch)', onPress: () => run('fetch') },
-      { label: '받기 (pull)', onPress: () => run('pull') },
-      { label: '올리기 (push)', onPress: () => run('push') },
-      { label: '브랜치 바꾸기', onPress: () => setMenu(branchMenu()) },
-      { label: '새 브랜치', onPress: () => setPrompt({ title: '새 브랜치 이름', action: '만들기', submit: async (name) => { if (!await run('createBranch', name)) throw new Error('브랜치를 만들지 못했습니다') } }) },
-      { label: '변경 모두 되돌리기', danger: true, hidden: !unstaged.length, onPress: () => discard(unstaged.map((f) => f.path), '모든 파일') },
-    ],
-  })
-  const branchMenu = () => ({
-    title: '브랜치 바꾸기',
-    items: [
-      ...state.branches.local.map((name) => ({ label: `${name === state.branch ? '✓ ' : ''}${name}`, onPress: () => name !== state.branch && run('switchTo', name) })),
-      ...state.branches.remote.map((name) => ({ label: name, onPress: () => run('switchToRemote', name) })),
-    ],
-  })
+  // 브랜치 모달: 이 컴퓨터의 브랜치와 원격 브랜치를 검색해 골라 바꾸고, 새 브랜치도 여기서 만든다
+  const branchItems: PickItem[] = [
+    ...state.branches.local.map((name) => ({ key: `l:${name}`, label: name, group: '이 컴퓨터', checked: name === state.branch })),
+    ...state.branches.remote.map((name) => ({ key: `r:${name}`, label: name, group: '원격' })),
+  ]
+  const must = async (ok: Promise<boolean>, what: string) => { if (!await ok) throw new Error(`${what}하지 못했습니다`) }
+  // 동기화 대신 할 일을 하나씩 버튼으로: 가져오기 · 받기(↓뒤처진 커밋) · 올리기(↑앞선 커밋)
+  const actions: [string, string, string][] = [
+    ['fetch', '가져오기', '가져오는 중…'],
+    ['pull', `받기${state.behind ? ` ↓${state.behind}` : ''}`, '받는 중…'],
+    ['push', `올리기${state.ahead ? ` ↑${state.ahead}` : ''}`, '올리는 중…'],
+  ]
   const sections = [
     ...(staged.length ? [{ title: '스테이지됨', data: staged, staged: true }] : []),
     { title: '변경', data: unstaged, staged: false },
@@ -113,12 +108,18 @@ export function Changes({ host, space }: { host: string; space: string }) {
           stickySectionHeadersEnabled={false}
           ListHeaderComponent={
             <View style={{ gap: 10 }}>
-              <View style={styles.branchRow}>
+              {/* 브랜치 이름을 누르면 브랜치 모달 */}
+              <Pressable style={({ pressed }) => [styles.branchPick, pressed && { opacity: 0.6 }]} disabled={!!busy} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="브랜치 바꾸기">
+                <BranchIcon color={color.muted} />
                 <Text style={styles.branch} numberOfLines={1}>{state.branch}</Text>
-                <Pressable style={styles.button} disabled={!!busy} onPress={() => run('sync')}>
-                  <Text style={styles.buttonText}>{busy === 'sync' ? '동기화 중…' : `동기화${state.behind ? ` ↓${state.behind}` : ''}${state.ahead ? ` ↑${state.ahead}` : ''}`}</Text>
-                </Pressable>
-                <Pressable style={styles.button} disabled={!!busy} onPress={() => setMenu(moreMenu())}><Text style={styles.buttonText}>⋯</Text></Pressable>
+                <Text style={styles.caret}>▾</Text>
+              </Pressable>
+              <View style={styles.actions}>
+                {actions.map(([op, label, doing]) => (
+                  <Pressable key={op} style={({ pressed }) => [styles.button, styles.action, pressed && { opacity: 0.6 }, !!busy && busy !== op && { opacity: 0.5 }]} disabled={!!busy} onPress={() => run(op)}>
+                    <Text style={styles.buttonText} numberOfLines={1}>{busy === op ? doing : label}</Text>
+                  </Pressable>
+                ))}
               </View>
               <TextInput style={styles.input} value={message} onChangeText={setMessage} placeholder="커밋 메시지" placeholderTextColor={color.muted} multiline />
               <Pressable style={[styles.primary, (!message.trim() || !count || !!busy) && { opacity: 0.4 }]} disabled={!message.trim() || !count || !!busy} onPress={commit}>
@@ -130,6 +131,12 @@ export function Changes({ host, space }: { host: string; space: string }) {
           renderSectionHeader={({ section }) => (
             <View style={styles.headingRow}>
               <Text style={styles.heading}>{section.title} <Text style={styles.count}>{section.data.length}</Text></Text>
+              {/* 변경 묶음: 모두 되돌리기(⋯ 메뉴에 있던 것)와 모두 넣기 */}
+              {section.data.length > 0 && !section.staged && (
+                <Pressable disabled={!!busy} onPress={() => discard(section.data.map((f) => f.path), '모든 파일')} style={{ marginRight: 14 }}>
+                  <Text style={[styles.link, { color: color.error }]}>모두 되돌리기</Text>
+                </Pressable>
+              )}
               {section.data.length > 0 && (
                 <Pressable disabled={!!busy} onPress={() => run(section.staged ? 'unstage' : 'stage', section.staged ? stagePaths(section.data) : section.data.map((f) => f.path))}>
                   <Text style={styles.link}>{section.staged ? '모두 빼기' : '모두 넣기'}</Text>
@@ -151,8 +158,28 @@ export function Changes({ host, space }: { host: string; space: string }) {
         />
       </View>
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
-      <Prompt request={prompt} onClose={() => setPrompt(null)} />
+      <SearchPicker
+        open={picking}
+        title="브랜치 바꾸기"
+        items={branchItems}
+        placeholder="브랜치 검색"
+        createLabel="새 브랜치 만들기"
+        onPick={(item) => must(run(item.group === '원격' ? 'switchToRemote' : 'switchTo', item.label), '브랜치를 바꾸지')}
+        onCreate={(name) => must(run('createBranch', name), '브랜치를 만들지')}
+        onClose={() => setPicking(false)}
+      />
     </>
+  )
+}
+
+function BranchIcon({ color }: { color: string }) {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 16 16" fill="none">
+      <Circle cx={4.5} cy={3.5} r={1.8} stroke={color} strokeWidth={1.4} />
+      <Circle cx={4.5} cy={12.5} r={1.8} stroke={color} strokeWidth={1.4} />
+      <Circle cx={11.5} cy={5} r={1.8} stroke={color} strokeWidth={1.4} />
+      <Path d="M4.5 5.3v5.4M11.5 6.8c0 2.6-3 2.4-6.2 4" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
+    </Svg>
   )
 }
 
@@ -281,8 +308,11 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   list: { padding: 12, gap: 4, paddingBottom: 48 },
   graphList: { padding: 12, paddingBottom: 48 },
   notice: { padding: 16, color: color.muted, textAlign: 'center' },
-  branchRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  branchPick: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8, backgroundColor: color.bar },
   branch: { flex: 1, fontSize: 15, fontWeight: '600', color: color.text },
+  caret: { fontSize: 13, color: color.muted },
+  actions: { flexDirection: 'row', gap: 6 },
+  action: { flex: 1, alignItems: 'center' },
   button: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: color.bar },
   buttonText: { fontSize: 14, color: color.text },
   input: { minHeight: 44, padding: 10, fontSize: 15, color: color.text, borderRadius: 8, borderWidth: 1, borderColor: color.line, backgroundColor: color.bar },
