@@ -1,11 +1,14 @@
-// 첫 화면: 붙은 컴퓨터(호스트)마다 공유한 작업 공간을 늘어놓는다. 누르면 그 공간의 세션 목록으로 간다.
+// 첫 화면: 붙은 컴퓨터(호스트)들의 작업 공간을 한 목록으로 늘어놓는다. 줄마다 어느 컴퓨터인지 부제로 보인다.
+// 누르면 그 공간의 세션 목록으로 간다.
 import { Link, Stack } from 'expo-router'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Dot, FolderIcon, GearIcon, ListRow, ListSection, PlusIcon, RoundButton, StatusLabel, Tile } from '../components/list'
 import { type Space, hostLabel, useConnection, useHosts, useRemote } from '../remote'
-import { type Colors, useStyles } from '../theme'
+import { type Colors, useColors, useStyles } from '../theme'
 
 export default function Home() {
   const styles = useStyles(makeStyles)
+  const color = useColors()
   const hosts = useHosts()
   return (
     <>
@@ -14,18 +17,24 @@ export default function Home() {
           title: '작업 공간',
           headerRight: () => (
             <Link href="/settings" asChild>
-              <Pressable hitSlop={10}><Text style={styles.headerButton}>설정</Text></Pressable>
+              <RoundButton label="설정"><GearIcon color={color.text} /></RoundButton>
             </Link>
           ),
         }}
       />
       <ScrollView contentContainerStyle={styles.list}>
-        {hosts.map((host) => <HostSpaces key={host} host={host} />)}
-        {!hosts.length && (
-          <Link href="/settings" asChild>
-            <Pressable style={styles.space}><Text style={styles.notice}>설정에서 컴퓨터를 추가하세요</Text></Pressable>
-          </Link>
-        )}
+        <ListSection>
+          {hosts.map((host) => <HostSpaces key={host} host={host} />)}
+          {!hosts.length && (
+            <Link href="/settings" asChild>
+              <ListRow
+                title={<Text style={{ color: color.accentText, fontWeight: '600' }}>컴퓨터 연결하기</Text>}
+                subtitle="설정에서 컴퓨터를 추가하면 그 컴퓨터의 작업 공간이 여기 보입니다"
+                left={<Tile tint={color.accentSoft}><PlusIcon color={color.accentText} /></Tile>}
+              />
+            </Link>
+          )}
+        </ListSection>
       </ScrollView>
     </>
   )
@@ -33,39 +42,43 @@ export default function Home() {
 
 function HostSpaces({ host }: { host: string }) {
   const styles = useStyles(makeStyles)
-  const color = useStyles((c) => c)
+  const color = useColors()
   const { connected, error: connectError, name } = useConnection(host)
   const { data, error } = useRemote<Space[]>(host, 'spaces')
+  const pc = name || hostLabel(host)
+  const where = (
+    <View style={styles.where}>
+      <Dot color={connected ? color.done : color.muted} />
+      <Text style={styles.whereText} numberOfLines={1}>{pc}</Text>
+    </View>
+  )
   const status = !connected ? connectError || '연결하는 중…' : error || (data && !data.length ? '공유한 작업 공간이 없습니다' : '')
   return (
-    <View style={styles.host}>
-      <View style={styles.hostRow}>
-        <View style={[styles.dot, { backgroundColor: connected ? color.done : color.muted }]} />
-        <Text style={styles.hostName} numberOfLines={1}>{name || hostLabel(host)}</Text>
-      </View>
-      {!!status && <Text style={styles.notice}>{status}</Text>}
+    <>
+      {!!status && <ListRow title={status} subtitle={where} dim left={<Tile><FolderIcon color={color.muted} /></Tile>} />}
       {connected && (data ?? []).map((item) => (
         <Link key={item.path} href={{ pathname: '/space', params: { host, path: item.path, name: item.name } }} asChild>
-          <Pressable style={styles.space}>
-            <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
-            {item.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent, color: color.onAccent }]}>{item.decisions}</Text>}
-            {item.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>{item.unread}</Text>}
-          </Pressable>
+          <ListRow
+            title={item.name}
+            titleLines={1}
+            subtitle={where}
+            left={<Tile><FolderIcon color={color.text} /></Tile>}
+            right={(item.decisions > 0 || item.unread > 0) && (
+              <View style={styles.labels}>
+                {item.decisions > 0 && <StatusLabel kind="decision">결정 {item.decisions}</StatusLabel>}
+                {item.unread > 0 && <StatusLabel kind="done">완료 {item.unread}</StatusLabel>}
+              </View>
+            )}
+          />
         </Link>
       ))}
-    </View>
+    </>
   )
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  list: { padding: 12, gap: 18 },
-  headerButton: { paddingHorizontal: 12, fontSize: 15, color: color.accentText },
-  host: { gap: 6 },
-  hostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  hostName: { flex: 1, fontSize: 13, fontWeight: '600', color: color.muted },
-  notice: { padding: 10, color: color.muted, textAlign: 'center' },
-  space: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 14, borderRadius: 8, backgroundColor: color.bar },
-  name: { flex: 1, fontSize: 16, color: color.text },
-  circle: { minWidth: 20, paddingHorizontal: 6, borderRadius: 10, lineHeight: 20, textAlign: 'center', fontSize: 12, fontWeight: '600', color: color.bg, overflow: 'hidden' },
+  list: { paddingTop: 16, paddingBottom: 32 },
+  where: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  whereText: { flexShrink: 1, fontSize: 13.5, lineHeight: 19, color: color.muted },
+  labels: { flexDirection: 'row', gap: 4 },
 })

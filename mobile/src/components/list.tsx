@@ -1,0 +1,131 @@
+// 목록 화면의 공통 부품(Orca 모바일 앱의 목록 짜임을 따랐다).
+// grouped 바탕 위에 모서리 16의 card 묶음을 얹고, 묶음 제목은 바깥 위에 작은 회색 글씨로 단다.
+// 줄은 [아이콘 칸] 제목·부제 [오른쪽] [›] 순서이고 높이는 44 이상이다.
+import { type ReactNode, forwardRef } from 'react'
+import { Platform, Pressable, type PressableProps, StyleSheet, Text, View } from 'react-native'
+import Svg, { Circle, Path } from 'react-native-svg'
+import { type Colors, useColors, useStyles } from '../theme'
+
+const HAIRLINE = Platform.OS === 'web' ? 0.5 : StyleSheet.hairlineWidth
+
+export function ListSection({ title, titleColor, right, footer, children }: { title?: ReactNode; titleColor?: string; right?: ReactNode; footer?: ReactNode; children: ReactNode }) {
+  const styles = useStyles(makeStyles)
+  return (
+    <View style={styles.section}>
+      {(title !== undefined || right) && (
+        <View style={styles.header}>
+          <Text style={[styles.headerText, titleColor ? { color: titleColor } : null]} numberOfLines={1}>{title}</Text>
+          {right}
+        </View>
+      )}
+      {/* 줄마다 위에 구분선을 긋고, 첫 줄의 선은 묶음 위로 밀어 올려 가린다. 줄이 여러 컴포넌트에서 와도 선이 맞는다. */}
+      <View style={styles.card}><View style={styles.inner}>{children}</View></View>
+      {!!footer && <Text style={styles.footer}>{footer}</Text>}
+    </View>
+  )
+}
+
+type RowProps = Omit<PressableProps, 'style' | 'children'> & {
+  title: ReactNode
+  subtitle?: ReactNode
+  left?: ReactNode
+  right?: ReactNode
+  chevron?: boolean
+  dim?: boolean
+  titleLines?: number
+  subtitleLines?: number
+  children?: ReactNode
+}
+
+// Link asChild 안에서도 쓰도록 ref와 남는 속성(onPress 등)을 Pressable로 넘긴다.
+export const ListRow = forwardRef<View, RowProps>(function ListRow({ title, subtitle, left, right, chevron = true, dim, titleLines = 2, subtitleLines = 2, children, ...press }, ref) {
+  const styles = useStyles(makeStyles)
+  const color = useColors()
+  const pressable = !!(press.onPress || press.onLongPress || (press as { href?: string }).href)
+  return (
+    <Pressable ref={ref} {...press} disabled={press.disabled ?? !pressable} style={({ pressed }) => [styles.row, pressed && pressable && { backgroundColor: color.fill }]}>
+      <View style={styles.separator} />
+      {left}
+      <View style={styles.body}>
+        <Text style={[styles.title, dim && { color: color.muted }]} numberOfLines={titleLines}>{title}</Text>
+        {/* 부제는 글자면 회색 두 줄, 컴포넌트(컴퓨터 이름과 점 같은)면 그대로 놓는다. */}
+        {typeof subtitle === 'string' || typeof subtitle === 'number' ? <Text style={styles.subtitle} numberOfLines={subtitleLines}>{subtitle}</Text> : subtitle}
+        {children}
+      </View>
+      {right}
+      {chevron && pressable && <Chevron color={color.muted} />}
+    </Pressable>
+  )
+})
+
+export type StatusKind = 'decision' | 'done' | 'working' | 'plain'
+
+// 상태는 둥근 라벨 하나: 결정 필요는 옅은 주황, 완료는 옅은 초록, 나머지는 옅은 회색.
+export function StatusLabel({ kind, children }: { kind: StatusKind; children: ReactNode }) {
+  const styles = useStyles(makeStyles)
+  const color = useColors()
+  const [bg, fg] = kind === 'decision' ? [color.accentSoft, color.accentText] : kind === 'done' ? [color.doneSoft, color.done] : [color.fill, kind === 'working' ? color.text : color.muted]
+  return <Text style={[styles.label, { backgroundColor: bg, color: fg }]} numberOfLines={1}>{children}</Text>
+}
+
+// 줄 왼쪽의 36 아이콘 칸.
+export function Tile({ children, tint }: { children: ReactNode; tint?: string }) {
+  const styles = useStyles(makeStyles)
+  return <View style={[styles.tile, tint ? { backgroundColor: tint } : null]}>{children}</View>
+}
+
+// 머리의 둥근 아이콘 버튼.
+export const RoundButton = forwardRef<View, Omit<PressableProps, 'style'> & { label: string; children: ReactNode }>(function RoundButton({ label, children, ...press }, ref) {
+  const styles = useStyles(makeStyles)
+  return (
+    <Pressable ref={ref} {...press} hitSlop={6} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.round, pressed && { opacity: 0.6 }]}>
+      {children}
+    </Pressable>
+  )
+})
+
+// 둥근 알약 버튼(＋ 세션 같은 작은 동작).
+export function Pill({ label, onPress, on, disabled }: { label: string; onPress: () => void; on?: boolean; disabled?: boolean }) {
+  const styles = useStyles(makeStyles)
+  const color = useColors()
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={({ pressed }) => [styles.pill, on && { backgroundColor: color.text }, (pressed || disabled) && { opacity: 0.5 }]}>
+      <Text style={[styles.pillText, on && { color: color.grouped }]}>{label}</Text>
+    </Pressable>
+  )
+}
+
+export const Dot = ({ color, size = 7 }: { color: string; size?: number }) => <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
+
+const line = { fill: 'none', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+export const Chevron = ({ color }: { color: string }) => <Svg width={16} height={16} viewBox="0 0 24 24"><Path d="M9 5l7 7-7 7" stroke={color} {...line} strokeWidth={2.2} /></Svg>
+export const FolderIcon = ({ color }: { color: string }) => <Svg width={20} height={20} viewBox="0 0 24 24"><Path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke={color} {...line} /></Svg>
+export const PlusIcon = ({ color, size = 20 }: { color: string; size?: number }) => <Svg width={size} height={size} viewBox="0 0 24 24"><Path d="M12 5v14M5 12h14" stroke={color} {...line} strokeWidth={2} /></Svg>
+export const GearIcon = ({ color }: { color: string }) => (
+  <Svg width={20} height={20} viewBox="0 0 24 24">
+    <Circle cx={12} cy={12} r={3} stroke={color} {...line} />
+    <Path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke={color} {...line} />
+  </Svg>
+)
+export const MoreIcon = ({ color }: { color: string }) => (
+  <Svg width={20} height={20} viewBox="0 0 24 24">{[5, 12, 19].map((x) => <Circle key={x} cx={x} cy={12} r={1.6} fill={color} />)}</Svg>
+)
+
+const makeStyles = (color: Colors) => StyleSheet.create({
+  section: { marginHorizontal: 16, marginBottom: 22 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 20, paddingHorizontal: 16, marginBottom: 7 },
+  headerText: { flex: 1, fontSize: 13, fontWeight: '600', color: color.muted },
+  card: { borderRadius: 16, overflow: 'hidden', backgroundColor: color.card },
+  inner: { marginTop: -HAIRLINE },
+  footer: { paddingHorizontal: 16, paddingTop: 7, fontSize: 12.5, lineHeight: 17, color: color.muted },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingVertical: 11, paddingHorizontal: 16 },
+  separator: { position: 'absolute', top: 0, left: 16, right: 0, height: HAIRLINE, backgroundColor: color.sep },
+  body: { flex: 1, minWidth: 0, gap: 1 },
+  title: { fontSize: 16, lineHeight: 22, color: color.text },
+  subtitle: { fontSize: 13.5, lineHeight: 19, color: color.muted },
+  label: { flexShrink: 0, height: 22, lineHeight: 22, paddingHorizontal: 8, borderRadius: 11, overflow: 'hidden', fontSize: 12, fontWeight: '600' },
+  tile: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: color.fill },
+  round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: color.fill },
+  pill: { height: 32, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 16, backgroundColor: color.fill },
+  pillText: { fontSize: 14, fontWeight: '600', color: color.text },
+})

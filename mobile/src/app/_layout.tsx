@@ -16,9 +16,13 @@ export default function Layout() {
       <StatusBar style={color.bg === '#ffffff' ? 'dark' : 'light'} />
       <Stack
         screenOptions={{
+          // 머리는 선 없이 제목을 가운데에(Orca 모바일 앱의 머리). 색은 상태 표시줄 띠(safe-area.web.ts)와 같은 bar.
           headerStyle: { backgroundColor: color.bar },
+          headerShadowVisible: false,
+          headerTitleAlign: 'center',
+          headerTitleStyle: { fontSize: 16, fontWeight: '700' },
           headerTintColor: color.text,
-          contentStyle: { backgroundColor: color.bg },
+          contentStyle: { backgroundColor: color.grouped },
           headerBackButtonDisplayMode: 'minimal',
         }}
       />

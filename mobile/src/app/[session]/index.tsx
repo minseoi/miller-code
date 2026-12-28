@@ -1,7 +1,8 @@
 // 세션 화면: 작업보드와 터미널을 아래 탭 막대로 오간다. 보드는 상태별로 카드를 세로로 늘어놓는다.
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Dot, ListRow, ListSection } from '../../components/list'
 import { Loading } from '../../components/loading'
 import { Prompt, type PromptRequest } from '../../components/sheet'
 import { type Tab, TabBar } from '../../components/tab-bar'
@@ -75,77 +76,69 @@ function Board({ host, space, session }: { host: string; space: string; session:
   if (!data) return <Loading host={host} label="세션 여는 중" error={error} />
   return (
     <>
-      <SectionList
-        sections={sections}
-        keyExtractor={(c) => c.id}
-        contentContainerStyle={styles.list}
-        stickySectionHeadersEnabled={false}
-        ListHeaderComponent={
-          <>
-            <View style={styles.tools}>
-              <TextInput style={[styles.search, { flex: 1, marginBottom: 0 }]} value={query} onChangeText={setQuery} placeholder="카드 검색" placeholderTextColor={color.muted} autoCorrect={false} autoCapitalize="none" />
-              <Pressable style={styles.add} onPress={addTask} accessibilityRole="button"><Text style={styles.addText}>＋ 작업</Text></Pressable>
-            </View>
-            {!!error && <Text style={styles.muted}>{error}</Text>}
-          </>
-        }
-        renderSectionHeader={({ section }) => (
-          <View style={styles.headingRow}>
-            <Text style={[styles.heading, { flex: 1 }, section.status === 'needs_decision' && { color: color.accentText }]}>
-              {section.label} <Text style={styles.count}>{section.data.length}</Text>
-            </Text>
-            {section.status === 'done' && (
+      <ScrollView contentContainerStyle={styles.list}>
+        <View style={styles.tools}>
+          <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder="카드 검색" placeholderTextColor={color.muted} autoCorrect={false} autoCapitalize="none" />
+          <Pressable style={styles.add} onPress={addTask} accessibilityRole="button"><Text style={styles.addText}>＋ 작업</Text></Pressable>
+        </View>
+        {!!error && <Text style={[styles.muted, { paddingHorizontal: 16, marginBottom: 12 }]}>{error}</Text>}
+        {sections.map((section) => (
+          <ListSection
+            key={section.status}
+            title={<>{section.label} <Text style={styles.count}>{section.data.length}</Text></>}
+            titleColor={section.status === 'needs_decision' ? color.accentText : undefined}
+            right={section.status === 'done' && (
               <>
                 <Pressable style={[styles.chip, hideRead && styles.chipOn]} onPress={toggleHideRead} accessibilityRole="switch" accessibilityState={{ checked: hideRead }}>
-                  <Text style={styles.chipText}>읽은 카드 숨기기</Text>
+                  <Text style={[styles.chipText, hideRead && { color: color.text }]}>읽은 카드 숨기기</Text>
                 </Pressable>
                 <Pressable style={[styles.chip, !unread && { opacity: 0.4 }]} disabled={!unread} onPress={() => call(host, 'board:read-all', space, session).then(reload, () => {})}>
                   <Text style={styles.chipText}>모두 읽음</Text>
                 </Pressable>
               </>
             )}
-          </View>
-        )}
-        renderItem={({ item }) => <CardRow host={host} space={space} session={session} card={item} />}
-      />
+          >
+            {section.data.map((item) => <CardRow key={item.id} host={host} space={space} session={session} card={item} />)}
+            {!section.data.length && <ListRow title="없음" dim chevron={false} />}
+          </ListSection>
+        ))}
+      </ScrollView>
       <Prompt request={prompt} onClose={() => setPrompt(null)} />
     </>
   )
 }
 
+// 카드 줄: 번호와 제목, 부제는 결정할 것이나 작업 계획 첫 줄. 안 읽은 완료 카드에는 초록 점.
 function CardRow({ host, space, session, card }: { host: string; space: string; session: string; card: Card }) {
   const styles = useStyles(makeStyles)
+  const color = useStyles((c) => c)
   const note = card.status === 'needs_decision' ? card.question : card.status === 'working' ? card.plan?.split('\n')[0] : ''
+  const unread = card.status === 'done' && !card.read
   return (
     <Link href={{ pathname: '/[session]/[card]', params: { host, space, session, card: card.id } }} asChild>
-      <Pressable style={StyleSheet.flatten([styles.card, card.status === 'done' && !card.read && styles.unread])}>
-        <Text style={styles.title}>
-          <Text style={styles.muted}>{cardNumber(card)} </Text>
-          {card.title}
-        </Text>
-        {!!note && <Text style={styles.muted} numberOfLines={3}>{note}</Text>}
-      </Pressable>
+      <ListRow
+        title={<><Text style={styles.number}>{cardNumber(card)} </Text>{card.title}</>}
+        subtitle={note || undefined}
+        subtitleLines={3}
+        right={unread && <View accessibilityLabel="안 읽음"><Dot color={color.done} size={9} /></View>}
+      />
     </Link>
   )
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  list: { padding: 12, gap: 6 },
-  tools: { flexDirection: 'row', gap: 8, marginBottom: 4 },
-  add: { height: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 8, backgroundColor: color.accent },
+  list: { paddingTop: 12, paddingBottom: 32 },
+  tools: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 18 },
+  add: { height: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, backgroundColor: color.accent },
   addText: { fontSize: 15, fontWeight: '600', color: color.onAccent },
-  body: { flex: 1, backgroundColor: color.bar },
+  body: { flex: 1 },
   pane: { flex: 1 },
   hidden: { display: 'none' },
-  search: { height: 38, marginBottom: 4, paddingHorizontal: 10, fontSize: 15, color: color.text, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: 8 },
-  heading: { marginTop: 14, marginBottom: 2, fontSize: 14, fontWeight: '600', color: color.text },
-  headingRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  search: { flex: 1, height: 36, paddingHorizontal: 12, fontSize: 16, color: color.text, backgroundColor: color.fill, borderRadius: 10 },
   chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
-  chipOn: { backgroundColor: color.raised },
-  chipText: { fontSize: 12, color: color.muted },
-  count: { fontWeight: '400', color: color.muted },
-  card: { padding: 14, gap: 4, borderRadius: 14, backgroundColor: color.card, boxShadow: '0 1px 2px rgba(60, 40, 20, 0.08)' },
-  unread: { borderWidth: 1, borderColor: color.doneLine, backgroundColor: color.doneSoft },
-  title: { fontSize: 15, color: color.text },
+  chipOn: { backgroundColor: color.fill },
+  chipText: { fontSize: 12, fontWeight: '500', color: color.muted },
+  count: { fontWeight: '400' },
+  number: { fontSize: 14.5, color: color.muted },
   muted: { fontSize: 13, color: color.muted },
 })

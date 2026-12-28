@@ -3,13 +3,13 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { type Card, type Question, STATUSES, call, cardNumber, cardQuestions, useRemote } from '../../remote'
+import { type StatusKind, StatusLabel } from '../../components/list'
 import { Loading } from '../../components/loading'
 import { Markdown } from '../../components/markdown'
 import { type Colors, useStyles } from '../../theme'
 
 export default function CardDetail() {
   const styles = useStyles(makeStyles)
-  const color = useStyles((c) => c)
   const { host, space, session, card: id } = useLocalSearchParams<{ host: string; space: string; session: string; card: string }>()
   const router = useRouter()
   const { data, error: loadError, reload } = useRemote<Card[]>(host, 'board:load', space, session)
@@ -30,9 +30,7 @@ export default function CardDetail() {
       <Text style={styles.title}>{card.title}</Text>
       {/* 상태는 Claude만 바꾼다. 여기서는 보여 주기만 한다. */}
       <View style={styles.chips}>
-        <View style={[styles.chip, styles.chipOn]}>
-          <Text style={[styles.chipText, { color: color.onAccent }]}>{STATUSES.find(([status]) => status === card.status)?.[1]}</Text>
-        </View>
+        <StatusLabel kind={STATUS_KIND[card.status] ?? 'plain'}>{STATUSES.find(([status]) => status === card.status)?.[1]}</StatusLabel>
       </View>
       {!!error && <Text style={styles.error}>{error}</Text>}
 
@@ -82,12 +80,15 @@ export default function CardDetail() {
   )
 }
 
+const STATUS_KIND: Record<string, StatusKind> = { needs_decision: 'decision', done: 'done', working: 'working' }
+
+// 칸: 제목 아래 흰 묶음(모서리 16)에 내용을 담는다.
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   const styles = useStyles(makeStyles)
   return (
     <View style={styles.section}>
       <Text style={styles.heading}>{title}</Text>
-      {children}
+      <View style={styles.box}>{children}</View>
     </View>
   )
 }
@@ -194,23 +195,21 @@ function AnswerForm({ questions, onSend }: { questions: Question[]; onSend: (pic
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  page: { padding: 16, gap: 16, paddingBottom: 48 },
-  title: { fontSize: 19, fontWeight: '600', color: color.text },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: color.raised },
-  chipOn: { backgroundColor: color.accent },
-  chipText: { fontSize: 13, color: color.text },
-  section: { gap: 10, marginTop: 6 },
+  page: { padding: 16, gap: 14, paddingBottom: 48 },
+  title: { fontSize: 24, lineHeight: 31, fontWeight: '800', letterSpacing: -0.4, color: color.text },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: -4 },
+  section: { gap: 8, marginTop: 8 },
   // 요청·결과 같은 칸 제목은 본문과 확실히 갈리게: 굵게, 왼쪽에 강조색 막대
   heading: { fontSize: 15, fontWeight: '700', color: color.text, paddingLeft: 9, borderLeftWidth: 3, borderLeftColor: color.accent, lineHeight: 20 },
-  text: { fontSize: 15, lineHeight: 22, color: color.text },
+  box: { gap: 8, padding: 14, borderRadius: 16, backgroundColor: color.card },
+  text: { fontSize: 15.5, lineHeight: 23, color: color.text },
   muted: { fontSize: 14, color: color.muted },
-  option: { padding: 12, borderRadius: 8, borderWidth: 1, borderColor: color.line, backgroundColor: color.bar },
-  optionOn: { borderColor: color.accent },
-  input: { minHeight: 44, padding: 10, fontSize: 15, color: color.text, borderRadius: 8, borderWidth: 1, borderColor: color.line, backgroundColor: color.bar },
-  primary: { alignItems: 'center', padding: 13, borderRadius: 8, backgroundColor: color.accent },
-  primaryText: { fontSize: 15, fontWeight: '600', color: color.onAccent },
-  cancel: { alignItems: 'center', padding: 13, borderRadius: 8, borderWidth: 1, borderColor: color.error, marginTop: 8 },
-  cancelText: { fontSize: 15, fontWeight: '600', color: color.error },
+  option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 13, paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', backgroundColor: color.fill },
+  optionOn: { borderColor: color.accent, backgroundColor: color.accentSoft },
+  input: { minHeight: 44, paddingHorizontal: 13, paddingVertical: 11, fontSize: 16, lineHeight: 22, color: color.text, borderRadius: 12, backgroundColor: color.fill },
+  primary: { height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: color.accent },
+  primaryText: { fontSize: 16, fontWeight: '700', color: color.onAccent },
+  cancel: { height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: color.card, marginTop: 8 },
+  cancelText: { fontSize: 16, fontWeight: '600', color: color.error },
   error: { color: color.error },
 })

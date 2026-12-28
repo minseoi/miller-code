@@ -2,15 +2,16 @@
 // 세션은 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Files } from '../components/files'
 import { Changes, Graph } from '../components/git'
 import { Loading } from '../components/loading'
+import { Dot, ListRow, ListSection, MoreIcon, Pill, PlusIcon, StatusLabel } from '../components/list'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from '../components/sheet'
 import { type Tab, TabBar } from '../components/tab-bar'
 import { ChangesIcon, FilesIcon, GraphIcon, SessionsIcon } from '../components/tab-icons'
-import { type Epic, type Session, type State, call, useConnected, useRemote } from '../remote'
-import { type Colors, useStyles } from '../theme'
+import { type Epic, type Session, type State, call, hostLabel, useConnected, useConnection, useRemote } from '../remote'
+import { type Colors, useColors, useStyles } from '../theme'
 
 type View_ = 'sessions' | 'files' | 'changes' | 'graph'
 const VIEWS: Tab<View_>[] = [
@@ -25,7 +26,7 @@ export default function Space() {
   const { host, path, name, view = 'sessions' } = useLocalSearchParams<{ host: string; path: string; name?: string; view?: View_ }>()
   return (
     <>
-      <Stack.Screen options={{ title: name ?? '' }} />
+      <Stack.Screen options={{ title: name ?? '', headerTitle: () => <SpaceTitle host={host} name={name ?? ''} /> }} />
       <View style={styles.body}>
         {view === 'files' ? <Files host={host} space={path} />
           : view === 'changes' ? <Changes host={host} space={path} />
@@ -37,8 +38,25 @@ export default function Space() {
   )
 }
 
+// 머리 가운데: 작업 공간 이름, 그 아래 어느 컴퓨터인지(연결되면 초록 점).
+function SpaceTitle({ host, name }: { host: string; name: string }) {
+  const styles = useStyles(makeStyles)
+  const color = useColors()
+  const { connected, name: pc } = useConnection(host)
+  return (
+    <View style={styles.headTitle}>
+      <Text style={styles.headName} numberOfLines={1}>{name}</Text>
+      <View style={styles.headSub}>
+        <Dot color={connected ? color.done : color.muted} size={6} />
+        <Text style={styles.headSubText} numberOfLines={1}>{pc || hostLabel(host)}</Text>
+      </View>
+    </View>
+  )
+}
+
 function Sessions({ host, space }: { host: string; space: string }) {
   const styles = useStyles(makeStyles)
+  const color = useColors()
   const connected = useConnected(host)
   const { data, error, reload } = useRemote<State>(host, 'sessions:list', space)
   const [showClosed, setShowClosed] = useState(false)
@@ -107,74 +125,67 @@ function Sessions({ host, space }: { host: string; space: string }) {
     <>
       {!connected && <Text style={styles.notice}>연결이 끊겨 다시 연결하는 중…</Text>}
       {!!(error || failure) && <Text style={styles.notice}>{failure || error}</Text>}
-      <SectionList
-        sections={sections}
-        keyExtractor={(s) => s.id}
-        contentContainerStyle={styles.list}
-        stickySectionHeadersEnabled={false}
-        ListHeaderComponent={
-          <View style={styles.actions}>
-            <Pressable style={styles.action} onPress={() => newSession()}><Text style={styles.actionText}>＋ 세션</Text></Pressable>
-            <Pressable style={styles.action} onPress={() => ask('새 에픽 이름', '', '추가', (title) => call(host, 'epics:add', space, title))}><Text style={styles.actionText}>＋ 에픽</Text></Pressable>
-            {allEpics.some((e) => e.closed) && (
-              <Pressable style={styles.action} onPress={() => setShowClosed(!showClosed)}><Text style={styles.actionText}>{showClosed ? '닫힌 에픽 숨기기' : '닫힌 에픽 보기'}</Text></Pressable>
-            )}
-          </View>
-        }
-        renderSectionHeader={({ section: { epic, data: own } }) => (
-          <Pressable style={styles.epicRow} onPress={epic.id ? () => epicMenu(epic) : () => newSession()} onLongPress={epic.id ? () => epicMenu(epic) : undefined}>
-            <Text style={[styles.epic, epic.closed && styles.closed]}>{epic.title} <Text style={styles.count}>{own.length}</Text>{epic.closed ? ' · 닫힘' : ''}</Text>
-            <Text style={styles.epicAction}>{epic.id ? '⋯' : '＋'}</Text>
-          </Pressable>
-        )}
-        renderItem={({ item }) => <SessionRow session={item} host={host} space={space} onMenu={() => sessionMenu(item)} />}
-      />
+      <ScrollView contentContainerStyle={styles.list}>
+        <View style={styles.actions}>
+          <Pill label="＋ 세션" onPress={() => newSession()} />
+          <Pill label="＋ 에픽" onPress={() => ask('새 에픽 이름', '', '추가', (title) => call(host, 'epics:add', space, title))} />
+          {allEpics.some((e) => e.closed) && <Pill label={showClosed ? '닫힌 에픽 숨기기' : '닫힌 에픽 보기'} on={showClosed} onPress={() => setShowClosed(!showClosed)} />}
+        </View>
+        {sections.map(({ epic, data: own }) => (
+          <ListSection
+            key={epic.id}
+            title={<Text style={epic.closed && styles.closed}>{epic.title} <Text style={styles.count}>{own.length}</Text>{epic.closed ? ' · 닫힘' : ''}</Text>}
+            right={
+              <Pressable style={styles.epicAction} onPress={epic.id ? () => epicMenu(epic) : () => newSession()} hitSlop={8} accessibilityRole="button" accessibilityLabel={epic.id ? `${epic.title} 메뉴` : '새 세션'}>
+                {epic.id ? <MoreIcon color={color.muted} /> : <PlusIcon color={color.muted} size={18} />}
+              </Pressable>
+            }
+          >
+            {own.map((item) => <SessionRow key={item.id} session={item} host={host} space={space} onMenu={() => sessionMenu(item)} />)}
+            {!own.length && <ListRow title="세션 없음" dim chevron={false} />}
+          </ListSection>
+        ))}
+      </ScrollView>
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
       <Prompt request={prompt} onClose={() => setPrompt(null)} />
     </>
   )
 }
 
+// 세션 줄: 제목, 부제는 작업 중 개수, 오른쪽에 결정·완료 라벨과 메뉴(⋯). 길게 눌러도 메뉴가 열린다.
 function SessionRow({ session, host, space, onMenu }: { session: Session; host: string; space: string; onMenu: () => void }) {
   const styles = useStyles(makeStyles)
-  const color = useStyles((c) => c)
+  const color = useColors()
   return (
-    <View style={StyleSheet.flatten([styles.session, session.unread > 0 && styles.unread, session.decisions > 0 && styles.decision])}>
-      <Link href={{ pathname: '/[session]', params: { session: session.id, title: session.title, host, space } }} asChild>
-        <Pressable style={styles.sessionBody} onLongPress={onMenu}>
-          <Text style={styles.title} numberOfLines={2}>{session.title}</Text>
-          <View style={styles.info}>
-            {session.working > 0 && <Text style={styles.working}>{session.working}개 작업중...</Text>}
-            {session.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent, color: color.onAccent }]}>결정 필요: {session.decisions}</Text>}
-            {session.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>완료된 작업: {session.unread}</Text>}
-          </View>
-        </Pressable>
-      </Link>
-      <Pressable style={styles.more} onPress={onMenu} hitSlop={6} accessibilityLabel="세션 메뉴"><Text style={styles.moreText}>⋯</Text></Pressable>
-    </View>
+    <Link href={{ pathname: '/[session]', params: { session: session.id, title: session.title, host, space } }} asChild>
+      <ListRow
+        title={session.title}
+        subtitle={session.working > 0 ? `${session.working}개 작업중...` : undefined}
+        onLongPress={onMenu}
+        chevron={false}
+        right={
+          <>
+            {session.decisions > 0 && <StatusLabel kind="decision">결정 {session.decisions}</StatusLabel>}
+            {session.unread > 0 && <StatusLabel kind="done">완료 {session.unread}</StatusLabel>}
+            <Pressable style={styles.more} onPress={onMenu} hitSlop={8} accessibilityRole="button" accessibilityLabel="세션 메뉴"><MoreIcon color={color.muted} /></Pressable>
+          </>
+        }
+      />
+    </Link>
   )
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
   body: { flex: 1 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  action: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: color.bar },
-  actionText: { fontSize: 14, color: color.text },
-  list: { padding: 12, gap: 6 },
+  list: { paddingTop: 12, paddingBottom: 32 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, marginBottom: 18 },
   notice: { padding: 16, color: color.muted, textAlign: 'center' },
-  epicRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14, marginBottom: 4, paddingHorizontal: 4 },
-  epic: { flex: 1, fontSize: 13, fontWeight: '600', color: color.muted },
   closed: { opacity: 0.6 },
-  epicAction: { paddingHorizontal: 8, fontSize: 17, color: color.muted },
   count: { fontWeight: '400' },
-  session: { flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: 'transparent', backgroundColor: color.bar }, // 테두리는 늘 두고 색만 바꿔 높이가 같다
-  sessionBody: { flex: 1, padding: 12, gap: 6 },
-  more: { alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 14 },
-  moreText: { fontSize: 18, color: color.muted },
-  unread: { borderColor: color.done },
-  decision: { borderColor: color.accent },
-  title: { fontSize: 16, color: color.text },
-  info: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 20, overflow: 'hidden' }, // 비어 있어도 한 줄 높이를 지켜 상태에 따라 칸 높이가 바뀌지 않는다
-  working: { fontSize: 12, color: color.muted },
-  circle: { minWidth: 20, paddingHorizontal: 6, borderRadius: 10, lineHeight: 20, textAlign: 'center', fontSize: 12, fontWeight: '600', color: color.bg, overflow: 'hidden' },
+  epicAction: { width: 28, height: 24, alignItems: 'center', justifyContent: 'center' },
+  more: { width: 32, height: 32, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
+  headTitle: { alignItems: 'center', maxWidth: 240 },
+  headName: { fontSize: 16, fontWeight: '700', color: color.text },
+  headSub: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
+  headSubText: { fontSize: 12.5, color: color.muted },
 })
