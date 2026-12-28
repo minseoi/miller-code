@@ -25,7 +25,7 @@ export function Menu({ title, items, onClose }: { title?: string; items: MenuIte
 }
 
 // submit이 실패하면 오류를 보여 주고 창을 그대로 둔다.
-export type PromptRequest = { title: string; value?: string; action?: string; submit: (value: string) => Promise<unknown> }
+export type PromptRequest = { title: string; value?: string; action?: string; multiline?: boolean; placeholder?: string; submit: (value: string) => Promise<unknown> }
 
 export function Prompt({ request, onClose }: { request: PromptRequest | null; onClose: () => void }) {
   return (
@@ -57,17 +57,33 @@ function PromptBody({ request, onClose }: { request: PromptRequest; onClose: () 
     <Pressable style={styles.backdrop} onPress={onClose}>
       <Pressable style={styles.sheet} onPress={() => {}}>
         <Text style={styles.title}>{request.title}</Text>
-        <TextInput
-          style={styles.input}
-          value={value}
-          onChangeText={(text) => { setValue(text); setError('') }}
-          onSubmitEditing={submit}
-          autoFocus
-          selectTextOnFocus
-          maxLength={80}
-          placeholderTextColor={color.muted}
-          returnKeyType="done"
-        />
+        {request.multiline
+          ? (
+              <TextInput
+                style={[styles.input, styles.area]}
+                value={value}
+                onChangeText={(text) => { setValue(text); setError('') }}
+                autoFocus
+                multiline
+                textAlignVertical="top"
+                placeholder={request.placeholder}
+                placeholderTextColor={color.muted}
+              />
+            )
+          : (
+              <TextInput
+                style={styles.input}
+                value={value}
+                onChangeText={(text) => { setValue(text); setError('') }}
+                onSubmitEditing={submit}
+                autoFocus
+                selectTextOnFocus
+                maxLength={80}
+                placeholder={request.placeholder}
+                placeholderTextColor={color.muted}
+                returnKeyType="done"
+              />
+            )}
         {!!error && <Text style={styles.error}>{error}</Text>}
         <View style={styles.buttons}>
           <Pressable style={styles.button} onPress={onClose}><Text style={styles.cancel}>취소</Text></Pressable>
@@ -89,6 +105,7 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   danger: { color: color.error },
   cancel: { fontSize: 16, color: color.muted, textAlign: 'center' },
   input: { margin: 8, padding: 10, fontSize: 16, color: color.text, borderRadius: 8, borderWidth: 1, borderColor: color.line, backgroundColor: color.bg },
+  area: { minHeight: 120, maxHeight: 260 },
   error: { marginHorizontal: 12, color: color.error },
   buttons: { flexDirection: 'row', gap: 8, padding: 8 },
   button: { flex: 1, alignItems: 'center', padding: 12, borderRadius: 8 },

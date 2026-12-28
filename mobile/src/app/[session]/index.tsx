@@ -3,6 +3,7 @@ import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Loading } from '../../components/loading'
+import { Prompt, type PromptRequest } from '../../components/sheet'
 import { type Tab, TabBar } from '../../components/tab-bar'
 import { BoardIcon, TerminalIcon } from '../../components/tab-icons'
 import { TerminalPane } from '../../components/terminal-pane'
@@ -51,7 +52,10 @@ function Board({ host, space, session }: { host: string; space: string; session:
   const color = useStyles((c) => c)
   const { data, error } = useRemote<Card[]>(host, 'board:load', space, session)
   const [query, setQuery] = useState('')
+  const [prompt, setPrompt] = useState<PromptRequest | null>(null)
   const q = query.trim().toLowerCase()
+  // 작업 추가: 터미널에 메시지로 보낸다. 훅이 카드를 만들고, Claude가 바쁘면 대기로 들어간다.
+  const addTask = () => setPrompt({ title: '작업 추가', action: '추가', multiline: true, placeholder: '할 작업을 적어 주세요', submit: (text) => call(host, 'board:add-task', space, session, text) })
   const sections = STATUSES.map(([status, label]) => ({ status, label, data: (data ?? []).filter((c) => c.status === status && cardMatches(c, q)).reverse() }))
 
   if (!data) return <Loading host={host} label="세션 여는 중" error={error} />
@@ -64,7 +68,10 @@ function Board({ host, space, session }: { host: string; space: string; session:
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
           <>
-            <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder="카드 검색" placeholderTextColor={color.muted} autoCorrect={false} autoCapitalize="none" />
+            <View style={styles.tools}>
+              <TextInput style={[styles.search, { flex: 1, marginBottom: 0 }]} value={query} onChangeText={setQuery} placeholder="카드 검색" placeholderTextColor={color.muted} autoCorrect={false} autoCapitalize="none" />
+              <Pressable style={styles.add} onPress={addTask} accessibilityRole="button"><Text style={styles.addText}>＋ 작업</Text></Pressable>
+            </View>
             {!!error && <Text style={styles.muted}>{error}</Text>}
           </>
         }
@@ -75,6 +82,7 @@ function Board({ host, space, session }: { host: string; space: string; session:
         )}
         renderItem={({ item }) => <CardRow host={host} space={space} session={session} card={item} />}
       />
+      <Prompt request={prompt} onClose={() => setPrompt(null)} />
     </>
   )
 }
@@ -97,6 +105,9 @@ function CardRow({ host, space, session, card }: { host: string; space: string; 
 
 const makeStyles = (color: Colors) => StyleSheet.create({
   list: { padding: 12, gap: 6 },
+  tools: { flexDirection: 'row', gap: 8, marginBottom: 4 },
+  add: { height: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 8, backgroundColor: color.accent },
+  addText: { fontSize: 15, fontWeight: '600', color: color.onAccent },
   body: { flex: 1 },
   search: { height: 38, marginBottom: 4, paddingHorizontal: 10, fontSize: 15, color: color.text, backgroundColor: color.bar, borderWidth: 1, borderColor: color.line, borderRadius: 8 },
   heading: { marginTop: 14, marginBottom: 2, fontSize: 14, fontWeight: '600', color: color.text },

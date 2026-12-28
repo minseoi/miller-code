@@ -13,7 +13,7 @@ const git = require('./git')
 const { readNames, writeName, titleOf } = require('./names')
 const { startHost } = require('./pty-client')
 const { listSessions, findSession, liveSessions, sessionStartedIn } = require('./sessions')
-const { sendAnswer, sendFollowUp, sendMore, sendCancel, checkAnswer } = require('./answer')
+const { sendAnswer, sendFollowUp, sendTask, sendMore, sendCancel, checkAnswer } = require('./answer')
 const { createScreens, createSizes } = require('./screens')
 const { saveTabs, loadTabs } = require('./tabs')
 const { trash } = require('./trash')
@@ -388,6 +388,15 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     await sendFollowUp({ press: async (keys) => { hostSend('write', { id, data: keys }); await screens.settle(id) } }, cardNumber(card), text)
   }
 
+  // 보드에서 새 작업을 더한다. 그 세션의 Claude에게 메시지로 보내면 훅이 카드를 만든다.
+  async function addTask(_dir, session, text) {
+    if (typeof text !== 'string') throw new Error('잘못된 내용입니다')
+    const id = terminalOf(session)
+    if (id === undefined) throw new Error('이 대화가 탭에 열려 있지 않아 보낼 수 없습니다.')
+    await screens.settle(id)
+    await sendTask({ press: async (keys) => { hostSend('write', { id, data: keys }); await screens.settle(id) } }, text)
+  }
+
   // 대기·작업 중 카드에 요청을 보충한다(훅이 그 카드에 덧붙인다).
   async function addRequest(_dir, session, cardId, text) {
     const card = readCards(boardsDir, session).find((c) => c.id === cardId)
@@ -463,6 +472,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     }),
     'board:answer': answer,
     'board:follow-up': followUp,
+    'board:add-task': addTask,
     'board:add-request': addRequest,
     'board:cancel': cancelCard,
 

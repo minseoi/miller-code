@@ -129,6 +129,12 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       const child = addCard(s, { status: 'working', title: text.trim().split('\n')[0].slice(0, 60), body: text.trim(), parent: parent.id })
       parent.followUps = [...(parent.followUps ?? []), child]
     },
+    'board:add-task': (_space: string, session: string, text: string) => {
+      if (!text.trim()) throw new Error('할 작업을 적어 주세요')
+      const s = sessionOf(session)
+      const busy = s.cards.some((c) => c.status === 'working')
+      addCard(s, { status: busy ? 'waiting' : 'working', title: text.trim().split('\n')[0].slice(0, 60), body: text.trim() })
+    },
     'board:add-request': (_space: string, session: string, id: string, text: string) => {
       if (!text.trim()) throw new Error('보충할 내용을 적어 주세요')
       const card = cardOf(session, id)

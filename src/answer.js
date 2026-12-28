@@ -17,6 +17,15 @@ async function sendFollowUp(screen, number, typed) {
   await press('\r')
 }
 
+// 새 작업을 메시지로 보낸다. 훅이 카드를 만든다(Claude가 바쁘면 대기로 들어간다).
+async function sendTask(screen, typed) {
+  const text = clean(typed)
+  if (!text) throw new Error('할 작업을 적어 주세요')
+  const press = pressOn(screen)
+  await pasteOn(press)(text)
+  await press('\r')
+}
+
 // 대기·작업 중 카드에 요청을 보충한다. 훅이 번호를 보고 그 카드에 덧붙인다.
 async function sendMore(screen, number, typed) {
   const text = clean(typed)
@@ -96,4 +105,4 @@ function checkAnswer(questions, picks, texts) {
   return { picks, texts: questions.map((_, i) => texts[i] ?? '') }
 }
 
-module.exports = { sendAnswer, sendFollowUp, sendMore, sendCancel, checkAnswer }
+module.exports = { sendAnswer, sendFollowUp, sendTask, sendMore, sendCancel, checkAnswer }
