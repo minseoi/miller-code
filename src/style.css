@@ -421,7 +421,9 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .claude-account h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
 .claude-accounts h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
 .claude-accounts ul { list-style: none; margin: 0 0 10px; padding: 0; }
-.claude-accounts li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.claude-accounts li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.claude-accounts li .limits { flex-basis: 100%; padding: 0 0 6px 24px; }
+.claude-accounts li .limit:first-child { margin-top: 4px; }
 .claude-accounts li .name { flex: 1; user-select: text; }
 .claude-accounts li .name small { display: inline; color: var(--muted); }
 .claude-accounts .current { font-size: 12px; color: var(--muted); }

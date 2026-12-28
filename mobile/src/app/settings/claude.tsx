@@ -86,28 +86,41 @@ function HostAccounts({ host }: { host: string }) {
             chevron={false}
             onPress={a.current || busy ? undefined : () => setMenu({ title: `${pc}의 Claude를 ${label(a)}(으)로 바꿀까요?`, items: [{ label: '바꾸기', onPress: () => run('use', a.id) }] })}
             onLongPress={a.current ? undefined : () => setMenu({ title: `${label(a)}을(를) ${pc}에서 지울까요?`, items: [{ label: '지우기', danger: true, onPress: () => run('remove', a.id) }] })}
-          />
+          >
+            {/* 지금 쓰는 계정은 그 줄 안에 남은 사용 한도까지 담아 계정·요금제·한도를 한 덩어리로 보인다 */}
+            {a.current && usage ? <Limits usage={usage} /> : a.current && info?.error ? <Text style={styles.small}>{info.error}</Text> : null}
+          </ListRow>
         ))}
         {list && !list.accounts.length && <ListRow title="등록한 계정이 없습니다" dim chevron={false} />}
         {connected && <ListRow title={<Text style={{ color: color.accentText }}>{busy && !prompt ? '여는 중…' : '＋ 계정 등록'}</Text>} chevron={false} onPress={busy ? undefined : register} />}
       </ListSection>
-      {connected && usage && (
-        <ListSection title={`${pc} · 남은 사용 한도`} footer={info?.error || undefined}>
-          {LIMIT_NAMES.map(([key, name]) => {
-            const limit = usage[key]
-            if (!limit) return null
-            const high = limit.used >= 80
-            return (
-              <ListRow key={key} title={name} right={<Text style={[styles.value, high && { color: color.error }]}>{100 - limit.used}% 남음</Text>} chevron={false}>
-                <View style={styles.bar}><View style={[styles.fill, { width: `${limit.used}%`, backgroundColor: high ? color.error : color.accent }]} /></View>
-                <Text style={styles.small}>{limit.used}% 사용 · {resetText(limit.resetsAt)}</Text>
-              </ListRow>
-            )
-          })}
-        </ListSection>
-      )}
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
       <Prompt request={prompt} onClose={() => { setPrompt(null); if (pending) call(host, 'claude:accounts', 'login-cancel', pending).catch(() => {}); setPending(null) }} />
+    </View>
+  )
+}
+
+// 계정 줄 안의 남은 사용 한도: 이름과 남은 비율, 막대, 초기화 시각
+function Limits({ usage }: { usage: NonNullable<ClaudeAccount['usage']> }) {
+  const styles = useStyles(makeStyles)
+  const color = useColors()
+  return (
+    <View style={styles.limits}>
+      {LIMIT_NAMES.map(([key, name]) => {
+        const limit = usage[key]
+        if (!limit) return null
+        const high = limit.used >= 80
+        return (
+          <View key={key}>
+            <View style={styles.limitHead}>
+              <Text style={styles.limitName}>{name}</Text>
+              <Text style={[styles.limitLeft, high && { color: color.error }]}>{100 - limit.used}% 남음</Text>
+            </View>
+            <View style={styles.bar}><View style={[styles.fill, { width: `${limit.used}%`, backgroundColor: high ? color.error : color.accent }]} /></View>
+            <Text style={styles.small}>{resetText(limit.resetsAt)}</Text>
+          </View>
+        )
+      })}
     </View>
   )
 }
@@ -115,8 +128,12 @@ function HostAccounts({ host }: { host: string }) {
 const makeStyles = (color: Colors) => StyleSheet.create({
   page: { paddingTop: 16, paddingBottom: bottomInset(32) },
   value: { maxWidth: 220, fontSize: 15, color: color.muted },
-  check: { fontSize: 17, fontWeight: '600', color: color.accentText },
-  bar: { height: 6, marginTop: 8, borderRadius: 3, overflow: 'hidden', backgroundColor: color.line },
+  check: { alignSelf: 'flex-start', paddingTop: 2, fontSize: 17, fontWeight: '600', color: color.accentText }, // 줄이 길어도 계정 이름 옆에
+  limits: { gap: 12, marginTop: 12 },
+  limitHead: { flexDirection: 'row', justifyContent: 'space-between' },
+  limitName: { fontSize: 13.5, color: color.text },
+  limitLeft: { fontSize: 13.5, color: color.muted },
+  bar: { height: 6, marginTop: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: color.line },
   fill: { height: '100%', borderRadius: 3 },
   small: { marginTop: 5, fontSize: 12, color: color.muted },
   empty: { padding: 24, textAlign: 'center', color: color.muted },

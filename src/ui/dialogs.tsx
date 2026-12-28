@@ -241,26 +241,14 @@ function ClaudeAccountView({ visible }: { visible: boolean }) {
   const { usage, error } = info
   return (
     <div className="claude-account">
-      <AccountSwitcher visible={visible} onChanged={() => api.claudeAccount().then(setInfo, () => {})} />
-      {usage && <h3>남은 사용 한도</h3>}
-      {usage && LIMIT_NAMES.map(([key, label]) => {
-        const limit = usage[key]
-        if (!limit) return null
-        return (
-          <div key={key} className="limit">
-            <div className="limit-head"><span>{label}</span><span>{100 - limit.used}% 남음</span></div>
-            <div className="limit-bar" role="meter" aria-label={label} aria-valuenow={limit.used} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${limit.used}%` }} data-high={limit.used >= 80 || undefined} /></div>
-            <small className="muted">{limit.used}% 사용 · {resetText(limit.resetsAt)}</small>
-          </div>
-        )
-      })}
+      <AccountSwitcher visible={visible} usage={usage} onChanged={() => api.claudeAccount().then(setInfo, () => {})} />
       {error && <p className="muted">{error}</p>}
     </div>
   )
 }
 
 // 저장해 둔 Claude 계정들: 지금 계정 저장, 다른 계정으로 바꾸기, 지우기
-function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: () => void }) {
+function AccountSwitcher({ visible, usage, onChanged }: { visible: boolean; usage: ClaudeAccount['usage']; onChanged: () => void }) {
   const [list, setList] = useState<ClaudeAccounts | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -323,6 +311,8 @@ function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: 
             </label>
             {busy === 'use' + a.id && <small className="muted">바꾸는 중…</small>}
             {!a.current && <button type="button" className="link" disabled={!!busy} onClick={() => run('remove', a.id)}>지우기</button>}
+            {/* 지금 쓰는 계정은 그 줄 안에 남은 사용 한도까지 담아 한 덩어리로 보인다 */}
+            {a.current && usage && <Limits usage={usage} />}
           </li>
         ))}
         {!list.accounts.length && <li className="muted">등록한 계정이 없습니다</li>}
@@ -343,6 +333,24 @@ function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: 
       )}
       <small className="muted">{SWITCH_NOTE}</small>
       {error && <p className="error">{error}</p>}
+    </div>
+  )
+}
+
+function Limits({ usage }: { usage: NonNullable<ClaudeAccount['usage']> }) {
+  return (
+    <div className="limits">
+      {LIMIT_NAMES.map(([key, label]) => {
+        const limit = usage[key]
+        if (!limit) return null
+        return (
+          <div key={key} className="limit">
+            <div className="limit-head"><span>{label}</span><span>{100 - limit.used}% 남음</span></div>
+            <div className="limit-bar" role="meter" aria-label={label} aria-valuenow={limit.used} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${limit.used}%` }} data-high={limit.used >= 80 || undefined} /></div>
+            <small className="muted">{limit.used}% 사용 · {resetText(limit.resetsAt)}</small>
+          </div>
+        )
+      })}
     </div>
   )
 }
