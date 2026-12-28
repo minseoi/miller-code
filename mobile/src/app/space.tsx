@@ -13,6 +13,7 @@ import { ChangesIcon, FilesIcon, GraphIcon, SessionsIcon } from '../components/t
 import { type Epic, type Session, type State, call, hostLabel, useConnected, useConnection, useRemote, refreshHosts } from '../remote'
 import { PullRefresh } from '../components/pull-refresh'
 import { type Colors, useColors, useStyles } from '../theme'
+import { spaceName, useUpOptions } from '../components/up'
 
 type View_ = 'sessions' | 'files' | 'changes' | 'graph'
 const VIEWS: Tab<View_>[] = [
@@ -25,9 +26,10 @@ const VIEWS: Tab<View_>[] = [
 export default function Space() {
   const styles = useStyles(makeStyles)
   const { host, path, name, view = 'sessions' } = useLocalSearchParams<{ host: string; path: string; name?: string; view?: View_ }>()
+  const up = useUpOptions('/')
   return (
     <>
-      <Stack.Screen options={{ title: name ?? '', headerTitle: () => <SpaceTitle host={host} name={name ?? ''} /> }} />
+      <Stack.Screen options={{ title: name ?? '', headerTitle: () => <SpaceTitle host={host} name={name ?? spaceName(path)} />, ...up }} />
       <View style={styles.body}>
         {view === 'files' ? <Files host={host} space={path} />
           : view === 'changes' ? <Changes host={host} space={path} />

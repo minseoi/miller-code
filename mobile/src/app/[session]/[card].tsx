@@ -11,10 +11,12 @@ import { Menu } from '../../components/sheet'
 import { centerOnFocus, useKeyboardCover } from '../../components/keyboard'
 import { type Colors, useStyles } from '../../theme'
 import { bottomInset } from '../../safe-area'
+import { useUpOptions } from '../../components/up'
 
 export default function CardDetail() {
   const styles = useStyles(makeStyles)
   const { host, space, session, card: id } = useLocalSearchParams<{ host: string; space: string; session: string; card: string }>()
+  const up = useUpOptions({ pathname: '/[session]', params: { host, space, session } })
   const router = useRouter()
   const { data, error: loadError, reload } = useRemote<Card[]>(host, 'board:load', space, session)
   const [error, setError] = useState('')
@@ -22,8 +24,8 @@ export default function CardDetail() {
   const [asking, setAsking] = useState(false)
   const keyboard = useKeyboardCover() // 키보드가 뜨면 그만큼 아래 여백을 둬 맨 아래 입력칸도 가운데로 올라오게 한다
   const card = data?.find((c) => c.id === id)
-  if (!data) return <><Stack.Screen options={{ title: '' }} /><Loading host={host} label="카드 여는 중" quiet error={loadError} /></>
-  if (!card) return <><Stack.Screen options={{ title: '' }} /><Text style={[styles.text, { padding: 24, textAlign: 'center' }]}>카드가 없습니다. 취소됐을 수 있습니다.</Text></>
+  if (!data) return <><Stack.Screen options={{ title: '', ...up }} /><Loading host={host} label="카드 여는 중" quiet error={loadError} /></>
+  if (!card) return <><Stack.Screen options={{ title: '', ...up }} /><Text style={[styles.text, { padding: 24, textAlign: 'center' }]}>카드가 없습니다. 취소됐을 수 있습니다.</Text></>
 
   const run = (promise: Promise<unknown>) => promise.then(() => { setError(''); reload() }, (err: Error) => setError(err.message))
   const questions = cardQuestions(card)
@@ -32,7 +34,7 @@ export default function CardDetail() {
 
   return (
     <PullRefresh onRefresh={() => refreshHosts([host])} contentContainerStyle={[styles.page, keyboard > 0 && { paddingBottom: keyboard + 48 }]}>
-      <Stack.Screen options={{ title: cardNumber(card) }} />
+      <Stack.Screen options={{ title: cardNumber(card), ...up }} />
       <Text style={styles.title}>{card.title}</Text>
       {/* 상태는 Claude만 바꾼다. 여기서는 보여 주기만 한다. */}
       <View style={styles.chips}>
