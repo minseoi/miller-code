@@ -66,8 +66,6 @@ function HostSpaces({ host }: { host: string }) {
           <ListRow
             title={item.name}
             titleLines={1}
-            subtitle={item.path}
-            subtitleLines={1}
             dim={!connected}
             left={<Tile><FolderIcon color={color.text} /></Tile>}
             right={(item.decisions > 0 || item.unread > 0) && (
