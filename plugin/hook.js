@@ -9,7 +9,7 @@ const { MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: terminal, MILLER_CODE_EPI
 const GUIDE = `# Miller Code board
 You are running inside Miller Code, which shows the user a kanban board for this session. Every user message, including plain questions and chat, automatically becomes a card that starts as "working". You keep those cards accurate with update_card.
 
-- For real work, give the card a short title.
+- For real work, give the card a short title. As soon as a card is working (the message's own card starts that way), call update_card with plan: what you are about to do, in a few short lines. The user reads it to see what is going on. Update the plan if it changes.
 - When you cannot continue without the user's choice or input, set status "needs_decision" with a question and options, then ask the user and stop. Do not ask about things you can reasonably decide yourself.
 - When the answer is ready or the work is finished and checked, set status "done" with a one-line result before writing your final reply. Miller Code then replaces that result with your full final reply, so make the reply complete on its own.
 - If one message contains clearly unrelated jobs, add a card for each extra one with create_card and do them one at a time.
@@ -234,7 +234,7 @@ function cardFor(session, raw) {
   if (follow) {
     const { card, parent, queued } = follow
     const state = queued ? `"waiting" in the queue behind cards still being worked on. Set it to "working" when you start on it` : 'already "working"'
-    return `Miller Code board: this message is a follow-up to finished card ${parent.id} "${parent.title}". It is new card ${card.id}, ${state}, linked to ${parent.id}. Leave ${parent.id} as it is. Do not create another card for it. Before your final reply, call update_card on ${card.id}: "done" with a one-line result, or "needs_decision" with a question if you need something from the user.\n${parent.id} request: ${clip(parent.body ?? parent.title, 1500)}${parent.result ? `\n${parent.id} result: ${clip(parent.result, 3000)}` : ''}`
+    return `Miller Code board: this message is a follow-up to finished card ${parent.id} "${parent.title}". It is new card ${card.id}, ${state}, linked to ${parent.id}. Leave ${parent.id} as it is. Do not create another card for it. When you start on it, call update_card on ${card.id} with a plan. Before your final reply, call update_card on ${card.id}: "done" with a one-line result, or "needs_decision" with a question if you need something from the user.\n${parent.id} request: ${clip(parent.body ?? parent.title, 1500)}${parent.result ? `\n${parent.id} result: ${clip(parent.result, 3000)}` : ''}`
   }
   const answered = answerFrom(session, prompt.trim())
   if (answered) return `Miller Code board: this message was taken as the answer to card ${answered.id} "${answered.title}"${answered.question ? ` (question: ${answered.question})` : ''}, which is "working" again. If it is not an answer, set ${answered.id} back to "needs_decision" and call create_card for this message. Before your final reply, set the card to "done" or "needs_decision".`
@@ -243,7 +243,7 @@ function cardFor(session, raw) {
   const queued = readCards(dir, session).some((c) => c.status === 'working')
   const card = changeCards(dir, session, (cards) => addCard(cards, { status: queued ? 'waiting' : 'working', title: titleFrom(prompt), body: prompt.trim() }))
   const state = queued ? `"waiting" in the queue behind cards still being worked on. Set it to "working" when you start on it` : 'already "working"'
-  return `Miller Code board: this message is card ${card.id}, ${state}. Do not create another card for it. Before your final reply, call update_card on it: "done" with a one-line result, or "needs_decision" with a question if you need something from the user.${pending.length > 1 ? ` Several cards are waiting for a decision (${pending.map((c) => c.id).join(', ')}). If this message answers one of them, set that card to "working" with the answer and ${card.id} to "done"; if you cannot tell which one, ask.` : ''}`
+  return `Miller Code board: this message is card ${card.id}, ${state}. Do not create another card for it. First call update_card on it with a plan (a few short lines on what you will do). Before your final reply, call update_card on it: "done" with a one-line result, or "needs_decision" with a question if you need something from the user.${pending.length > 1 ? ` Several cards are waiting for a decision (${pending.map((c) => c.id).join(', ')}). If this message answers one of them, set that card to "working" with the answer and ${card.id} to "done"; if you cannot tell which one, ask.` : ''}`
 }
 
 // Miller Code 밖에서 불렸으면 아무 일도 하지 않는다.

@@ -73,7 +73,7 @@ export function Board({ board }: { board: { id: string; title: string } }) {
               <h3>{label}<span className="count">{own.length}</span></h3>
               <div className="cards">
                 {own.map((card) => {
-                  const note = card.status === 'needs_decision' ? card.question : ''
+                  const note = card.status === 'needs_decision' ? card.question : card.status === 'working' ? card.plan?.split('\n')[0] : ''
                   return (
                     <button
                       key={card.id}
@@ -144,6 +144,7 @@ function Detail({ card, open, session, onRead, onClose, onOpen, cards }: {
           <hr />
           <div id="detail-body">
             {card.body && <><h2>요청 내용</h2><p className="request">{card.body}</p></>}
+            {card.plan && card.status !== 'done' && <><h2>작업 계획</h2><p className="request">{card.plan}</p></>}
             {!!card.additions?.length && <><h2>보충한 내용</h2>{card.additions.map((a, i) => <p key={i} className="request">{a}</p>)}</>}
             {card.question && (
               <>

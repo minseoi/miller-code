@@ -268,3 +268,18 @@ test('붙여넣기로 감싼 여러 줄 메시지도 추가 작업으로 알아�
   assert.equal(readCards(dir, 's1').length, 3)
   assert.equal(readCards(dir, 's1')[2].parent, undefined)
 })
+
+test('작업 중으로 옮기려면 작업 계획이 있어야 한다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  fs.writeFileSync(path.join(dir, 'terminal-t1'), 's1')
+  changeCards(dir, 's1', (cards) => { cards.push({ id: 'c1', status: 'waiting', title: '하나' }) })
+  const update = (args) => JSON.parse(spawnSync(process.execPath, [path.join(__dirname, '../plugin/server.js')], {
+    input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_card', arguments: { id: 'c1', ...args } } })}\n`,
+    encoding: 'utf8', env: { ...process.env, MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: 't1' },
+  }).stdout).result
+  assert.match(update({ status: 'working' }).content[0].text, /plan is required/)
+  assert.equal(readCards(dir, 's1')[0].status, 'waiting')
+  assert.equal(update({ status: 'working', plan: '이렇게 한다' }).isError, undefined)
+  assert.deepStrictEqual([readCards(dir, 's1')[0].status, readCards(dir, 's1')[0].plan], ['working', '이렇게 한다'])
+})

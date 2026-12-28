@@ -35,6 +35,7 @@ const TOOLS = [
         id: text,
         title: { ...text, description: 'Short title replacing the raw user message' },
         status: { type: 'string', enum: Object.keys(STATUSES) },
+        plan: { ...text, description: 'What you are about to do, a few short lines the user reads to see what is going on. Required when a card is working and has no plan yet.' },
         question: { ...text, description: 'What the user must decide' },
         options: { type: 'array', items: text, description: 'Choices for the question' },
         answer: { ...text, description: 'What the user decided' },
@@ -79,6 +80,9 @@ function callTool(name, args) {
     }
     if (args.status === 'done') card.result = string(args.result, 'result')
     if (args.title) card.title = string(args.title, 'title')
+    if (args.plan) card.plan = string(args.plan, 'plan')
+    // 작업 중인 카드는 무엇을 하는지 보여야 한다. 계획 없이 작업 중으로 옮기지 못한다.
+    if (args.status === 'working' && !card.plan) throw new Error('plan is required when a card is working: say in a few short lines what you will do')
     if (args.answer) card.answer = String(args.answer)
     if (args.status) {
       if (card.status !== args.status) toTop(cards, card)

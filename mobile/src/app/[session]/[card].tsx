@@ -38,6 +38,7 @@ export default function CardDetail() {
 
       {!!card.parent && <Section title="이어 받은 작업"><CardLinks ids={[card.parent]} cards={data!} onOpen={open} /></Section>}
       {!!card.body && <Section title="요청 내용"><Text style={styles.text} selectable>{card.body}</Text></Section>}
+      {!!card.plan && card.status !== 'done' && <Section title="작업 계획"><Text style={styles.text} selectable>{card.plan}</Text></Section>}
       {!!card.additions?.length && <Section title="보충한 내용">{card.additions.map((a, i) => <Text key={i} style={styles.text} selectable>{a}</Text>)}</Section>}
       {deciding && (
         <Section title="결정할 것">
