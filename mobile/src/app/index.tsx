@@ -27,7 +27,7 @@ export default function Home() {
         {hosts.map((host) => <HostSpaces key={host} host={host} />)}
         {!hosts.length && (
           <ListSection>
-            <Link href="/settings" asChild>
+            <Link href="/settings/hosts" asChild>
               <ListRow
                 title={<Text style={{ color: color.accentText, fontWeight: '600' }}>컴퓨터 연결하기</Text>}
                 subtitle="설정에서 컴퓨터를 추가하면 그 컴퓨터의 작업 공간이 여기 보입니다"
