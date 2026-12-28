@@ -129,6 +129,13 @@ test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => 
   stop('넷의 응답', { background_tasks: [{}] })
   assert.deepStrictEqual(results().slice(2), ['요약', '넷의 응답'])
   assert.ok(readCards(dir, 's1').every((c) => !('replying' in c) && !('reply' in c)))
+
+  // 옛 MCP 서버(표시를 안 함)로 도는 세션도 훅이 표시해 응답이 결과가 된다
+  say('다섯')
+  hook('PreToolUse', { tool_name: 'mcp__plugin_miller-code_board__update_card', tool_input: { id: '#5', status: 'done', result: '요약' } })
+  changeCards(dir, 's1', (cards) => { const c = cards.find((x) => x.id === 'c5'); c.status = 'done'; c.result = '요약' })
+  stop('다섯의 응답')
+  assert.equal(results()[4], '다섯의 응답')
 })
 
 test('에픽 안내 문서는 배정이나 문서가 바뀔 때만 전한다', (t) => {

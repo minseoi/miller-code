@@ -38,6 +38,13 @@ function handle(input) {
     }
     case 'PreToolUse': {
       if (input.tool_name.startsWith('mcp__plugin_miller-code_board__')) {
+        // 완료로 바꾸는 카드에 표시를 해 둔다. 턴이 끝나면 최종 응답 전문이 결과가 된다(saveReply).
+        // 서버(server.js)도 같은 표시를 하지만, MCP 서버는 세션을 다시 켤 때까지 옛 코드로 돌 수 있어 훅에서도 한다.
+        const args = input.tool_input ?? {}
+        if (input.tool_name.endsWith('__update_card') && args.status === 'done' && args.id !== undefined) {
+          const id = String(args.id).replace(/^#?(?=\d)/, 'c')
+          changeCards(dir, session, (cards) => { const card = cards.find((c) => c.id === id); if (card) card.replying = true })
+        }
         return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'Miller Code board' } }
       }
       if (input.tool_name !== 'AskUserQuestion') return null
