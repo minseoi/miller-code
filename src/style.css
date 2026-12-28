@@ -401,7 +401,8 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 #mark-read:hover { background: var(--accent-hover); }
 /* 긴 요청이 아래의 결정과 결과를 밀어내지 않게 한다 */
 #detail-body .request { max-height: 30vh; overflow-y: auto; }
-#detail-body h2 { margin: 24px 0 6px; }
+/* 요청·결과 같은 칸 제목은 본문과 확실히 갈리게: 굵게, 왼쪽에 강조색 막대 */
+#detail-body > h2 { margin: 28px 0 10px; padding-left: 9px; border-left: 3px solid var(--accent); font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--text); }
 #detail-body ul { padding-left: 20px; }
 #detail-body .result { white-space: pre-wrap; }
 #detail-body .result .ProseMirror { min-height: 0; max-width: none; margin: 0; padding: 0; }

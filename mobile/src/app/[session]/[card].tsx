@@ -200,8 +200,9 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: color.raised },
   chipOn: { backgroundColor: color.accent },
   chipText: { fontSize: 13, color: color.text },
-  section: { gap: 8 },
-  heading: { fontSize: 13, fontWeight: '600', color: color.muted },
+  section: { gap: 10, marginTop: 6 },
+  // 요청·결과 같은 칸 제목은 본문과 확실히 갈리게: 굵게, 왼쪽에 강조색 막대
+  heading: { fontSize: 15, fontWeight: '700', color: color.text, paddingLeft: 9, borderLeftWidth: 3, borderLeftColor: color.accent, lineHeight: 20 },
   text: { fontSize: 15, lineHeight: 22, color: color.text },
   muted: { fontSize: 14, color: color.muted },
   option: { padding: 12, borderRadius: 8, borderWidth: 1, borderColor: color.line, backgroundColor: color.bar },
