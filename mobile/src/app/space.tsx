@@ -1,6 +1,6 @@
 // 한 작업 공간: 세션, 파일, 변경, 그래프를 아래 탭 막대로 오간다.
 // 세션은 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
-import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
+import { Stack, router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Files } from '../components/files'
@@ -157,21 +157,21 @@ function SessionRow({ session, host, space, onMenu }: { session: Session; host: 
   const styles = useStyles(makeStyles)
   const color = useColors()
   return (
-    <Link href={{ pathname: '/[session]', params: { session: session.id, title: session.title, host, space } }} asChild>
-      <ListRow
-        title={session.title}
-        subtitle={session.working > 0 ? `${session.working}개 작업중...` : undefined}
-        onLongPress={onMenu}
-        chevron={false}
-        right={
-          <>
-            {session.decisions > 0 && <StatusLabel kind="decision">결정 {session.decisions}</StatusLabel>}
-            {session.unread > 0 && <StatusLabel kind="done">완료 {session.unread}</StatusLabel>}
-            <Pressable style={styles.more} onPress={onMenu} hitSlop={8} accessibilityRole="button" accessibilityLabel="세션 메뉴"><MoreIcon color={color.muted} /></Pressable>
-          </>
-        }
-      />
-    </Link>
+    // Link(<a>)로 감싸면 ⋯ 버튼을 눌러도 click이 링크까지 올라가 보드로 넘어간다. 그래서 줄 자체의 onPress로 연다.
+    <ListRow
+      onPress={() => router.push({ pathname: '/[session]', params: { session: session.id, title: session.title, host, space } })}
+      title={session.title}
+      subtitle={session.working > 0 ? `${session.working}개 작업중...` : undefined}
+      onLongPress={onMenu}
+      chevron={false}
+      right={
+        <>
+          {session.decisions > 0 && <StatusLabel kind="decision">결정 {session.decisions}</StatusLabel>}
+          {session.unread > 0 && <StatusLabel kind="done">완료 {session.unread}</StatusLabel>}
+          <Pressable style={styles.more} onPress={onMenu} hitSlop={8} accessibilityRole="button" accessibilityLabel="세션 메뉴"><MoreIcon color={color.muted} /></Pressable>
+        </>
+      }
+    />
   )
 }
 
