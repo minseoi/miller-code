@@ -108,8 +108,8 @@ function Spaces() {
               {isRemote(space.path) && <span className="space-host" title={host?.via === 'relay' ? '다른 컴퓨터의 작업 공간 (릴레이로 연결, 종단 간 암호화)' : host?.via === 'direct' ? '다른 컴퓨터의 작업 공간 (Tailscale로 연결)' : '다른 컴퓨터의 작업 공간'}>@{space.host ?? hostOf(space.path).split('.')[0]}</span>}
               {isRemote(space.path) && <MirrorToggle space={space} status={mirrors[space.path]} hostName={space.host ?? hosts[hostOf(space.path)]?.name} />}
               {shared.includes(space.path) && <span className="space-shared" title="원격에 공유 중" aria-label="원격에 공유 중">⇅</span>}
-              {!!counts[space.path]?.decisions && <span className="dot decision" title="결정 필요">{counts[space.path].decisions}</span>}
-              {!!counts[space.path]?.unread && <span className="dot done" title="안 읽은 완료">{counts[space.path].unread}</span>}
+              {!!counts[space.path]?.decisions && <span className="dot decision" title="결정 필요">결정 {counts[space.path].decisions}</span>}
+              {!!counts[space.path]?.unread && <span className="dot done" title="안 읽은 완료">완료 {counts[space.path].unread}</span>}
             </button>
             {mirrors[space.path]?.state === 'error' && (
               <div className="space-error" role="alert">

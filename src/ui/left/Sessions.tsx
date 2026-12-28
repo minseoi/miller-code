@@ -135,8 +135,8 @@ function SessionItem({ session, draft, menu }: { session: Session; draft: React.
           <span className="session-title">{session.title}</span>
           <span className="session-info">
             {!!session.working && <span>{session.working}개 작업중...</span>}
-            {!!session.decisions && <span className="dot decision">결정 필요: {session.decisions}</span>}
-            {!!session.unread && <span className="dot done">완료된 작업: {session.unread}</span>}
+            {!!session.decisions && <span className="dot decision">결정 {session.decisions}</span>}
+            {!!session.unread && <span className="dot done">완료 {session.unread}</span>}
           </span>
         </button>
         <Icon label="세션 메뉴" className="session-more" onClick={(e) => {
