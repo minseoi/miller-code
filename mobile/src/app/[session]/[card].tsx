@@ -17,7 +17,7 @@ export default function CardDetail() {
   const [error, setError] = useState('')
   const [cancelling, setCancelling] = useState(false)
   const card = data?.find((c) => c.id === id)
-  if (!data) return <><Stack.Screen options={{ title: '' }} /><Loading host={host} label="카드 여는 중" error={loadError} /></>
+  if (!data) return <><Stack.Screen options={{ title: '' }} /><Loading host={host} label="카드 여는 중" quiet error={loadError} /></>
   if (!card) return <><Stack.Screen options={{ title: '' }} /><Text style={[styles.text, { padding: 24, textAlign: 'center' }]}>카드가 없습니다. 취소됐을 수 있습니다.</Text></>
 
   const run = (promise: Promise<unknown>) => promise.then(() => { setError(''); reload() }, (err: Error) => setError(err.message))
