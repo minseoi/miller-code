@@ -101,10 +101,11 @@ const line = { fill: 'none', strokeWidth: 1.7, strokeLinecap: 'round', strokeLin
 export const Chevron = ({ color }: { color: string }) => <Svg width={16} height={16} viewBox="0 0 24 24"><Path d="M9 5l7 7-7 7" stroke={color} {...line} strokeWidth={2.2} /></Svg>
 export const FolderIcon = ({ color }: { color: string }) => <Svg width={20} height={20} viewBox="0 0 24 24"><Path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke={color} {...line} /></Svg>
 export const PlusIcon = ({ color, size = 20 }: { color: string; size?: number }) => <Svg width={size} height={size} viewBox="0 0 24 24"><Path d="M12 5v14M5 12h14" stroke={color} {...line} strokeWidth={2} /></Svg>
+// 톱니바퀴(Heroicons cog-6-tooth, outline). 전에는 빛살 모양이라 해처럼 보였다.
 export const GearIcon = ({ color }: { color: string }) => (
-  <Svg width={20} height={20} viewBox="0 0 24 24">
-    <Circle cx={12} cy={12} r={3} stroke={color} {...line} />
-    <Path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke={color} {...line} />
+  <Svg width={22} height={22} viewBox="0 0 24 24">
+    <Path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z" stroke={color} fill="none" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+    <Path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" stroke={color} fill="none" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
   </Svg>
 )
 export const MoreIcon = ({ color }: { color: string }) => (
@@ -125,7 +126,8 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   subtitle: { fontSize: 13.5, lineHeight: 19, color: color.muted },
   label: { flexShrink: 0, height: 22, lineHeight: 22, paddingHorizontal: 8, borderRadius: 11, overflow: 'hidden', fontSize: 12, fontWeight: '600' },
   tile: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: color.fill },
-  round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: color.fill },
+  // 머리 오른쪽 끝에 붙지 않게 왼쪽 뒤로 가기 버튼과 같은 여백(16)을 둔다. 배경 원은 두지 않는다(Orca 머리처럼 아이콘만).
+  round: { width: 36, height: 36, marginRight: 8, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   pill: { height: 32, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 16, backgroundColor: color.fill },
   pillText: { fontSize: 14, fontWeight: '600', color: color.text },
 })
