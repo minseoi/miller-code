@@ -1,6 +1,6 @@
 // 화면 가운데에 뜨는 메뉴와 입력 창. 시스템 창(Alert·confirm) 대신 직접 그린다.
-import { useState } from 'react'
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { type ComponentProps, useEffect, useState } from 'react'
+import { Modal as RNModal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useVisibleArea } from './keyboard'
 import { type Colors, useStyles } from '../theme'
 
@@ -9,6 +9,37 @@ function useLast<T>(value: T | null): T | null {
   const [last, setLast] = useState(value)
   if (value && value !== last) setLast(value)
   return value ?? last
+}
+
+// 회색 막을 상단 상태 표시줄까지 덮는다. 라이트에서는 iOS가 그 띠를 페이지 밖에 theme-color로 그려서
+// 페이지의 막이 닿지 않는다. 창이 떠 있는 동안 theme-color를 막을 씌운 색으로 바꿨다가 닫으면 되돌린다.
+const DIM = 0.45 // 아래 backdrop의 검정 비율과 같게
+let openCount = 0
+let original: string | null = null
+const dimmed = (hex: string) => {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim())
+  if (!m) return hex
+  const n = parseInt(m[1], 16)
+  const ch = (shift: number) => Math.round(((n >> shift) & 255) * (1 - DIM)).toString(16).padStart(2, '0')
+  return `#${ch(16)}${ch(8)}${ch(0)}`
+}
+function useDimStatusBar(visible: boolean) {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !visible) return
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (!meta) return
+    if (openCount++ === 0) {
+      original = meta.content
+      meta.content = dimmed(original)
+    }
+    return () => {
+      if (--openCount === 0 && original !== null) meta.content = original
+    }
+  }, [visible])
+}
+function Modal(props: ComponentProps<typeof RNModal>) {
+  useDimStatusBar(!!props.visible)
+  return <RNModal {...props} />
 }
 
 export type MenuItem = { label: string; onPress: () => unknown; danger?: boolean; hidden?: boolean }
