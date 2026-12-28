@@ -37,7 +37,7 @@ function useDimStatusBar(visible: boolean) {
     }
   }, [visible])
 }
-function Modal(props: ComponentProps<typeof RNModal>) {
+export function Modal(props: ComponentProps<typeof RNModal>) {
   useDimStatusBar(!!props.visible)
   return <RNModal {...props} />
 }

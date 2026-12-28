@@ -2,12 +2,14 @@
 // 세션은 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
 import { Stack, router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Files } from '../components/files'
 import { Changes, Graph } from '../components/git'
 import { Loading } from '../components/loading'
 import { Dot, ListRow, ListSection, MoreIcon, Pill, PlusIcon, StatusLabel } from '../components/list'
-import { Menu, type MenuItem, Prompt, type PromptRequest } from '../components/sheet'
+import { Menu, type MenuItem, Modal, Prompt, type PromptRequest } from '../components/sheet'
+import { Markdown } from '../components/markdown'
+import { useVisibleArea } from '../components/keyboard'
 import { type Tab, TabBar } from '../components/tab-bar'
 import { ChangesIcon, FilesIcon, GraphIcon, SessionsIcon } from '../components/tab-icons'
 import { type Epic, type Session, type State, call, hostLabel, useConnected, useConnection, useRemote, refreshHosts } from '../remote'
@@ -67,6 +69,7 @@ function Sessions({ host, space }: { host: string; space: string }) {
   useEffect(() => { latest.current = data }, [data])
   const [showClosed, setShowClosed] = useState(false)
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null)
+  const [doc, setDoc] = useState<Epic | null>(null) // 띄운 에픽 안내 문서
   const [prompt, setPrompt] = useState<PromptRequest | null>(null)
   const [failure, setFailure] = useState('')
   // 닫기를 누른 세션은 호스트가 터미널을 끝낼 때까지(길면 몇 초) 기다리지 않고 바로 목록에서 뺀다. 실패하면 되돌린다.
@@ -121,6 +124,7 @@ function Sessions({ host, space }: { host: string; space: string }) {
   const epicMenu = (epic: Epic) => setMenu({
     title: epic.title,
     items: [
+      { label: '안내 문서 보기', onPress: () => setDoc(epic) },
       { label: '이 에픽에서 새 Claude 세션', onPress: () => newSession(epic.id), hidden: !!epic.closed },
       { label: '이름 변경', onPress: () => ask('에픽 이름', epic.title, '변경', (title) => call(host, 'epics:rename', space, epic.id, title)) },
       { label: epic.closed ? '다시 열기' : '에픽 닫기', onPress: () => run('epics:close', space, epic.id, !epic.closed) },
@@ -156,7 +160,8 @@ function Sessions({ host, space }: { host: string; space: string }) {
         {sections.map(({ epic, data: own }) => (
           <ListSection
             key={epic.id}
-            title={<Text style={epic.closed && styles.closed}>{epic.title} <Text style={styles.count}>{own.length}</Text>{epic.closed ? ' · 닫힘' : ''}</Text>}
+            // 에픽 이름을 누르면 안내 문서를 띄운다
+            title={<Text style={epic.closed && styles.closed} onPress={epic.id ? () => setDoc(epic) : undefined} accessibilityRole={epic.id ? 'button' : undefined}>{epic.title} <Text style={styles.count}>{own.length}</Text>{epic.closed ? ' · 닫힘' : ''}</Text>}
             right={
               <Pressable style={styles.epicAction} onPress={epic.id ? () => epicMenu(epic) : () => newSession()} hitSlop={8} accessibilityRole="button" accessibilityLabel={epic.id ? `${epic.title} 메뉴` : '새 세션'}>
                 {epic.id ? <MoreIcon color={color.muted} /> : <PlusIcon color={color.muted} size={18} />}
@@ -170,7 +175,39 @@ function Sessions({ host, space }: { host: string; space: string }) {
       </PullRefresh>
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
       <Prompt request={prompt} onClose={() => setPrompt(null)} />
+      <Modal visible={!!doc} transparent animationType="fade" onRequestClose={() => setDoc(null)}>
+        {doc && <EpicDoc host={host} space={space} epic={doc} onClose={() => setDoc(null)} />}
+      </Modal>
     </>
+  )
+}
+
+// 에픽 안내 문서: 이 에픽의 세션들이 함께 아는 것. Claude가 일하면서 고쳐 쓴다. 여기서는 읽기만 한다.
+function EpicDoc({ host, space, epic, onClose }: { host: string; space: string; epic: Epic; onClose: () => void }) {
+  const styles = useStyles(makeStyles)
+  const area = useVisibleArea()
+  const { data, error } = useRemote<string>(host, 'epics:read', space, epic.id)
+  return (
+    <Pressable style={[styles.docBackdrop, { paddingTop: 16 + area.top, paddingBottom: 16 + area.bottom }]} onPress={onClose}>
+      <Pressable style={styles.docSheet} onPress={() => {}}>
+        <View style={styles.docHead}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.docKind}>에픽 안내 문서</Text>
+            <Text style={styles.docTitle} numberOfLines={2}>{epic.title}</Text>
+          </View>
+          <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="닫기" style={({ pressed }) => [styles.docClose, pressed && { opacity: 0.6 }]}>
+            <Text style={styles.docCloseText}>닫기</Text>
+          </Pressable>
+        </View>
+        <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={styles.docBody}>
+          {data == null
+            ? <Loading host={host} label="문서 불러오는 중" error={error} inline />
+            : data.trim()
+              ? <Markdown text={data} />
+              : <Text style={styles.docEmpty}>아직 비어 있습니다. 이 에픽에서 일하는 Claude가 알게 된 목표, 구조, 함정을 여기에 채워 갑니다.</Text>}
+        </ScrollView>
+      </Pressable>
+    </Pressable>
   )
 }
 
@@ -205,6 +242,15 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   closed: { opacity: 0.6 },
   count: { fontWeight: '400' },
   epicAction: { width: 28, height: 24, alignItems: 'center', justifyContent: 'center' },
+  docBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, backgroundColor: 'rgba(0,0,0,0.45)' },
+  docSheet: { width: '100%', maxWidth: 560, maxHeight: '100%', borderRadius: 14, backgroundColor: color.bar, overflow: 'hidden' },
+  docHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line },
+  docKind: { fontSize: 12, fontWeight: '600', color: color.muted },
+  docTitle: { marginTop: 2, fontSize: 18, fontWeight: '700', color: color.text },
+  docClose: { paddingVertical: 4 },
+  docCloseText: { fontSize: 15, color: color.accentText },
+  docBody: { paddingHorizontal: 18, paddingVertical: 14 },
+  docEmpty: { fontSize: 14, lineHeight: 21, color: color.muted },
   more: { width: 32, height: 32, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
   headTitle: { alignItems: 'center', maxWidth: 240 },
   headName: { fontSize: 16, fontWeight: '700', color: color.text },

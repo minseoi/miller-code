@@ -6,7 +6,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { STATUSES, readCards, changeCards, terminalFile } = require('../plugin/board')
-const { epicsDir, docPath, readEpics, changeEpics } = require('../plugin/epics')
+const { epicsDir, docPath, readEpics, changeEpics, readDoc } = require('../plugin/epics')
 const { readDocument, documentPath, saveDocument } = require('./documents')
 const { checkName, createEntry, duplicateEntry, entryPath, listDirs, readText, renameEntry } = require('./files')
 const git = require('./git')
@@ -301,6 +301,12 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     doc: (dir, id) => {
       const epic = readEpics(epicDir(dir)).epics.find((e) => e.id === id)
       return epic && docPath(epicDir(dir), epic)
+    },
+    // 안내 문서의 내용. 휴대폰처럼 데이터 폴더의 파일을 직접 못 여는 곳에서 읽는다(문서가 없으면 빈 글).
+    read: (dir, id) => {
+      const epic = readEpics(epicDir(dir)).epics.find((e) => e.id === id)
+      if (!epic) throw new Error('없는 에픽입니다')
+      return readDoc(epicDir(dir), epic)
     },
   }
 

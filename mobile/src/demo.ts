@@ -69,6 +69,23 @@ const GIT: GitState = {
   branches: { local: ['main', 'graph-lanes', 'mobile-branch-picker', 'fix/terminal-select'], remote: ['origin/main', 'origin/graph-lanes', 'origin/release/v0.1'] },
 }
 
+const EPIC_DOC = `# 모바일 웹앱
+
+## 목표
+휴대폰에서 보드를 보고 답하고, 터미널을 잠깐 만질 수 있게 한다. 코드 편집은 하지 않는다.
+
+## 구조
+- 화면은 Expo Router 웹앱(mobile/)이고, 호스트와 WebSocket 하나로 이야기한다.
+- 새로고침은 'changed' 알림, 다시 연결, 앱으로 돌아올 때, 당겨서 새로고침에만 한다. **폴링하지 않는다.**
+
+## 함정
+- iOS는 사용자 동작 없이 넣은 방문 기록을 뒤로 가기에서 건너뛴다.
+- \`mobile/dist\`는 실제로 내려 주는 웹앱이라 확인용으로 빌드하지 않는다.
+
+## 해봤는데 안 된 것
+- 알림으로 열 때 방문 기록을 여러 겹 쌓기: 첫 화면에서도 뒤로 가기가 되어 되돌렸다.
+`
+
 const TERMINAL_TEXT = '\x1b[1m데모 터미널\x1b[0m\r\n\r\n이 화면은 가짜 데이터입니다. 입력하면 그대로 다시 보여 줍니다.\r\n\r\n> '
 
 export function openDemo(channelOf: (send: (text: string) => void, close: () => void) => RawChannel) {
@@ -130,6 +147,7 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       return s.terminal
     },
     'sessions:rename-session': (_space: string, session: string, title: string) => { sessionOf(session).title = title },
+    'epics:read': (_space: string, id: string) => (id === 'e1' ? EPIC_DOC : ''),
     'epics:add': (_space: string, title: string) => { state.epics.push({ id: `e${state.nextEpic++}`, title }) },
     'epics:rename': (_space: string, id: string, title: string) => { const epic = state.epics.find((e) => e.id === id); if (epic) epic.title = title },
     'board:load': (_space: string, session: string) => sessionOf(session).cards,

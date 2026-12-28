@@ -14,7 +14,7 @@ const PROTOCOL = 2
 // 작업 폴더를 첫 인자로 받는 요청. 공유한 공간만 받는다.
 const SPACE_METHODS = new Set([
   'sessions:list', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
-  'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc',
+  'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc', 'epics:read',
   'board:load', 'board:read', 'board:read-all', 'board:answer', 'board:follow-up', 'board:add-task', 'board:add-request', 'board:cancel',
   'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash', 'files:upload',
   'document:read', 'document:save', 'git', 'terminal:create',
@@ -28,7 +28,7 @@ const TERMINAL_METHODS = new Set(['terminal:write', 'terminal:resize', 'terminal
 const BY_CLIENT = new Map([['terminal:write', 2], ['terminal:resize', 3], ['terminal:claim', 1]])
 // 다른 기기와 이 컴퓨터의 창도 다시 읽게 알리는 요청
 const GIT_READS = new Set(['load', 'commitFiles'])
-const CHANGING = /^(epics:(?!doc)|sessions:(rename|new|close|open)|git$|board:(move|read)|files:(create|rename|duplicate|trash)|document:save)/
+const CHANGING = /^(epics:(?!doc|read)|sessions:(rename|new|close|open)|git$|board:(move|read)|files:(create|rename|duplicate|trash)|document:save)/
 
 // 앞의 n개 인자 뒤에 기기 이름을 붙인다. 빠진 인자는 undefined로 채운다.
 const withClient = (params, n, client) => {

@@ -57,7 +57,7 @@ core.events.on('card:status', ({ title, body }) => { if (!win?.isFocused()) noti
 // 작업 폴더를 첫 인자로 받는 요청과 터미널 번호를 첫 인자로 받는 요청. 원격이면 그 호스트로 보낸다.
 const SPACE_CHANNELS = new Set([
   'sessions:list', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
-  'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc',
+  'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc', 'epics:read',
   'board:load', 'board:read', 'board:read-all', 'board:answer', 'board:follow-up', 'board:add-task', 'board:add-request', 'board:cancel',
   'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash', 'files:upload',
   'document:read', 'document:save', 'git', 'terminal:create', 'tabs:load',
