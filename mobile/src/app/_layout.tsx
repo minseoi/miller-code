@@ -1,4 +1,3 @@
-import '../history' // 라우터가 주소를 읽기 전에 알림으로 연 화면의 위 단계를 기록에 깐다
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
@@ -7,12 +6,14 @@ import Svg, { Path } from 'react-native-svg'
 import { applySafeArea } from '../safe-area'
 import { type Colors, useColors, useStyles } from '../theme'
 import { applyUpdate, useUpdate } from '../update'
+import { useParentScreens } from '../history'
 import '../push' // 컴퓨터에 붙을 때마다 푸시 구독을 알린다
 
 export default function Layout() {
   const color = useColors()
   useEffect(() => applySafeArea(color), [color])
   const update = useUpdate()
+  useParentScreens() // 알림으로 깊은 화면에 바로 들어오면 위 단계 화면을 쌓는다(밀어서 뒤로가기)
   // 새 버전이 나오면 옛 화면은 아예 그리지 않고 업데이트 안내만 화면 가득 보인다.
   if (update) return <><StatusBar style={color.bg === '#ffffff' ? 'dark' : 'light'} /><UpdateScreen /></>
   return (
