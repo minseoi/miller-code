@@ -157,6 +157,7 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
     'terminal:subscribe': (terminal: number) => ({ terminal, data: TERMINAL_TEXT, cols: 60, rows: 20, seq: 0 }),
     'terminal:unsubscribe': () => null,
     'terminal:resize': () => null,
+    'terminal:claim': () => null,
     'terminal:write': (terminal: number, data: string) => { push({ event: 'output', terminal, data: data === '\r' ? '\r\n> ' : data }) },
   }
 

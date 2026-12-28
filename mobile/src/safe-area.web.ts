@@ -4,11 +4,21 @@
 // iOS(Safari·Chrome 모두 WebKit)는 맨 위에 고정된 불투명 요소가 없으면 상태 표시줄 밑을 흐리게 처리한다.
 // 그래서 상단바 색의 고정 막대(#miller-top-edge)를 맨 위에 깐다. 반투명·blur가 있으면 안 되고,
 // iOS가 색을 한 번 읽고 기억하므로 테마가 바뀌면 막대를 새로 갈아 끼운다.
+// 가로로 돌렸다 세로로 돌아오면 iOS가 문서를 스크롤된 채로 두거나 env() 값을 늦게 고쳐서,
+// 상단바가 고정 막대 밑으로 밀려 안 보였다. 그래서 #root를 화면에 고정하고(문서가 스크롤돼도 따라가지 않게),
+// 화면 크기가 바뀔 때마다 스크롤을 맨 위로 되돌리고 안전 영역 스타일을 다시 붙여 env()를 새로 읽게 한다.
 import type { Colors } from './theme'
 
-const STYLE = `#root{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--miller-edge)}
-html,body{background:var(--miller-edge)}
+const STYLE = `#root{position:fixed;top:0;right:0;bottom:0;left:0;height:auto;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--miller-edge)}
+html,body{background:var(--miller-edge);overflow:hidden;overscroll-behavior:none}
 `
+
+function refresh() {
+  window.scrollTo(0, 0)
+  const style = document.getElementById('miller-safe-area')
+  // 내용을 조금 바꿔 다시 붙이면 브라우저가 env()를 새로 계산한다.
+  if (style) style.textContent = style.textContent === STYLE ? `${STYLE} ` : STYLE
+}
 
 export function applySafeArea(color: Colors) {
   if (typeof document === 'undefined') return
@@ -17,6 +27,11 @@ export function applySafeArea(color: Colors) {
     style.id = 'miller-safe-area'
     style.textContent = STYLE
     document.head.appendChild(style)
+    // 돌린 직후에는 크기가 아직 덜 바뀌어 있어 조금 뒤에 한 번 더 한다.
+    const settle = () => { refresh(); setTimeout(refresh, 300) }
+    window.addEventListener('orientationchange', settle)
+    window.addEventListener('resize', settle)
+    window.visualViewport?.addEventListener('resize', () => { if (window.scrollY) window.scrollTo(0, 0) })
   }
   document.documentElement.style.setProperty('--miller-edge', color.bar)
   const old = document.getElementById('miller-top-edge')

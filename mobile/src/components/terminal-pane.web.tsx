@@ -14,6 +14,76 @@ const FONT = 11 // 휴대폰이 크기를 맡을 때의 글자 크기
 // 글자 크기에 대한 칸 크기의 비. 터미널을 열면 실제로 잰 값으로 바꾼다.
 const cell = { width: 0.602, height: 1.18 }
 
+// xterm은 터치로 스크롤하지 못한다. 손가락을 세로로 끌면 지난 출력을 줄 단위로 넘기고,
+// 튕기고 놓으면 조금 더 미끄러지다 멈춘다. 가로로 끌면 손대지 않아 바깥의 가로 스크롤이 그대로 돈다.
+function touchScroll(el: HTMLElement, term: Terminal) {
+  let lastY = 0
+  let lastT = 0
+  let carry = 0 // 한 줄이 안 되는 남은 거리(px)
+  let velocity = 0 // px/ms, 아래로 끌면 +
+  let axis: 'none' | 'y' | 'x' = 'none'
+  let startX = 0
+  let startY = 0
+  let frame = 0
+  const lineHeight = () => (term.options.fontSize ?? FONT) * cell.height
+  const move = (dy: number) => {
+    carry += dy
+    const lines = Math.trunc(carry / lineHeight())
+    if (lines) {
+      term.scrollLines(-lines)
+      carry -= lines * lineHeight()
+    }
+  }
+  const start = (e: TouchEvent) => {
+    cancelAnimationFrame(frame)
+    const t = e.touches[0]
+    startX = t.clientX
+    startY = lastY = t.clientY
+    lastT = e.timeStamp
+    velocity = 0
+    carry = 0
+    axis = 'none'
+  }
+  const drag = (e: TouchEvent) => {
+    const t = e.touches[0]
+    if (axis === 'none') {
+      const dx = Math.abs(t.clientX - startX)
+      const dy = Math.abs(t.clientY - startY)
+      if (dx < 6 && dy < 6) return
+      axis = dy > dx ? 'y' : 'x'
+    }
+    if (axis !== 'y') return
+    e.preventDefault()
+    const dy = t.clientY - lastY
+    const dt = Math.max(1, e.timeStamp - lastT)
+    velocity = 0.8 * (dy / dt) + 0.2 * velocity
+    lastY = t.clientY
+    lastT = e.timeStamp
+    move(dy)
+  }
+  const end = () => {
+    if (axis !== 'y' || Math.abs(velocity) < 0.1) return
+    let prev = performance.now()
+    const glide = (now: number) => {
+      const dt = now - prev
+      prev = now
+      move(velocity * dt)
+      velocity *= Math.pow(0.996, dt) // iOS 스크롤 감속과 비슷하게
+      if (Math.abs(velocity) > 0.02) frame = requestAnimationFrame(glide)
+    }
+    frame = requestAnimationFrame(glide)
+  }
+  el.addEventListener('touchstart', start, { passive: true, capture: true })
+  el.addEventListener('touchmove', drag, { passive: false, capture: true })
+  el.addEventListener('touchend', end, { capture: true })
+  return () => {
+    cancelAnimationFrame(frame)
+    el.removeEventListener('touchstart', start, { capture: true })
+    el.removeEventListener('touchmove', drag, { capture: true })
+    el.removeEventListener('touchend', end, { capture: true })
+  }
+}
+
 export type TerminalTarget = { host: string; space: string; session?: string; terminal?: number }
 
 export function TerminalPane({ host, space, session, terminal: given }: TerminalTarget) {
@@ -31,14 +101,22 @@ export function TerminalPane({ host, space, session, terminal: given }: Terminal
   const send = (data: string) => {
     if (terminal.current !== null) call(host, 'terminal:write', terminal.current, data).catch((err: Error) => setError(err.message))
   }
-  // 이 화면에 맞는 크기를 알린다. 호스트는 기억해 두었다가 이 기기에서 입력하면 이 크기로 바꾼다.
-  const report = () => {
+  // 이 화면에 맞는 크기를 알린다. 호스트는 기억해 두었다가 이 기기가 크기를 맡으면 이 크기로 바꾼다.
+  const report = async () => {
     const { width, height } = area.current
     if (terminal.current === null || !width || !height) return
     const cols = Math.max(20, Math.floor((width - 8) / (FONT * cell.width)))
     const rows = Math.max(8, Math.floor((height - 8) / (FONT * cell.height)))
-    call(host, 'terminal:resize', terminal.current, cols, rows).catch(() => {})
+    await call(host, 'terminal:resize', terminal.current, cols, rows).catch(() => {})
   }
+  // 휴대폰에서 터미널을 보는 동안은 휴대폰이 크기를 맡는다: 열 때, 앱으로 돌아올 때 바로 휴대폰 화면에 맞춘다.
+  // 입력할 때까지 기다리면 그동안 다른 기기 크기의 작은 글자로 보인다. 다른 기기에서 입력하면 그 기기가 다시 가져간다.
+  const claim = async () => {
+    await report()
+    if (terminal.current !== null) call(host, 'terminal:claim', terminal.current).catch(() => {})
+  }
+  // 화면 폭이 바뀌면(돌리기 등) 호스트의 답을 기다리지 않고 지금 칸 수에 글자 크기부터 맞춘다.
+  const refit = useRef(() => {})
 
   useEffect(() => {
     if (!connected || !screen.current) return
@@ -50,6 +128,8 @@ export function TerminalPane({ host, space, session, terminal: given }: Terminal
     const fit = (cols: number) => {
       term.options.fontSize = Math.max(7, Math.min(13, Math.floor((area.current.width - 8) / (cols * cell.width))))
     }
+    refit.current = () => fit(term.cols)
+    const stopTouch = touchScroll(screen.current, term)
     // 화면을 받기 전에 온 출력은 모아 두었다가, 화면에 이미 담긴 번호(seq)를 넘는 것만 잇는다.
     let shown = -1
     const queued: TerminalEvent[] = []
@@ -81,12 +161,17 @@ export function TerminalPane({ host, space, session, terminal: given }: Terminal
       shown = snap.seq
       queued.splice(0).forEach(apply)
       setState('live')
-      report()
+      claim()
     }).catch((err: Error) => alive && setError(err.message))
     const input = term.onData(send)
+    const back = () => { if (document.visibilityState === 'visible' && shown >= 0) claim() }
+    document.addEventListener('visibilitychange', back)
     return () => {
       alive = false
       off()
+      document.removeEventListener('visibilitychange', back)
+      stopTouch()
+      refit.current = () => {}
       input.dispose()
       if (terminal.current !== null) call(host, 'terminal:unsubscribe', terminal.current).catch(() => {})
       term.dispose()
@@ -120,9 +205,9 @@ export function TerminalPane({ host, space, session, terminal: given }: Terminal
         horizontal
         style={styles.screen}
         contentContainerStyle={{ flexGrow: 1 }}
-        onLayout={(e) => { area.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height }; report() }}
+        onLayout={(e) => { area.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height }; refit.current(); report() }}
       >
-        <div ref={screen} style={{ padding: 4, minWidth: '100%' }} />
+        <div ref={screen} style={{ padding: 4, minWidth: '100%', touchAction: 'pan-x' }} />
       </ScrollView>
       {state === 'none' && (
         <View style={styles.empty}>
