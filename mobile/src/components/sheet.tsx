@@ -3,16 +3,24 @@ import { useEffect, useState } from 'react'
 import { Keyboard, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { type Colors, useStyles } from '../theme'
 
+// 창이 사라지는 동안(fade) 내용이 먼저 비면 빈 틀만 잠깐 보인다. 닫히는 동안은 마지막 내용을 그대로 그린다.
+function useLast<T>(value: T | null): T | null {
+  const [last, setLast] = useState(value)
+  if (value && value !== last) setLast(value)
+  return value ?? last
+}
+
 export type MenuItem = { label: string; onPress: () => unknown; danger?: boolean; hidden?: boolean }
 
 export function Menu({ title, items, onClose }: { title?: string; items: MenuItem[] | null; onClose: () => void }) {
   const styles = useStyles(makeStyles)
+  const shown = { items: useLast(items), title: useLast(items ? title ?? '' : null) }
   return (
     <Modal visible={!!items} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <View style={styles.sheet}>
-          {!!title && <Text style={styles.title} numberOfLines={1}>{title}</Text>}
-          {items?.filter((item) => !item.hidden).map((item) => (
+          {!!shown.title && <Text style={styles.title} numberOfLines={1}>{shown.title}</Text>}
+          {shown.items?.filter((item) => !item.hidden).map((item) => (
             <Pressable key={item.label} style={styles.item} onPress={() => { onClose(); item.onPress() }}>
               <Text style={[styles.itemText, item.danger && styles.danger]}>{item.label}</Text>
             </Pressable>
@@ -27,10 +35,15 @@ export function Menu({ title, items, onClose }: { title?: string; items: MenuIte
 // submit이 실패하면 오류를 보여 주고 창을 그대로 둔다.
 export type PromptRequest = { title: string; value?: string; action?: string; multiline?: boolean; placeholder?: string; submit: (value: string) => Promise<unknown> }
 
+const ids = new WeakMap<PromptRequest, number>()
+let nextId = 0
+const idOf = (request: PromptRequest) => ids.get(request) ?? (ids.set(request, ++nextId), nextId)
+
 export function Prompt({ request, onClose }: { request: PromptRequest | null; onClose: () => void }) {
+  const shown = useLast(request)
   return (
     <Modal visible={!!request} transparent animationType="fade" onRequestClose={onClose}>
-      {request && <PromptBody request={request} onClose={onClose} />}
+      {shown && <PromptBody key={idOf(shown)} request={shown} onClose={onClose} />}
     </Modal>
   )
 }
