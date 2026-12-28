@@ -6,6 +6,8 @@ import { ActivityIndicator, Platform, RefreshControl, ScrollView, type ScrollVie
 import Svg, { Circle } from 'react-native-svg'
 import { useColors } from '../theme'
 
+const EDGE = 30 // 이 안쪽(px)에서 시작한 터치는 밀어서 뒤로가기로 둔다
+const SLOP = 8 // 이만큼 움직인 뒤 방향을 정한다
 const READY = 48 // 이만큼(px, 무겁게 줄인 거리) 당기면 놓을 때 새로고침한다
 const RING = 22
 const CIRCUMFERENCE = 2 * Math.PI * 9
@@ -26,17 +28,29 @@ export function usePullRefresh(onRefresh: () => Promise<unknown>) {
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !node) return
+    let startX = 0
     let startY = 0
     let pulling = false
+    let decided = false // 처음 움직임이 세로(당기기)인지 정했는지
     let distance = 0
     const start = (e: TouchEvent) => {
+      startX = e.touches[0].clientX
       startY = e.touches[0].clientY
-      pulling = node.scrollTop <= 0
+      // 화면 왼쪽 끝에서 시작한 터치는 아이폰의 밀어서 뒤로가기다. 건드리지 않는다.
+      pulling = node.scrollTop <= 0 && startX > EDGE
+      decided = false
       distance = 0
     }
     const move = (e: TouchEvent) => {
       if (!pulling) return
+      const dx = e.touches[0].clientX - startX
       const dy = e.touches[0].clientY - startY
+      // 조금 움직여 본 뒤 가로가 더 크면(옆으로 밀기) 당기기가 아니다. 그전에는 막지 않아 뒤로가기를 끊지 않는다.
+      if (!decided) {
+        if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return
+        decided = true
+        if (Math.abs(dx) >= Math.abs(dy) || dy <= 0) { pulling = false; return }
+      }
       if (dy <= 0 || node.scrollTop > 0) { if (distance) { distance = 0; setPull(0) } return }
       e.preventDefault() // 페이지 전체가 고무줄처럼 끌려 내려가지 않게
       distance = Math.min(120, dy * 0.5) // 당길수록 무거워진다
