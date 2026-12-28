@@ -114,7 +114,7 @@ function handle(input) {
       const left = input.stop_hook_active || input.background_tasks?.length ? [] : open().filter((c) => c.status === 'working' || (c.status === 'waiting' && !c.parked))
       // 여러 카드를 다룬 턴에서는 최종 응답을 카드 결과로 옮기지 않는다(다른 카드 이야기가 섞인다). 대신 끝낸 카드의
       // 결과가 한두 줄로 짧으면 한 번 돌려보내 그 카드 결과를 온전히 다시 적게 한다.
-      const short = input.stop_hook_active || input.background_tasks?.length ? [] : shortResults(session)
+      const short = input.stop_hook_active || input.background_tasks?.length ? [] : shortResults(session, input.last_assistant_message ?? '')
       saveReply(session, input.last_assistant_message ?? '', [...left, ...short].map((c) => c.id))
       if (!left.length && !short.length) return null
       const reasons = []
@@ -177,12 +177,33 @@ function interrupted(transcript) {
 
 // 이번 턴에 끝낸 카드(replying)의 결과를 최종 응답 전문으로 바꾼다.
 // left는 상태를 안 바꿔 돌려보내는 카드다. 다음 응답은 짧은 마무리일 수 있으니 지금 응답을 적어 두고 둘 중 긴 쪽을 쓴다.
-// 여러 카드를 다룬 턴에서 결과가 짧게 남은 끝낸 카드
+// 여러 카드를 다룬 최종 응답에서 그 카드(#133)의 단락만 잘라 낸다. 단락은 '#번호'로 시작하는 줄
+// (**#133 검색창:** …, ## #133 …, - **#133** …)에서 시작해 다른 카드 번호로 시작하는 줄이나 응답 끝까지다.
+// 머리의 번호와 제목은 카드에 이미 있으니 떼고, 그 줄에 이어진 본문은 남긴다. 못 찾으면 null.
+const HEAD = /^\s*(?:#{1,4}\s+|[-*]\s+)?(?:\*\*)?#(\d+)(?=[\s*:.)])/ // '#133은 …' 같은 문장 첫머리는 단락 머리가 아니다
+function sectionFor(reply, id) {
+  const lines = reply.split('\n')
+  const number = id.replace(/^c/, '')
+  const start = lines.findIndex((l) => HEAD.exec(l)?.[1] === number)
+  if (start < 0) return null
+  let end = lines.findIndex((l, i) => i > start && HEAD.test(l) && HEAD.exec(l)[1] !== number)
+  if (end < 0) end = lines.length
+  // 머리 줄: '**#133 제목:** 본문' → '본문', '## #133 제목' → ''
+  const head = lines[start].replace(/^\s*(?:#{1,4}\s+|[-*]\s+)?/, '')
+  const rest = /^\*\*#\d+[^*]*\*\*\s*:?\s*(.*)$/.exec(head)?.[1] ?? (/^#\d+[^:]*:\s*(.+)$/.exec(head)?.[1] ?? '')
+  // 머리 아래 줄들의 들여쓰기(목록 안의 하위 항목이면 한 단계)를 빼고, 앞뒤 빈 줄을 지운다
+  const after = lines.slice(start + 1, end)
+  const indent = Math.min(Infinity, ...after.filter((l) => l.trim()).map((l) => /^ */.exec(l)[0].length))
+  const text = [rest, ...after.map((l) => l.slice(Math.min(indent, /^ */.exec(l)[0].length)))].join('\n').trim()
+  return text.length >= 40 ? text : null
+}
+
+// 여러 카드를 다룬 턴에서 결과가 짧게 남고, 최종 응답에서도 그 카드 단락을 찾지 못한 끝낸 카드
 const SHORT_RESULT = 300
-function shortResults(session) {
+function shortResults(session, reply) {
   const cards = readCards(dir, session)
   if (cards.filter((c) => c.replying || c.touched).length < 2) return []
-  return cards.filter((c) => c.replying && c.status === 'done' && (c.result ?? '').trim().length < SHORT_RESULT)
+  return cards.filter((c) => c.replying && c.status === 'done' && (c.result ?? '').trim().length < SHORT_RESULT && !sectionFor(reply, c.id))
 }
 
 function saveReply(session, message, left = []) {
@@ -201,6 +222,11 @@ function saveReply(session, message, left = []) {
       }
       // 한 턴에 카드를 여럿 끝냈으면 최종 응답은 그 카드들을 한데 정리한 것이라 카드마다 넣지 않는다. 각자 적은 결과를 둔다.
       if (card.replying && reply && best && single && best.length > (card.result?.length ?? 0)) card.result = best
+      // 여러 카드를 다룬 턴: 최종 응답에서 이 카드 단락만 잘라 넣는다(Claude가 적은 결과보다 길 때)
+      else if (card.replying && card.status === 'done' && best && !single) {
+        const part = sectionFor(best, card.id)
+        if (part && part.length > (card.result?.length ?? 0)) card.result = part
+      }
       delete card.replying
       delete card.reply
       delete card.touched

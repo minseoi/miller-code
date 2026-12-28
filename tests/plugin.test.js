@@ -176,6 +176,15 @@ test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => 
     assert.equal(stop('다시 적었습니다', { stop_hook_active: true }), '')
     assert.equal(readCards(dir, 's1').find((c) => c.id === 'c90').result, full)
     assert.ok(readCards(dir, 's1').every((c) => !('touched' in c)))
+
+    // 최종 응답이 카드별 단락(**#90 …:**)으로 나뉘어 있으면 그 카드 단락만 잘라 결과로 넣고 돌려보내지 않는다
+    changeCards(dir, 's1', (cards) => { Object.assign(cards.find((c) => c.id === 'c90'), { status: 'working', result: undefined }) })
+    pre({ id: 'c91', status: 'needs_decision', question: '어느 쪽?', context: '맥락' })
+    pre({ id: 'c90', status: 'done', result: '가 결과' })
+    changeCards(dir, 's1', (cards) => { Object.assign(cards.find((c) => c.id === 'c90'), { status: 'done', result: '가 결과' }) })
+    const mixed = '#90은 끝났고 #91은 정해 주세요.\n\n- **#90 가 고침:** 가를 고쳐서 푸시했습니다. 데모로 확인했고 오류는 없습니다.\n  - 남은 일은 없습니다.\n- **#91 나 결정:** 둘 중 하나를 골라 주세요.'
+    assert.equal(stop(mixed), '')
+    assert.equal(readCards(dir, 's1').find((c) => c.id === 'c90').result, '가를 고쳐서 푸시했습니다. 데모로 확인했고 오류는 없습니다.\n- 남은 일은 없습니다.')
     changeCards(dir, 's1', (cards) => { cards.splice(n) })
   }
 
