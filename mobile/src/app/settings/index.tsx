@@ -47,6 +47,9 @@ export default function Settings() {
       </ListSection>
       <ListSection title="정보">
         <ListRow title="버전" right={<VersionText />} left={<Tile><InfoIcon color={color.text} /></Tile>} chevron={false} />
+        <Link href="/settings/diagnostics" asChild>
+          <ListRow title="진단 기록" subtitle="문제를 알려 줄 때 복사해 붙여 넣으세요" left={<Tile><InfoIcon color={color.text} /></Tile>} />
+        </Link>
       </ListSection>
     </ScrollView>
   )

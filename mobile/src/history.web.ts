@@ -4,6 +4,7 @@
 // 기록을 직접 꾸미면(pushState) 라우터가 모르는 기록이 생겨, 밀어서 돌아갈 때 빈 화면이 된다. 꼭 라우터로 연다.
 import { router } from 'expo-router'
 import { useEffect } from 'react'
+import { diag } from './diag'
 
 const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/+$/, '')
 
@@ -42,6 +43,7 @@ export function useParentScreens() {
   useEffect(() => {
     const chain = pending
     pending = null
+    diag('위 단계 쌓기', { chain })
     if (!chain) return
     let i = 0
     let timer: ReturnType<typeof setTimeout>
@@ -58,7 +60,9 @@ export function useParentScreens() {
     const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
     if (!sw) return
     const onMessage = (e: MessageEvent) => {
-      if (e.data?.type === 'miller-open' && typeof e.data.path === 'string') router.push(e.data.path as never)
+      if (e.data?.type !== 'miller-open' || typeof e.data.path !== 'string') return
+      diag('알림 메시지 받음', { path: e.data.path, historyLength: history.length })
+      router.push(e.data.path as never)
     }
     sw.addEventListener('message', onMessage)
     return () => sw.removeEventListener('message', onMessage)

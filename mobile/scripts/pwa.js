@@ -98,6 +98,11 @@ self.addEventListener('push', (event) => {
     body: message.body || '', tag: message.tag, data: message.data || {}, icon: BASE + '/icon-192.png',
   }))
 })
+// 진단 기록(설정 › 진단 기록에서 본다). 서비스 워커는 localStorage가 없어 캐시에 남긴다.
+const diag = (msg, data) => caches.open('diag-miller').then(async (cache) => {
+  const old = await cache.match('/diag').then((r) => (r ? r.json() : []), () => [])
+  await cache.put('/diag', new Response(JSON.stringify([...old, { t: Date.now(), src: 'sw', msg, data }].slice(-50))))
+}).catch(() => {})
 // 알림을 누르면 그 카드를 연다. 웹앱이 떠 있으면 새로 열지 않고 그 앱 안에서 카드로 옮겨 가게 한다(앱이 router로 연다).
 // 새 문서로 열면 그 앞 기록이 앱 밖(빈 페이지)이 되어, 아이폰에서 밀어서 뒤로 가면 흰 화면에 사파리 화면이 뜬다.
 self.addEventListener('notificationclick', (event) => {
@@ -106,11 +111,12 @@ self.addEventListener('notificationclick', (event) => {
   const url = d.session && d.card && d.host && d.space
     ? BASE + '/' + encodeURIComponent(d.session) + '/' + encodeURIComponent(d.card) + '?' + new URLSearchParams({ host: d.host, space: d.space })
     : BASE + '/'
-  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (list) => {
     const open = list.find((c) => new URL(c.url).pathname.startsWith(BASE + '/'))
-    if (!open) return self.clients.openWindow(url)
+    await diag('알림 누름', { url, clients: list.map((c) => ({ url: c.url, visibility: c.visibilityState, focused: c.focused })), way: open ? 'message' : 'openWindow' })
+    if (!open) return self.clients.openWindow(url).then((c) => diag('openWindow 끝', { client: c ? c.url : null }), (err) => diag('openWindow 실패', { error: String(err) }))
     open.postMessage({ type: 'miller-open', path: url.slice(BASE.length) || '/' })
-    return open.focus().catch(() => {})
+    return open.focus().then(() => diag('focus 끝', {}), (err) => diag('focus 실패', { error: String(err) }))
   }))
 })
 `)
