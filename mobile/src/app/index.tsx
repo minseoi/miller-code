@@ -81,7 +81,8 @@ function HostSpaces({ host }: { host: string }) {
       {connected && data && !data.length && (
         <ListRow title="공유한 작업 공간이 없습니다" subtitle="그 컴퓨터의 Miller Code에서 작업 공간을 오른쪽 클릭해 ‘원격 공유’를 켜면 여기 보입니다" dim chevron={false} left={<Tile><FolderIcon color={color.muted} /></Tile>} />
       )}
-      {!data && <ListRow title={connected ? '불러오는 중…' : '아직 받은 작업 공간이 없습니다'} dim chevron={false} />}
+      {/* 연결 상태는 묶음 제목에 보이니, 여기서는 무엇이 언제 보일지만 말한다 */}
+      {!data && <ListRow title={!connected ? '연결되면 이 컴퓨터의 작업 공간이 보입니다' : error ? '작업 공간 목록을 받지 못했습니다' : '작업 공간 불러오는 중…'} subtitle={connected && error ? error : undefined} dim chevron={false} />}
     </ListSection>
   )
 }
