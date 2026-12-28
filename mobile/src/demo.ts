@@ -100,6 +100,11 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       const all = state.sessions.map(summary)
       return [{ path: SPACE, name: 'miller-code (데모)', decisions: all.reduce((n, s) => n + s.decisions, 0), unread: all.reduce((n, s) => n + s.unread, 0) }]
     },
+    folders: (dir?: string) => {
+      const at = dir || '/demo'
+      return { path: at, parent: at === '/' ? null : at.replace(/\/[^/]*$/, '') || '/', dirs: at === '/demo' ? ['miller-code', '새 프로젝트'] : [], shared: at === SPACE }
+    },
+    'spaces:add': (dir: string) => { if (dir !== SPACE) throw new Error('데모에서는 작업 공간을 더할 수 없습니다') },
     'sessions:list': () => ({ folder: SPACE, sessions: state.sessions.map(summary).sort((a, b) => b.updatedAt - a.updatedAt), epics: state.epics, tabs: tabs() }),
     'sessions:new': (_space: string, epic: string | null) => {
       const terminal = state.nextTerminal++
