@@ -1,6 +1,16 @@
 // 작업 폴더의 Git. 사용자의 git과 설정을 그대로 쓰고, 실패하면 git이 낸 메시지를 그대로 던진다.
 const { execFile } = require('node:child_process')
+const fs = require('node:fs')
 const path = require('node:path')
+
+// 터미널의 git은 GitHub 암호를 물어볼 수 있지만 여기서는 물을 곳이 없다. 자격 증명 도우미를 따로 두지 않은 컴퓨터에서도
+// gh로 로그인해 두었으면 푸시·받기가 되도록, GitHub 주소에만 gh를 자격 증명 도우미로 덧붙인다(사용자 설정이 먼저 쓰인다).
+// 앱(맥)은 PATH가 짧아 Homebrew 자리도 찾아본다.
+const gh = [...(process.env.PATH ?? '').split(path.delimiter), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
+  .map((dir) => path.join(dir, 'gh')).find((file) => { try { fs.accessSync(file, fs.constants.X_OK); return true } catch { return false } })
+const ghCredential = gh && !process.env.GIT_CONFIG_COUNT
+  ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'credential.https://github.com.helper', GIT_CONFIG_VALUE_0: `!'${gh}' auth git-credential` }
+  : {}
 
 const NETWORK_TIMEOUT = 120000
 
@@ -12,13 +22,19 @@ function run(cwd, args, { input, timeout } = {}) {
     GIT_OPTIONAL_LOCKS: '0', // 자동 새로고침이 터미널의 git과 잠금을 다투지 않게 한다
     // 입력할 터미널이 없으므로 암호나 편집기를 기다리며 멈추지 않고 바로 실패하거나 기본값을 쓴다.
     GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', SSH_ASKPASS: '/usr/bin/false', SSH_ASKPASS_REQUIRE: 'force',
+    ...ghCredential,
   }
   return new Promise((resolve, reject) => {
     const child = execFile('git', args, { cwd, env, timeout, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (!err) return resolve(stdout)
       if (err.code === 'ENOENT') return reject(new Error('git을 찾을 수 없습니다'))
       if (err.killed) return reject(new Error('응답이 없어 중단했습니다'))
-      reject(new Error((stderr || stdout).trim() || err.message))
+      const message = (stderr || stdout).trim() || err.message
+      // 암호를 물을 곳이 없어 실패한 경우는 무엇을 하면 되는지 알린다.
+      if (/could not read (Username|Password)|terminal prompts disabled/.test(message)) {
+        return reject(new Error(`${message}\n\n원격 저장소에 로그인돼 있지 않습니다. 이 컴퓨터의 터미널에서 gh auth login(GitHub)을 하거나 git 자격 증명 도우미를 설정해 주세요.`))
+      }
+      reject(new Error(message))
     })
     child.stdin.on('error', () => {}) // git이 입력을 읽기 전에 끝난 경우. 결과는 위에서 처리한다
     child.stdin.end(input)
