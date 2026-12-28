@@ -146,7 +146,8 @@ test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => 
   hook('UserPromptSubmit', { prompt: '일곱', transcript_path: transcript })
   done('c7')
   stop('여섯과 일곱의 응답')
-  assert.deepStrictEqual(results().slice(5, 7), ['여섯과 일곱의 응답', '여섯과 일곱의 응답'])
+  // 한 턴에 둘을 끝냈으면 최종 응답은 둘을 함께 정리한 것이라 넣지 않고, 각자 적은 결과를 둔다
+  assert.deepStrictEqual(results().slice(5, 7), ['요약', '요약'])
   say('여덟')
   done('c8')
   write({ type: 'assistant', message: { content: [{ type: 'text', text: '하던 말' }] } }, { type: 'user', message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } })

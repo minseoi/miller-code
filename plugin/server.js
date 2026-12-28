@@ -39,7 +39,7 @@ const TOOLS = [
         question: { ...text, description: 'What the user must decide' },
         options: { type: 'array', items: text, description: 'Choices for the question' },
         answer: { ...text, description: 'What the user decided' },
-        result: { ...text, description: 'One-line summary. Your full final reply replaces it when the turn ends.' },
+        result: { ...text, description: 'The full result the user reads on the card: what you did or found, how you checked it, what is left. Markdown, complete on its own, not a one-line summary.' },
       },
       required: ['id'],
     },
