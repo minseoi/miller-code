@@ -1,4 +1,4 @@
-// 아래에서 올라오는 메뉴와 이름 입력 창. 웹에서는 Alert가 동작하지 않아 직접 그린다.
+// 화면 가운데에 뜨는 메뉴와 입력 창. 시스템 창(Alert·confirm) 대신 직접 그린다.
 import { useEffect, useState } from 'react'
 import { Keyboard, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { type Colors, useStyles } from '../theme'
@@ -56,7 +56,7 @@ function PromptBody({ request, onClose }: { request: PromptRequest; onClose: () 
   const keyboard = useKeyboardCover()
   return (
     <Pressable style={[styles.backdrop, { paddingBottom: keyboard }]} onPress={onClose}>
-      <Pressable style={[styles.sheet, keyboard > 0 && { marginBottom: 10 }]} onPress={() => {}}>
+      <Pressable style={styles.sheet} onPress={() => {}}>
         <Text style={styles.title}>{request.title}</Text>
         {request.multiline
           ? (
@@ -119,8 +119,9 @@ function useKeyboardCover() {
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
-  sheet: { margin: 10, marginBottom: 24, padding: 8, borderRadius: 14, backgroundColor: color.bar, gap: 2 },
+  // 가운데에 띄운다. 키보드가 뜨면 아래 여백(paddingBottom)만큼 위로 비켜 남은 영역의 가운데에 온다.
+  backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.45)' },
+  sheet: { width: '100%', maxWidth: 400, padding: 8, borderRadius: 14, backgroundColor: color.bar, gap: 2 },
   title: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, fontSize: 13, fontWeight: '600', color: color.muted },
   item: { paddingHorizontal: 12, paddingVertical: 13, borderRadius: 8 },
   itemText: { fontSize: 16, color: color.text },
