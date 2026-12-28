@@ -11,12 +11,12 @@ description: 휴대폰 웹앱(mobile/)을 개발 서버로 띄우고, 사용자�
 ## 1. 개발 서버 띄우기
 
 ```sh
-cd mobile && CI=1 BROWSER=none npx expo start --web --port 8099
+cd mobile && BROWSER=none npx expo start --web --port 8099 < /dev/null
 ```
 
 - 백그라운드로 띄우고, `curl -s -o /dev/null -w '%{http_code}' http://localhost:8099`가 200이 될 때까지 기다린다(처음 번들은 1분 가까이 걸린다).
 - 사용자에게 보여 줄 때는 아래 2번처럼 웹 탭으로 연다.
-- 고친 파일은 저장하면 바로 반영된다. 새로 열 때만 다시 받으면 된다.
+- 고친 파일은 저장하면 바로 반영된다. `CI=1`을 붙이면 Metro가 파일을 지켜보지 않아 옛 번들이 계속 나가니 붙이지 않는다.
 
 ## 2. 사용자에게 보여 주기: 웹 탭으로 열기
 
