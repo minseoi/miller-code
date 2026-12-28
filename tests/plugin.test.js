@@ -243,6 +243,16 @@ test('에픽 안내 문서는 배정이나 문서가 바뀔 때만 전한다', (
   assert.match(hook('s1', 'UserPromptSubmit'), /changed[\s\S]*카카오 연동/)
   assert.doesNotMatch(hook('s1', 'UserPromptSubmit'), /epic/)
 
+  // 안내 문서는 Claude가 일하면서 직접 고쳐 쓰는 공유 지식 문서다. Claude가 고친 것은 그 세션에 되돌려 넣지 않는다
+  assert.match(hook('s1', 'SessionStart'), /Keep the guide[\s\S]*Rewrite instead of appending/)
+  fs.writeFileSync(docPath(epics, epic), '# 결제\n카카오 연동. 웹훅은 서명을 먼저 본다')
+  const edited = spawnSync(process.execPath, [path.join(__dirname, '../plugin/hook.js')], {
+    input: JSON.stringify({ session_id: 's1', hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: docPath(epics, epic) } }), encoding: 'utf8',
+    env: { ...process.env, MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: 't1', MILLER_CODE_EPICS: epics },
+  })
+  assert.equal(edited.status, 0, edited.stderr)
+  assert.doesNotMatch(hook('s1', 'UserPromptSubmit'), /epic/)
+
   // 배정을 풀면 한 번 알리고, 배정하지 않은 세션은 아무것도 받지 않는다
   changeEpics(epics, (data) => { delete data.sessions.s1 })
   assert.match(hook('s1', 'UserPromptSubmit'), /no longer/)

@@ -100,6 +100,7 @@ function handle(input) {
       // 도구가 돌았으면 그 도구의 승인은 끝났다(터미널에서 직접 허용했어도). 승인을 기다리던 바로 그 호출
       // (같은 도구, 같은 인자)일 때만 푼다. 승인을 기다리는 동안 다른 도구(Read 등)가 끝나도 그대로 둔다.
       if (input.tool_name !== 'AskUserQuestion') {
+        sawOwnEpicEdit(session, input)
         answerCard(session, '허용', (pending) => pending.find((c) => sameCall(c.permission, input)))
         return null
       }
@@ -252,11 +253,7 @@ function epicNote(session, always) {
   if (!epics) return ''
   // 에픽에서 연 탭이면 새 세션(/clear 포함)도 그 에픽에 넣는다.
   if (always && tabEpic) changeEpics(epics, (data) => { if (!(session in data.sessions) && data.epics.some((e) => e.id === tabEpic)) data.sessions[session] = tabEpic })
-  const data = readEpics(epics)
-  const epic = data.epics.find((e) => e.id === data.sessions[session])
-  const doc = epic ? readDoc(epics, epic) : ''
-  const stamp = epic ? `${epic.id}\n${epic.title}\n${doc}` : ''
-  const seenFile = path.join(dir, `${session}.epic`)
+  const { epic, doc, stamp, seenFile } = epicState(session)
   let seen = ''
   try { seen = fs.readFileSync(seenFile, 'utf8') } catch {}
   if (seen === stamp && !(always && epic)) return ''
@@ -264,7 +261,30 @@ function epicNote(session, always) {
   if (!epic) return always ? '' : 'Miller Code epic: this session is no longer assigned to an epic. Ignore the earlier epic guide.'
   const file = docPath(epics, epic)
   const body = doc.length > EPIC_LIMIT ? `The guide is long; read it from ${file} before working.` : `Guide (${file}):\n\n${doc}`
-  return `# Miller Code epic: ${epic.title}\nThe user assigned this session to the epic "${epic.title}". Other sessions may work on the same epic. Follow the epic guide. The user maintains it; change it only when asked.${seen && !always ? ' The guide or assignment changed since you last saw it.' : ''}\n\n${body}`
+  return `# Miller Code epic: ${epic.title}\nThe user assigned this session to the epic "${epic.title}". Other sessions work on the same epic, and every new session starts from its guide, so the guide is the knowledge the sessions share. Follow it.${seen && !always ? ' The guide or assignment changed since you last saw it.' : ''}\n\n${EPIC_RULES.replace('<file>', file)}\n\n${body}`
+}
+
+// 에픽 안내 문서는 세션들이 함께 키우는 지식 문서다. Claude가 일하면서 직접 고쳐 쓴다.
+const EPIC_RULES = `Keep the guide (<file>) current yourself, as you work, without being asked:
+- What goes in: anything a session that does not know it would get wrong, look up again, or ask the user again. That covers the goal and what was decided not to do, the current structure, constraints and pitfalls the code does not show, and approaches that were tried and did not work.
+- What stays out: work logs, progress, and decision lists. Most decisions only matter to their card; fold the rules that will keep applying into the body, each with its reason.
+- Rewrite instead of appending, keep it short, and delete what has become wrong.
+- Change the goal and scope only when the user says so.
+- Edit it when you learn something that passes the test above, before you finish that card, not at the end of the session. Leave it alone when nothing does.`
+
+// 이 세션의 에픽과 그 문서, 마지막으로 Claude에게 보인 내용을 적어 두는 파일
+function epicState(session) {
+  const data = readEpics(epics)
+  const epic = data.epics.find((e) => e.id === data.sessions[session])
+  const doc = epic ? readDoc(epics, epic) : ''
+  return { epic, doc, stamp: epic ? `${epic.id}\n${epic.title}\n${doc}` : '', seenFile: path.join(dir, `${session}.epic`) }
+}
+
+// Claude가 이 세션의 에픽 문서를 직접 고쳤으면, 다음 메시지에 고친 문서를 되돌려 넣지 않도록 본 것으로 적는다.
+function sawOwnEpicEdit(session, input) {
+  if (!epics || !input.tool_input?.file_path) return
+  const { epic, stamp, seenFile } = epicState(session)
+  if (epic && path.resolve(input.tool_input.file_path) === path.resolve(docPath(epics, epic))) fs.writeFileSync(seenFile, stamp)
 }
 
 const titleFrom = (text) => {
