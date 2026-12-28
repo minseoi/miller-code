@@ -102,8 +102,8 @@ function Board({ host, space, session }: { host: string; space: string; session:
                   <Text style={styles.chipText}>읽은 카드 숨기기</Text>
                   <Toggle value={hideRead} small />
                 </Pressable>
-                <Pressable style={[styles.chip, !unread && { opacity: 0.4 }]} disabled={!unread} onPress={() => call(host, 'board:read-all', space, session).then(reload, () => {})}>
-                  <Text style={styles.chipText}>모두 읽음</Text>
+                <Pressable style={({ pressed }) => [styles.chip, styles.chipButton, pressed && { opacity: 0.6 }, !unread && { opacity: 0.4 }]} disabled={!unread} accessibilityRole="button" onPress={() => call(host, 'board:read-all', space, session).then(reload, () => {})}>
+                  <Text style={[styles.chipText, styles.chipButtonText]}>모두 읽음</Text>
                 </Pressable>
               </>
             )}
@@ -150,6 +150,8 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
   chipToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 0 },
   chipText: { fontSize: 12, fontWeight: '500', color: color.muted },
+  chipButton: { backgroundColor: color.fill, paddingHorizontal: 10, paddingVertical: 4 }, // 누르는 것임이 보이게 알약 바탕
+  chipButtonText: { color: color.text },
   count: { fontWeight: '400' },
   number: { fontSize: 14.5, color: color.muted },
   muted: { fontSize: 13, color: color.muted },
