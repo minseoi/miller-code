@@ -29,8 +29,10 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
   assert.equal(hook('Stop'), null)
 
   // 단순한 질문도 보내는 순간 카드가 된다
-  assert.match(say('1+x가 뭔지 대답해\nx는 물어봐'), /card c1, already "working"/)
-  assert.deepStrictEqual(readCards(dir, 's1'), [{ id: 'c1', status: 'working', title: '1+x가 뭔지 대답해', body: '1+x가 뭔지 대답해\nx는 물어봐' }])
+  // 새 카드는 대기로 생기고, Claude가 계획과 함께 작업 중으로 옮긴다
+  assert.match(say('1+x가 뭔지 대답해\nx는 물어봐'), /card c1, "waiting"/)
+  assert.deepStrictEqual(readCards(dir, 's1'), [{ id: 'c1', status: 'waiting', title: '1+x가 뭔지 대답해', body: '1+x가 뭔지 대답해\nx는 물어봐' }])
+  tool('update_card', { id: 'c1', status: 'working', plan: '물어본다' })
   assert.equal(hook('PreToolUse', { tool_name: 'Edit' }), null)
   assert.equal(hook('Stop').decision, 'block')
   assert.equal(hook('Stop', { stop_hook_active: true }), null)
@@ -208,11 +210,11 @@ test('완료 카드에서 보낸 추가 작업은 원래 카드와 이어진 새
 
   const context = say('#1 추가 작업: 색도 바꿔줘\n파란색으로')
   assert.match(context, /follow-up to finished card c1 "버튼 만들어줘"/)
-  assert.match(context, /new card c2, already "working"/)
+  assert.match(context, /new card c2, "waiting"/)
   assert.match(context, /c1 result: 버튼을 만들었다/)
   const [parent, card] = readCards(dir, 's1')
   assert.deepStrictEqual([parent.status, parent.followUps], ['done', ['c2']])
-  assert.deepStrictEqual([card.status, card.title, card.body, card.parent], ['working', '색도 바꿔줘', '색도 바꿔줘\n파란색으로', 'c1'])
+  assert.deepStrictEqual([card.status, card.title, card.body, card.parent], ['waiting', '색도 바꿔줘', '색도 바꿔줘\n파란색으로', 'c1'])
 
   // 없는 카드 번호면 보통 메시지로 받는다
   assert.match(say('#9 추가 작업: 뭔가'), /this message is card c3/)
