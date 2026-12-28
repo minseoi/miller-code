@@ -27,6 +27,7 @@ const TERMINAL_METHODS = new Set(['terminal:write', 'terminal:resize', 'terminal
 // 값은 기기 이름 앞에 오는 인자 수다.
 const BY_CLIENT = new Map([['terminal:write', 2], ['terminal:resize', 3], ['terminal:claim', 1]])
 // 다른 기기와 이 컴퓨터의 창도 다시 읽게 알리는 요청
+const GIT_READS = new Set(['load', 'commitFiles'])
 const CHANGING = /^(epics:(?!doc)|sessions:(rename|new|close|open)|git$|board:(move|read)|files:(create|rename|duplicate|trash)|document:save)/
 
 // 앞의 n개 인자 뒤에 기기 이름을 붙인다. 빠진 인자는 undefined로 채운다.
@@ -152,7 +153,8 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     } else {
       throw new Error('알 수 없는 요청입니다')
     }
-    if (CHANGING.test(method)) changed()
+    // git의 읽기(load, commitFiles)는 바꾸는 요청이 아니다. 알리면 받은 기기가 다시 읽고, 그게 또 알림이 되어 끝없이 돈다.
+    if (CHANGING.test(method) && !(method === 'git' && GIT_READS.has(params[1]))) changed()
     return result
   }
 
