@@ -1,3 +1,4 @@
+import '../history' // 라우터가 주소를 읽기 전에 알림으로 연 화면의 위 단계를 기록에 깐다
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
