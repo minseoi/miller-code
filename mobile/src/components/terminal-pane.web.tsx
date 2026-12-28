@@ -17,7 +17,9 @@ const cell = { width: 0.602, height: 1.18 }
 
 // xterm은 터치로 스크롤하지 못한다. 손가락을 세로로 끌면 지난 출력을 줄 단위로 넘기고,
 // 튕기고 놓으면 조금 더 미끄러지다 멈춘다. 가로로 끌면 손대지 않아 바깥의 가로 스크롤이 그대로 돈다.
-function touchScroll(el: HTMLElement, term: Terminal) {
+// 움직이지 않고 0.5초 누르고 있으면 onHold를 부른다(글자 선택 화면 열기).
+function touchScroll(el: HTMLElement, term: Terminal, onHold: () => void) {
+  let hold = 0
   let lastY = 0
   let lastT = 0
   let carry = 0 // 한 줄이 안 되는 남은 거리(px)
@@ -44,6 +46,8 @@ function touchScroll(el: HTMLElement, term: Terminal) {
     velocity = 0
     carry = 0
     axis = 'none'
+    clearTimeout(hold)
+    hold = window.setTimeout(() => { axis = 'x'; onHold() }, 500) // 길게 누른 뒤에는 끌어도 스크롤하지 않는다
   }
   const drag = (e: TouchEvent) => {
     const t = e.touches[0]
@@ -51,6 +55,7 @@ function touchScroll(el: HTMLElement, term: Terminal) {
       const dx = Math.abs(t.clientX - startX)
       const dy = Math.abs(t.clientY - startY)
       if (dx < 6 && dy < 6) return
+      clearTimeout(hold)
       axis = dy > dx ? 'y' : 'x'
     }
     if (axis !== 'y') return
@@ -63,6 +68,7 @@ function touchScroll(el: HTMLElement, term: Terminal) {
     move(dy)
   }
   const end = () => {
+    clearTimeout(hold)
     if (axis !== 'y' || Math.abs(velocity) < 0.1) return
     let prev = performance.now()
     const glide = (now: number) => {
@@ -78,11 +84,27 @@ function touchScroll(el: HTMLElement, term: Terminal) {
   el.addEventListener('touchmove', drag, { passive: false, capture: true })
   el.addEventListener('touchend', end, { capture: true })
   return () => {
+    clearTimeout(hold)
     cancelAnimationFrame(frame)
     el.removeEventListener('touchstart', start, { capture: true })
     el.removeEventListener('touchmove', drag, { capture: true })
     el.removeEventListener('touchend', end, { capture: true })
   }
+}
+
+// 터미널 내용을 글자로 꺼낸다(최근 1000줄). 화면 폭 때문에 접힌 줄은 다시 잇는다.
+function bufferText(term: Terminal) {
+  const buffer = term.buffer.active
+  const lines: string[] = []
+  for (let i = Math.max(0, buffer.length - 1000); i < buffer.length; i++) {
+    const line = buffer.getLine(i)
+    if (!line) continue
+    const text = line.translateToString(true)
+    if (line.isWrapped && lines.length) lines[lines.length - 1] += text
+    else lines.push(text)
+  }
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
+  return lines.join('\n')
 }
 
 // active: 지금 보이는지. 숨긴 채로 미리 붙여 둘 때는 false다(보드를 보는 동안 휴대폰이 터미널 크기를 가져가지 않게).
@@ -103,6 +125,11 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
   const [text, setText] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [settled, setSettled] = useState(false) // 화면을 받고 휴대폰 크기로 다시 그려진 뒤
+  const termRef = useRef<Terminal | null>(null)
+  const [selecting, setSelecting] = useState<string | null>(null) // 글자 선택 화면에 보일 내용
+  const openSelect = () => { if (termRef.current) setSelecting(bufferText(termRef.current)) }
+  const openSelectRef = useRef(openSelect)
+  useEffect(() => { openSelectRef.current = openSelect })
 
   const send = (data: string) => {
     if (terminal.current !== null) call(host, 'terminal:write', terminal.current, data).catch((err: Error) => setError(err.message))
@@ -135,7 +162,8 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
       term.options.fontSize = Math.max(7, Math.min(13, Math.floor((area.current.width - 8) / (cols * cell.width))))
     }
     refit.current = () => fit(term.cols)
-    const stopTouch = touchScroll(screen.current, term)
+    termRef.current = term
+    const stopTouch = touchScroll(screen.current, term, () => openSelectRef.current())
     // 화면을 받기 전에 온 출력은 모아 두었다가, 화면에 이미 담긴 번호(seq)를 넘는 것만 잇는다.
     let shown = -1
     let lastOutput = 0
@@ -246,13 +274,15 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
       {(state === 'loading' || (state === 'live' && !settled)) && !error && <View style={styles.cover}><Loading host={host} label="터미널 여는 중" keepBar /></View>}
       {state === 'ended' && <Text style={[styles.muted, styles.notice]}>터미널이 닫혔습니다.</Text>}
       {!!error && <Text style={[styles.error, styles.notice]}>{error}</Text>}
-      {state === 'live' && (
+      {selecting !== null && <SelectText text={selecting} onClose={() => setSelecting(null)} />}
+      {state === 'live' && selecting === null && (
         <View style={styles.bar}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.keys}>
             {KEYS.map(([label, keys]) => (
               <Pressable key={label} style={styles.key} onPress={() => send(keys)}><Text style={styles.keyText}>{label}</Text></Pressable>
             ))}
             <Pressable style={styles.key} onPress={() => picker.current?.click()}><Text style={styles.keyText}>이미지</Text></Pressable>
+            <Pressable style={styles.key} onPress={openSelect}><Text style={styles.keyText}>선택·복사</Text></Pressable>
           </ScrollView>
           <input ref={picker} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
           <View style={styles.compose}>
@@ -274,7 +304,31 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
   )
 }
 
+// 글자 선택 화면: 터미널 내용을 보통 글자로 보여 준다. 길게 눌러 iOS 선택 손잡이로 골라 복사하거나, 전체를 복사한다.
+function SelectText({ text, onClose }: { text: string; onClose: () => void }) {
+  const styles = useStyles(makeStyles)
+  const [copied, setCopied] = useState(false)
+  const scroller = useRef<{ scrollToEnd: (options: { animated: boolean }) => void } | null>(null)
+  const copyAll = () => navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => {})
+  return (
+    <View style={styles.select}>
+      <View style={styles.selectHead}>
+        <Text style={styles.selectTitle}>길게 눌러 골라 복사하세요</Text>
+        <Pressable style={styles.key} onPress={copyAll}><Text style={styles.keyText}>{copied ? '복사했습니다' : '전체 복사'}</Text></Pressable>
+        <Pressable style={[styles.button, { paddingVertical: 6 }]} onPress={onClose}><Text style={styles.buttonText}>닫기</Text></Pressable>
+      </View>
+      <ScrollView ref={scroller as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 10 }} onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}>
+        <Text selectable style={styles.selectText}>{text || '(내용 없음)'}</Text>
+      </ScrollView>
+    </View>
+  )
+}
+
 const makeStyles = (color: Colors) => StyleSheet.create({
+  select: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: TERMINAL_THEME.background },
+  selectHead: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#37312c', backgroundColor: '#1d1a17' },
+  selectTitle: { flex: 1, fontSize: 13, color: '#a69c91' },
+  selectText: { fontFamily: 'Menlo, monospace', fontSize: 12, lineHeight: 17, color: '#e9e2d8', userSelect: 'text' } as object,
   page: { flex: 1, backgroundColor: TERMINAL_THEME.background },
   screen: { flex: 1 },
   cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color.grouped },
