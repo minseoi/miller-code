@@ -142,7 +142,7 @@ function SessionRow({ session, host, space, onMenu }: { session: Session; host: 
         <Pressable style={styles.sessionBody} onLongPress={onMenu}>
           <Text style={styles.title} numberOfLines={2}>{session.title}</Text>
           <View style={styles.info}>
-            <Text style={styles.working}>{session.working > 0 ? `${session.working}개 작업중...` : '휴식중...'}</Text>
+            {session.working > 0 && <Text style={styles.working}>{session.working}개 작업중...</Text>}
             {session.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent }]}>결정 필요: {session.decisions}</Text>}
             {session.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>완료된 작업: {session.unread}</Text>}
           </View>
@@ -169,14 +169,14 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   closed: { opacity: 0.6 },
   epicAction: { paddingHorizontal: 8, fontSize: 17, color: color.muted },
   count: { fontWeight: '400' },
-  session: { flexDirection: 'row', alignItems: 'center', borderRadius: 8, backgroundColor: color.bar },
+  session: { flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: 'transparent', backgroundColor: color.bar }, // 테두리는 늘 두고 색만 바꿔 높이가 같다
   sessionBody: { flex: 1, padding: 12, gap: 6 },
   more: { alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 14 },
   moreText: { fontSize: 18, color: color.muted },
-  unread: { borderWidth: 1, borderColor: color.done },
-  decision: { borderWidth: 1, borderColor: color.accent },
+  unread: { borderColor: color.done },
+  decision: { borderColor: color.accent },
   title: { fontSize: 16, color: color.text },
-  info: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  info: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 20, overflow: 'hidden' }, // 비어 있어도 한 줄 높이를 지켜 상태에 따라 칸 높이가 바뀌지 않는다
   working: { fontSize: 12, color: color.muted },
   circle: { minWidth: 20, paddingHorizontal: 6, borderRadius: 10, lineHeight: 20, textAlign: 'center', fontSize: 12, fontWeight: '600', color: color.bg, overflow: 'hidden' },
 })

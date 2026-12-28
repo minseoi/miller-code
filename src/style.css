@@ -194,8 +194,8 @@ footer { flex: none; display: flex; align-items: center; justify-content: flex-e
 #sessions { flex: 1; min-height: 0; overflow-y: auto; list-style: none; padding: 8px 8px 8px; }
 .session { width: 100%; padding: 8px 30px 8px 8px; text-align: left; }
 .session-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.session-info { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.session-info:empty { display: none; }
+.session-info { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; height: 18px; overflow: hidden; white-space: nowrap; font-size: 12px; color: var(--muted); } /* 비어 있어도 한 줄 높이를 지켜 상태에 따라 칸 높이가 바뀌지 않는다 */
+.session-info > * { flex: none; }
 .dot { min-width: 18px; padding: 0 5px; border-radius: 9px; line-height: 18px; text-align: center; font-size: 11px; font-weight: 600; color: var(--bg); }
 .dot.decision { background: var(--accent); }
 .dot.done { background: var(--done); }
