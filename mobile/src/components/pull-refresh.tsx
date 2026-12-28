@@ -3,10 +3,12 @@
 // ScrollView 화면은 <PullRefresh>를, FlatList·SectionList는 usePullRefresh()를 쓴다.
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Platform, RefreshControl, ScrollView, type ScrollViewProps, StyleSheet, View } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
+import Svg, { Circle } from 'react-native-svg'
 import { useColors } from '../theme'
 
 const READY = 48 // 이만큼(px, 무겁게 줄인 거리) 당기면 놓을 때 새로고침한다
+const RING = 22
+const CIRCUMFERENCE = 2 * Math.PI * 9
 
 // attach: 목록의 ref에 단다. indicator: 목록 바로 위에 둔다. refreshControl: 목록에 넘긴다(앱에서만 쓰인다).
 export function usePullRefresh(onRefresh: () => Promise<unknown>) {
@@ -60,13 +62,16 @@ export function usePullRefresh(onRefresh: () => Promise<unknown>) {
   }, [node])
 
   const shown = refreshing ? 48 : pull
+  const progress = Math.min(1, pull / READY)
   const indicator = Platform.OS !== 'web' ? null : (
     <View pointerEvents="none" style={[styles.indicator, { height: shown, opacity: shown ? 1 : 0 }]}>
       {refreshing
-        ? <ActivityIndicator color={color.muted} />
+        ? <ActivityIndicator color={color.accentText} />
         : (
-            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" style={{ transform: [{ rotate: `${Math.round(Math.min(1, pull / READY) * 180)}deg` }] }}>
-              <Path d="M12 4.5v15m0 0 6.75-6.75M12 19.5l-6.75-6.75" stroke={color.muted} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            // 당긴 만큼 원이 채워진다. 다 차면 놓아서 새로고침(새로고침 중에는 같은 크기의 도는 원)
+            <Svg width={RING} height={RING} viewBox="0 0 24 24" fill="none" style={{ transform: [{ rotate: `${Math.round(progress * 270) - 90}deg` }] }}>
+              <Circle cx={12} cy={12} r={9} stroke={color.line} strokeWidth={2.5} />
+              <Circle cx={12} cy={12} r={9} stroke={progress >= 1 ? color.accentText : color.muted} strokeWidth={2.5} strokeLinecap="round" strokeDasharray={`${CIRCUMFERENCE * progress} ${CIRCUMFERENCE}`} />
             </Svg>
           )}
     </View>
