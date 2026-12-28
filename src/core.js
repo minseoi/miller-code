@@ -471,6 +471,15 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
       return total
     })),
     'claude:account': () => require('./claude-account').claudeAccount(),
+    // 계정 바꾸기: 저장한 계정 목록, 지금 계정 저장, 그 계정으로 바꾸기, 지우기
+    'claude:accounts': (action = 'list', id) => {
+      const accounts = require('./claude-account').claudeAccounts(dataDir)
+      if (action === 'list') return accounts.list()
+      if (action === 'save') return accounts.save()
+      if (action === 'use') return accounts.use(String(id))
+      if (action === 'remove') return accounts.remove(String(id))
+      throw new Error('알 수 없는 요청입니다')
+    },
     'sessions:list': sessionList,
     'sessions:open': openSession,
     'sessions:new': (dir, epic, client = LOCAL) => createTerminal(dir, { command: claudeCommand(), epic: epic || undefined, kind: 'Claude' }, client),

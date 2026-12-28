@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { api, apiIn, errorText, hostPath, isRemote, type Device, type Peer, type RelayInfo, type Space } from './api'
-import { LIMIT_NAMES, resetText, type ClaudeAccount } from '../../shared/claude'
+import { LIMIT_NAMES, resetText, SWITCH_NOTE, type ClaudeAccount, type ClaudeAccounts } from '../../shared/claude'
 import { enableFloat, floatEnabled, focusTerminal, openFolder, spaces, wasSaved, type Tab } from './workspace'
 
 // 열 때 상태를 먼저 그려 놓고 띄운다.
@@ -260,6 +260,53 @@ function ClaudeAccountView({ visible }: { visible: boolean }) {
         )
       })}
       {error && <p className="muted">{error}</p>}
+      <AccountSwitcher visible={visible} onChanged={() => api.claudeAccount().then(setInfo, () => {})} />
+    </div>
+  )
+}
+
+// 저장해 둔 Claude 계정들: 지금 계정 저장, 다른 계정으로 바꾸기, 지우기
+function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: () => void }) {
+  const [list, setList] = useState<ClaudeAccounts | null>(null)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!visible) return
+    api.claudeAccounts('list').then(setList, (err: Error) => setError(errorText(err)))
+  }, [visible])
+  const run = async (action: string, id?: string) => {
+    setBusy(action + (id ?? ''))
+    setError('')
+    try {
+      setList(await api.claudeAccounts(action, id))
+      if (action === 'use') onChanged()
+    } catch (err) {
+      setError(errorText(err as Error))
+    } finally {
+      setBusy('')
+    }
+  }
+  if (!list) return error ? <p className="muted">{error}</p> : null
+  return (
+    <div className="claude-accounts">
+      <h3>저장한 계정</h3>
+      <ul>
+        {list.accounts.map((a) => (
+          <li key={a.id}>
+            <span className="name">{a.email ?? a.name}{a.plan && <small> · {a.plan}</small>}</span>
+            {a.current
+              ? <span className="current">사용 중</span>
+              : <>
+                  <button type="button" disabled={!!busy} onClick={() => run('use', a.id)}>{busy === 'use' + a.id ? '바꾸는 중…' : '바꾸기'}</button>
+                  <button type="button" disabled={!!busy} onClick={() => run('remove', a.id)}>지우기</button>
+                </>}
+          </li>
+        ))}
+        {!list.accounts.length && <li className="muted">아직 저장한 계정이 없습니다</li>}
+      </ul>
+      {list.loggedIn && !list.currentSaved && <button type="button" disabled={!!busy} onClick={() => run('save')}>지금 계정 저장</button>}
+      <small className="muted">{SWITCH_NOTE}</small>
+      {error && <p className="error">{error}</p>}
     </div>
   )
 }

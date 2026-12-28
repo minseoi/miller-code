@@ -6,6 +6,10 @@ import type { RawChannel } from '../../shared/e2ee'
 import type { GitState } from '../../shared/git'
 
 const SPACE = '/demo/miller-code'
+let demoAccounts = [
+  { id: 'a', email: 'demo@example.com', name: '데모', organization: null, plan: 'Max 5x', current: true },
+  { id: 'b', email: 'work@example.com', name: '회사', organization: null, plan: 'Pro', current: false },
+]
 const now = Date.now()
 const minutes = (n: number) => now - n * 60_000
 
@@ -104,6 +108,11 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       return [{ path: SPACE, name: 'miller-code (데모)', decisions: all.reduce((n, s) => n + s.decisions, 0), unread: all.reduce((n, s) => n + s.unread, 0) }]
     },
     'sessions:list': () => ({ folder: SPACE, sessions: state.sessions.map(summary).sort((a, b) => b.updatedAt - a.updatedAt), epics: state.epics, tabs: tabs() }),
+    'claude:accounts': (action: string = 'list', id?: string) => {
+      if (action === 'use') demoAccounts = demoAccounts.map((a) => ({ ...a, current: a.id === id }))
+      if (action === 'remove') demoAccounts = demoAccounts.filter((a) => a.id !== id)
+      return { accounts: demoAccounts, currentSaved: true, loggedIn: true }
+    },
     'claude:account': () => ({ account: { email: 'demo@example.com', name: '데모', organization: null, plan: 'Max 5x' }, usage: { session: { used: 34, resetsAt: new Date(Date.now() + 2.2 * 3600e3).toISOString() }, week: { used: 86, resetsAt: new Date(Date.now() + 3 * 86400e3).toISOString() }, weekOpus: null, weekSonnet: null }, error: '' }),
     'sessions:close': (_space: string, id: string) => { state.sessions = state.sessions.filter((s) => s.id !== id) },
     'sessions:new': (_space: string, epic: string | null) => {
@@ -173,7 +182,7 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       if (!handler) throw new Error(`데모에서는 아직 안 되는 요청입니다: ${method}`)
       const result = handler(...(params ?? []))
       push({ id, result: result ?? null })
-      if (!['hello', 'ping', 'spaces', 'sessions:list', 'board:load', 'files:list', 'files:read', 'git', 'terminal:subscribe', 'claude:account'].includes(method)) changed()
+      if (!['hello', 'ping', 'spaces', 'sessions:list', 'board:load', 'files:list', 'files:read', 'git', 'terminal:subscribe', 'claude:account', 'claude:accounts'].includes(method)) changed()
     } catch (err) {
       push({ id, error: (err as Error).message })
     }

@@ -7,17 +7,44 @@ const { execFileSync } = require('node:child_process')
 
 const home = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null } }
+const credentialsFile = () => path.join(home(), '.credentials.json')
+// 계정 정보(oauthAccount)가 든 설정 파일. Claude Code와 같은 순서로 찾는다.
+const configFile = () => [path.join(os.homedir(), '.claude.json'), path.join(home(), '.claude.json')].find((f) => fs.existsSync(f)) ?? path.join(os.homedir(), '.claude.json')
+const KEYCHAIN = 'Claude Code-credentials'
 
-function token() {
-  const fromFile = readJson(path.join(home(), '.credentials.json'))?.claudeAiOauth
-  if (fromFile?.accessToken) return fromFile
+// 로그인 정보 전체({ claudeAiOauth, ... }). 파일이 없으면 맥은 키체인에서 읽는다. where: 어디서 읽었는지
+function credentials() {
+  const fromFile = readJson(credentialsFile())
+  if (fromFile?.claudeAiOauth?.accessToken) return { value: fromFile, where: 'file' }
   if (process.platform !== 'darwin') return null
   try {
-    const raw = execFileSync('security', ['find-generic-password', '-s', 'Claude Code-credentials', '-w'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })
-    return JSON.parse(raw).claudeAiOauth ?? null
+    const raw = execFileSync('security', ['find-generic-password', '-s', KEYCHAIN, '-w'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })
+    return { value: JSON.parse(raw), where: 'keychain' }
   } catch {
     return null
   }
+}
+const token = () => credentials()?.value?.claudeAiOauth ?? null
+
+// 다른 프로세스가 반쯤 쓴 파일을 읽지 않게 임시 파일에 쓰고 바꿔 끼운다.
+function writeSecret(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const tmp = `${file}.miller-${process.pid}`
+  fs.writeFileSync(tmp, text, { mode: 0o600 })
+  fs.renameSync(tmp, file)
+}
+
+function accountOf(a) {
+  if (!a) return null
+  return {
+    email: a.emailAddress ?? null,
+    name: a.displayName || a.fullName || null,
+    organization: /'s Organization$/.test(a.organizationName ?? '') ? null : a.organizationName ?? null, // 개인 계정의 기본 조직 이름은 보이지 않는다
+  }
+}
+const planOf = (oauth, a) => {
+  const tier = String(oauth?.rateLimitTier ?? a?.userRateLimitTier ?? '').match(/_(\d+x)$/)?.[1]
+  return [PLANS[oauth?.subscriptionType] ?? oauth?.subscriptionType ?? null, tier].filter(Boolean).join(' ') || null
 }
 
 const PLANS = { max: 'Max', pro: 'Pro', team: 'Team', enterprise: 'Enterprise', free: 'Free' }
@@ -29,13 +56,7 @@ async function claudeAccount() {
   const config = readJson(path.join(os.homedir(), '.claude.json')) ?? readJson(path.join(home(), '.claude.json'))
   const a = config?.oauthAccount
   const oauth = token()
-  const tier = String(oauth?.rateLimitTier ?? a?.userRateLimitTier ?? '').match(/_(\d+x)$/)?.[1]
-  const account = a ? {
-    email: a.emailAddress ?? null,
-    name: a.displayName || a.fullName || null,
-    organization: /'s Organization$/.test(a.organizationName ?? '') ? null : a.organizationName ?? null, // 개인 계정의 기본 조직 이름은 보이지 않는다
-    plan: [PLANS[oauth?.subscriptionType] ?? oauth?.subscriptionType ?? null, tier].filter(Boolean).join(' ') || null,
-  } : null
+  const account = a ? { ...accountOf(a), plan: planOf(oauth, a) } : null
   let usage = null
   let error = ''
   if (!oauth?.accessToken) error = account ? 'Claude 구독 로그인 토큰을 찾지 못해 사용 한도를 알 수 없습니다' : 'Claude Code에 로그인되어 있지 않습니다'
@@ -57,4 +78,62 @@ async function claudeAccount() {
   return value
 }
 
-module.exports = { claudeAccount }
+// ── 계정 바꾸기 ──
+// 계정마다 로그인 정보(.credentials.json 내용)와 계정 정보(oauthAccount)를 Miller Code 데이터 폴더에 저장해 두고,
+// 바꿀 때 Claude Code의 파일을 그 계정 것으로 갈아 끼운다. 실행 중인 Claude 세션은 로그인 파일이 바뀐 것을 알아채고 따라간다.
+// 토큰은 쓰는 동안 계속 새로 발급되므로, 바꾸기 직전에 지금 계정의 최신 로그인 정보를 그 계정 사본에 먼저 저장한다.
+// 사본은 이 컴퓨터 밖으로 내보내지 않는다(목록에는 이메일·요금제만 담는다).
+function claudeAccounts(dataDir) {
+  const dir = path.join(dataDir, 'claude-accounts')
+  const fileOf = (id) => path.join(dir, `${encodeURIComponent(id)}.json`)
+  const idOf = (a) => a?.accountUuid || a?.emailAddress || null
+  const current = () => {
+    const a = readJson(configFile())?.oauthAccount ?? null
+    return { account: a, id: idOf(a), credentials: credentials() }
+  }
+  const saved = () => {
+    let names = []
+    try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')) } catch {}
+    return names.map((n) => readJson(path.join(dir, n))).filter((p) => p?.id && p.credentials)
+  }
+  // 지금 로그인을 그 계정 사본에 저장한다(있으면 최신으로 덮는다).
+  const store = () => {
+    const now = current()
+    if (!now.id || !now.credentials) throw new Error('Claude Code에 로그인되어 있지 않습니다')
+    writeSecret(fileOf(now.id), JSON.stringify({ id: now.id, account: now.account, credentials: now.credentials.value, savedAt: Date.now() }))
+    return now.id
+  }
+  const list = () => {
+    const now = current()
+    const profiles = saved().map((p) => ({ id: p.id, ...accountOf(p.account), plan: planOf(p.credentials.claudeAiOauth, p.account), current: p.id === now.id }))
+    return { accounts: profiles, currentSaved: profiles.some((p) => p.current), loggedIn: !!(now.id && now.credentials) }
+  }
+  return {
+    list,
+    save() { store(); return list() },
+    use(id) {
+      const target = saved().find((p) => p.id === id)
+      if (!target) throw new Error('저장한 계정이 없습니다')
+      const now = current()
+      if (now.id === id) return list()
+      if (now.id && now.credentials) store() // 지금 계정의 최신 토큰을 먼저 남긴다
+      const text = JSON.stringify(target.credentials)
+      if (now.credentials?.where === 'keychain') {
+        execFileSync('security', ['add-generic-password', '-U', '-s', KEYCHAIN, '-a', os.userInfo().username, '-w', text], { timeout: 5000, stdio: 'ignore' })
+      } else {
+        writeSecret(credentialsFile(), text)
+      }
+      const file = configFile()
+      const config = readJson(file) ?? {}
+      writeSecret(file, JSON.stringify({ ...config, oauthAccount: target.account }, null, 2))
+      cache = null
+      return list()
+    },
+    remove(id) {
+      fs.rmSync(fileOf(id), { force: true })
+      return list()
+    },
+  }
+}
+
+module.exports = { claudeAccount, claudeAccounts }

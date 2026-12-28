@@ -1,19 +1,21 @@
 // 설정 › Claude 계정: 컴퓨터마다 그 컴퓨터의 Claude Code 계정과 남은 사용 한도
 import { Stack } from 'expo-router'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
-import { LIMIT_NAMES, resetText, type ClaudeAccount } from '../../../../shared/claude'
+import { useState } from 'react'
+import { LIMIT_NAMES, resetText, SWITCH_NOTE, type ClaudeAccount, type ClaudeAccounts, type SavedClaudeAccount } from '../../../../shared/claude'
+import { Menu, type MenuItem } from '../../components/sheet'
 import { ListRow, ListSection } from '../../components/list'
-import { hostLabel, useConnection, useHosts, useRemote } from '../../remote'
+import { call, hostLabel, refreshHosts, useConnection, useHosts, useRemote } from '../../remote'
 import { type Colors, useColors, useStyles } from '../../theme'
 import { bottomInset } from '../../safe-area'
 
-export default function ClaudeAccounts() {
+export default function ClaudeAccountsScreen() {
   const styles = useStyles(makeStyles)
   const hosts = useHosts()
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Stack.Screen options={{ title: 'Claude 계정' }} />
-      {hosts.map((host) => <HostAccount key={host} host={host} />)}
+      {hosts.map((host) => <View key={host}><HostAccount host={host} /><SavedAccounts host={host} /></View>)}
       {!hosts.length && <Text style={styles.empty}>등록한 컴퓨터가 없습니다</Text>}
     </ScrollView>
   )
@@ -42,6 +44,44 @@ function HostAccount({ host }: { host: string }) {
           </ListRow>
         )
       })}
+    </ListSection>
+  )
+}
+
+// 저장해 둔 계정들. 누르면 그 계정으로 바꿀지 묻는다. 길게 누르면 지울지 묻는다.
+function SavedAccounts({ host }: { host: string }) {
+  const styles = useStyles(makeStyles)
+  const color = useColors()
+  const { connected } = useConnection(host)
+  const { data, reload } = useRemote<ClaudeAccounts>(host, 'claude:accounts', 'list')
+  const [menu, setMenu] = useState<{ title: string; items: MenuItem[] } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!connected || !data) return null
+  const run = (action: string, id?: string) => {
+    setBusy(true)
+    setError('')
+    call(host, 'claude:accounts', action, id)
+      .then(() => { reload(); refreshHosts([host]) }, (err: Error) => setError(err.message))
+      .finally(() => setBusy(false))
+  }
+  const label = (a: SavedClaudeAccount) => a.email ?? a.name ?? a.id
+  return (
+    <ListSection title="저장한 계정" footer={error || SWITCH_NOTE}>
+      {data.accounts.map((a) => (
+        <ListRow
+          key={a.id}
+          title={label(a)}
+          subtitle={a.plan ?? undefined}
+          right={a.current ? <Text style={[styles.value, { color: color.done }]}>사용 중</Text> : undefined}
+          chevron={false}
+          onPress={a.current || busy ? undefined : () => setMenu({ title: `${label(a)}(으)로 바꿀까요?`, items: [{ label: '바꾸기', onPress: () => run('use', a.id) }] })}
+          onLongPress={a.current ? undefined : () => setMenu({ title: `${label(a)}을(를) 목록에서 지울까요?`, items: [{ label: '지우기', danger: true, onPress: () => run('remove', a.id) }] })}
+        />
+      ))}
+      {!data.accounts.length && <ListRow title="아직 저장한 계정이 없습니다" dim chevron={false} />}
+      {data.loggedIn && !data.currentSaved && <ListRow title={<Text style={{ color: color.accentText }}>{busy ? '저장하는 중…' : '지금 계정 저장'}</Text>} chevron={false} onPress={busy ? undefined : () => run('save')} />}
+      <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
     </ListSection>
   )
 }

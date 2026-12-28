@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('millerCode', {
   epics: (dir, action, ...args) => ipcRenderer.invoke(`epics:${action}`, dir, ...args), // add, rename, close, remove, assign, doc
   setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
   claudeAccount: () => ipcRenderer.invoke('claude:account'),
+  claudeAccounts: (action, id) => ipcRenderer.invoke('claude:accounts', action, id),
   setRemote: (enabled) => ipcRenderer.invoke('remote:set', enabled),
   getHost: () => ipcRenderer.invoke('host:get'),
   setHost: (change) => ipcRenderer.invoke('host:set', change),
