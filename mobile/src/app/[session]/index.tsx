@@ -2,6 +2,7 @@
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Loading } from '../../components/loading'
 import { type Tab, TabBar } from '../../components/tab-bar'
 import { BoardIcon, TerminalIcon } from '../../components/tab-icons'
 import { TerminalPane } from '../../components/terminal-pane'
@@ -53,6 +54,7 @@ function Board({ host, space, session }: { host: string; space: string; session:
   const q = query.trim().toLowerCase()
   const sections = STATUSES.map(([status, label]) => ({ status, label, data: (data ?? []).filter((c) => c.status === status && cardMatches(c, q)).reverse() }))
 
+  if (!data) return <Loading host={host} label="세션 여는 중" error={error} />
   return (
     <>
       <SectionList

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native'
 import { Files } from '../components/files'
 import { Changes, Graph } from '../components/git'
+import { Loading } from '../components/loading'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from '../components/sheet'
 import { type Tab, TabBar } from '../components/tab-bar'
 import { ChangesIcon, FilesIcon, GraphIcon, SessionsIcon } from '../components/tab-icons'
@@ -101,9 +102,10 @@ function Sessions({ host, space }: { host: string; space: string }) {
     ],
   })
 
+  if (!data) return <Loading host={host} label="작업 공간 여는 중" error={error} />
   return (
     <>
-      {!connected && <Text style={styles.notice}>연결하는 중…</Text>}
+      {!connected && <Text style={styles.notice}>연결이 끊겨 다시 연결하는 중…</Text>}
       {!!(error || failure) && <Text style={styles.notice}>{failure || error}</Text>}
       <SectionList
         sections={sections}

@@ -3,6 +3,7 @@ import { Link } from 'expo-router'
 import { useState } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { type Entry, call, useRemote } from '../remote'
+import { Loading } from './loading'
 import { type Colors, useStyles } from '../theme'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from './sheet'
 
@@ -39,6 +40,7 @@ export function Files({ host, space }: { host: string; space: string }) {
     })
   }
 
+  if (!data) return <Loading host={host} label="파일 불러오는 중" error={error} />
   return (
     <>
       <FlatList
@@ -62,7 +64,7 @@ export function Files({ host, space }: { host: string; space: string }) {
             {!!failure && <Text style={styles.error}>{failure}</Text>}
           </View>
         }
-        ListEmptyComponent={<Text style={styles.muted}>{error || (entries ? '비어 있습니다' : '읽는 중…')}</Text>}
+        ListEmptyComponent={entries ? <Text style={styles.muted}>비어 있습니다</Text> : <Loading host={host} label="폴더 여는 중" error={error} inline />}
         renderItem={({ item }) => (
           <View style={styles.row}>
             {item.dir

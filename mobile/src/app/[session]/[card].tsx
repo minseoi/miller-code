@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { type Card, type Question, STATUSES, call, cardNumber, cardQuestions, useRemote } from '../../remote'
+import { Loading } from '../../components/loading'
 import { Markdown } from '../../components/markdown'
 import { type Colors, useStyles } from '../../theme'
 
@@ -11,11 +12,12 @@ export default function CardDetail() {
   const color = useStyles((c) => c)
   const { host, space, session, card: id } = useLocalSearchParams<{ host: string; space: string; session: string; card: string }>()
   const router = useRouter()
-  const { data, reload } = useRemote<Card[]>(host, 'board:load', space, session)
+  const { data, error: loadError, reload } = useRemote<Card[]>(host, 'board:load', space, session)
   const [error, setError] = useState('')
   const [cancelling, setCancelling] = useState(false)
   const card = data?.find((c) => c.id === id)
-  if (!card) return <Stack.Screen options={{ title: '' }} />
+  if (!data) return <><Stack.Screen options={{ title: '' }} /><Loading host={host} label="카드 여는 중" error={loadError} /></>
+  if (!card) return <><Stack.Screen options={{ title: '' }} /><Text style={[styles.text, { padding: 24, textAlign: 'center' }]}>카드가 없습니다. 취소됐을 수 있습니다.</Text></>
 
   const run = (promise: Promise<unknown>) => promise.then(() => { setError(''); reload() }, (err: Error) => setError(err.message))
   const questions = cardQuestions(card)

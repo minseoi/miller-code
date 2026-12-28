@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { FlatList, Pressable, SectionList, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 import { COMMITS_STEP, stagePaths } from '../../../shared/git'
 import { type ChangedFile, type Commit, type GitFile, type GitState, call, useRemote } from '../remote'
+import { Loading } from './loading'
 import { type Colors, useStyles } from '../theme'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from './sheet'
 
@@ -57,7 +58,7 @@ export function Changes({ host, space }: { host: string; space: string }) {
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null)
   const [prompt, setPrompt] = useState<PromptRequest | null>(null)
   if (loaded && state === null) return <Text style={styles.notice}>Git 저장소가 아닙니다</Text>
-  if (!state) return <Text style={styles.notice}>{error || '읽는 중…'}</Text>
+  if (!state) return <Loading host={host} label="변경 사항 불러오는 중" error={error} />
 
   const staged = state.files.filter((f) => f.staged)
   const unstaged = state.files.filter((f) => f.unstaged)
@@ -152,7 +153,7 @@ export function Graph({ host, space }: { host: string; space: string }) {
   const { state, loaded, error } = useGit(host, space, limit, all)
   const [open, setOpen] = useState<string | null>(null)
   if (loaded && state === null) return <Text style={styles.notice}>Git 저장소가 아닙니다</Text>
-  if (!state) return <Text style={styles.notice}>{error || '읽는 중…'}</Text>
+  if (!state) return <Loading host={host} label="커밋 기록 불러오는 중" error={error} />
 
   // ponytail: 가지 선은 그리지 않고 커밋을 시간순으로만 늘어놓는다. 휴대폰에서 가지를 봐야 하면 데스크톱의 레인 그리기를 옮길 것.
   return (
@@ -194,7 +195,7 @@ function CommitRow({ host, space, commit, open, onPress }: { host: string; space
 function CommitFiles({ host, space, hash }: { host: string; space: string; hash: string }) {
   const styles = useStyles(makeStyles)
   const { data, error } = useRemote<Result<ChangedFile[]>>(host, 'git', space, 'commitFiles', hash)
-  if (!data) return <Text style={styles.small}>{error || '읽는 중…'}</Text>
+  if (!data) return <Loading host={host} label="커밋 여는 중" error={error} inline />
   if (data.error) return <Text style={styles.error}>{data.error}</Text>
   return <View style={{ gap: 2, marginTop: 6 }}>{data.value!.map((f) => <FileRow key={f.path} file={f} state={f.state} />)}</View>
 }
