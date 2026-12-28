@@ -1,9 +1,9 @@
 // 설정 › Claude 계정: 컴퓨터마다 그 컴퓨터의 Claude Code 계정과 남은 사용 한도
 import { Stack } from 'expo-router'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useState } from 'react'
-import { LIMIT_NAMES, resetText, SWITCH_NOTE, type ClaudeAccount, type ClaudeAccounts, type SavedClaudeAccount } from '../../../../shared/claude'
-import { Menu, type MenuItem } from '../../components/sheet'
+import { LIMIT_NAMES, LOGIN_STEPS, resetText, SWITCH_NOTE, type ClaudeAccount, type ClaudeAccounts, type ClaudeLogin, type SavedClaudeAccount } from '../../../../shared/claude'
+import { Menu, type MenuItem, Prompt, type PromptRequest } from '../../components/sheet'
 import { ListRow, ListSection } from '../../components/list'
 import { call, hostLabel, refreshHosts, useConnection, useHosts, useRemote } from '../../remote'
 import { type Colors, useColors, useStyles } from '../../theme'
@@ -57,7 +57,36 @@ function SavedAccounts({ host }: { host: string }) {
   const [menu, setMenu] = useState<{ title: string; items: MenuItem[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [prompt, setPrompt] = useState<PromptRequest | null>(null)
+  const [pending, setPending] = useState<string | null>(null) // 진행 중인 로그인. 창을 닫으면 호스트에서도 거둔다(끝난 로그인이면 아무 일 없다)
   if (!connected || !data) return null
+  // 계정 추가: 호스트가 임시 폴더에서 로그인을 시작하고 주소를 준다. 그 주소를 열어 로그인하고 받은 코드를 붙여 넣는다.
+  const addAccount = async () => {
+    setBusy(true)
+    setError('')
+    // 아이폰 사파리는 누른 순간이 지나 연 창을 막는다. 누를 때 빈 창부터 열어 두고 주소를 받으면 채운다.
+    const tab = Platform.OS === 'web' ? window.open('', '_blank') : null
+    try {
+      const login = await call<ClaudeLogin>(host, 'claude:accounts', 'login')
+      if (tab) tab.location.href = login.url
+      else Linking.openURL(login.url).catch(() => {})
+      setPending(login.login)
+      setPrompt({
+        title: `계정 추가\n${LOGIN_STEPS}`,
+        action: '추가',
+        placeholder: '코드',
+        submit: async (code) => {
+          await call(host, 'claude:accounts', 'login-code', login.login, code)
+          reload()
+        },
+      })
+    } catch (err) {
+      tab?.close()
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
   const run = (action: string, id?: string) => {
     setBusy(true)
     setError('')
@@ -81,7 +110,9 @@ function SavedAccounts({ host }: { host: string }) {
       ))}
       {!data.accounts.length && <ListRow title="아직 저장한 계정이 없습니다" dim chevron={false} />}
       {data.loggedIn && !data.currentSaved && <ListRow title={<Text style={{ color: color.accentText }}>{busy ? '저장하는 중…' : '지금 계정 저장'}</Text>} chevron={false} onPress={busy ? undefined : () => run('save')} />}
+      <ListRow title={<Text style={{ color: color.accentText }}>{busy && !prompt ? '여는 중…' : '계정 추가'}</Text>} chevron={false} onPress={busy ? undefined : addAccount} />
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
+      <Prompt request={prompt} onClose={() => { setPrompt(null); if (pending) call(host, 'claude:accounts', 'login-cancel', pending).catch(() => {}); setPending(null) }} />
     </ListSection>
   )
 }

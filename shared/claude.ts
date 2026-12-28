@@ -9,7 +9,9 @@ export type ClaudeAccount = {
 // 저장해 두고 바꿔 쓰는 계정(claude:accounts). 토큰은 호스트 밖으로 나오지 않는다.
 export type SavedClaudeAccount = { id: string; email: string | null; name: string | null; organization: string | null; plan: string | null; current: boolean }
 export type ClaudeAccounts = { accounts: SavedClaudeAccount[]; currentSaved: boolean; loggedIn: boolean }
-export const SWITCH_NOTE = '바꾸면 새로 여는 세션부터 그 계정을 씁니다. 실행 중인 세션은 다음에 로그인 정보를 다시 읽을 때 따라갑니다. 다른 계정을 넣으려면 Claude에서 /login으로 로그인한 뒤 저장하세요.'
+export const SWITCH_NOTE = '바꾸면 새로 여는 세션부터 그 계정을 씁니다. 실행 중인 세션은 다음에 로그인 정보를 다시 읽을 때 따라갑니다.'
+export type ClaudeLogin = { login: string; url: string }
+export const LOGIN_STEPS = '열린 페이지에서 추가할 계정으로 로그인하고, 마지막에 나오는 코드를 복사해 여기에 붙여 넣으세요.'
 
 export const LIMIT_NAMES = [['session', '현재 세션(5시간)'], ['week', '이번 주(모든 모델)'], ['weekOpus', '이번 주(Opus)'], ['weekSonnet', '이번 주(Sonnet)']] as const
 

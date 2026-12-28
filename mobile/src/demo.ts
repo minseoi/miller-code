@@ -111,6 +111,8 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
     'claude:accounts': (action: string = 'list', id?: string) => {
       if (action === 'use') demoAccounts = demoAccounts.map((a) => ({ ...a, current: a.id === id }))
       if (action === 'remove') demoAccounts = demoAccounts.filter((a) => a.id !== id)
+      if (action === 'login') return { login: 'l1', url: 'https://claude.ai/oauth/authorize?demo=1' }
+      if (action === 'login-code') demoAccounts = [...demoAccounts.map((a) => a), { id: 'c' + demoAccounts.length, email: 'new@example.com', name: '새 계정', organization: null, plan: 'Pro', current: false }]
       return { accounts: demoAccounts, currentSaved: true, loggedIn: true }
     },
     'claude:account': () => ({ account: { email: 'demo@example.com', name: '데모', organization: null, plan: 'Max 5x' }, usage: { session: { used: 34, resetsAt: new Date(Date.now() + 2.2 * 3600e3).toISOString() }, week: { used: 86, resetsAt: new Date(Date.now() + 3 * 86400e3).toISOString() }, weekOpus: null, weekSonnet: null }, error: '' }),

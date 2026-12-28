@@ -51,3 +51,36 @@ test('계정을 저장해 두고 바꾸면 로그인 파일과 계정 정보가 
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+// 계정 추가: 가짜 claude가 로그인 주소를 찍고, 코드를 받으면 임시 설정 폴더에 로그인 정보를 쓴다.
+test('설정에서 계정을 추가하면 임시 폴더에서 로그인시키고 그 계정을 저장한다', { skip: process.platform === 'win32' }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-login-'))
+  const fake = path.join(root, 'fake-claude')
+  fs.writeFileSync(fake, `#!/usr/bin/env node
+console.log('If the browser did not open, visit:')
+console.log('https://claude.ai/oauth/authorize?code=true&state=x')
+process.stdout.write('Paste code here if prompted > ')
+process.stdin.once('data', (d) => {
+  if (String(d).trim() !== 'good-code') { console.error('Invalid code'); process.exit(1) }
+  const dir = process.env.CLAUDE_CONFIG_DIR
+  require('fs').writeFileSync(dir + '/.credentials.json', JSON.stringify({ claudeAiOauth: { accessToken: 'tokC' } }))
+  require('fs').writeFileSync(dir + '/.claude.json', JSON.stringify({ oauthAccount: { accountUuid: 'c', emailAddress: 'c@example.com' } }))
+  process.exit(0)
+})
+`, { mode: 0o755 })
+  try {
+    const { claudeAccounts } = require('../src/claude-account')
+    const accounts = claudeAccounts(path.join(root, 'data'))
+    const bad = await accounts.startLogin(fake)
+    assert.match(bad.url, /^https:\/\/claude\.ai\/oauth\/authorize/)
+    await assert.rejects(accounts.finishLogin(bad.login, 'nope'), /Invalid code/)
+    await assert.rejects(accounts.finishLogin(bad.login, 'good-code'), /다시 눌러/) // 실패한 로그인은 정리된다
+
+    const { login } = await accounts.startLogin(fake)
+    const list = await accounts.finishLogin(login, ' good-code ')
+    assert.deepStrictEqual(list.accounts.map((a) => a.email), ['c@example.com'])
+    assert.deepStrictEqual(fs.readdirSync(path.join(root, 'data', 'claude-logins')), []) // 임시 폴더는 지운다
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})

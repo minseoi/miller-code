@@ -3,7 +3,7 @@
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { execFileSync } = require('node:child_process')
+const { execFileSync, spawn } = require('node:child_process')
 
 const home = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null } }
@@ -83,6 +83,9 @@ async function claudeAccount() {
 // 바꿀 때 Claude Code의 파일을 그 계정 것으로 갈아 끼운다. 실행 중인 Claude 세션은 로그인 파일이 바뀐 것을 알아채고 따라간다.
 // 토큰은 쓰는 동안 계속 새로 발급되므로, 바꾸기 직전에 지금 계정의 최신 로그인 정보를 그 계정 사본에 먼저 저장한다.
 // 사본은 이 컴퓨터 밖으로 내보내지 않는다(목록에는 이메일·요금제만 담는다).
+const logins = new Map() // 진행 중인 계정 추가(로그인) 들. 요청마다 claudeAccounts를 새로 만들어도 이어지게 밖에 둔다
+const LOGIN_TIMEOUT = 10 * 60_000
+
 function claudeAccounts(dataDir) {
   const dir = path.join(dataDir, 'claude-accounts')
   const fileOf = (id) => path.join(dir, `${encodeURIComponent(id)}.json`)
@@ -108,8 +111,70 @@ function claudeAccounts(dataDir) {
     const profiles = saved().map((p) => ({ id: p.id, ...accountOf(p.account), plan: planOf(p.credentials.claudeAiOauth, p.account), current: p.id === now.id }))
     return { accounts: profiles, currentSaved: profiles.some((p) => p.current), loggedIn: !!(now.id && now.credentials) }
   }
+  // ── 계정 추가: 지금 계정을 건드리지 않게 임시 설정 폴더에서 `claude auth login`을 돌린다 ──
+  // 로그인 주소를 돌려주고, 사용자가 그 주소에서 로그인해 받은 코드를 넘기면 끝난 로그인을 저장한 계정으로 들여온다.
+  const loginsDir = path.join(dataDir, 'claude-logins')
+  const finish = (login) => {
+    const creds = readJson(path.join(login.dir, '.credentials.json'))
+    const account = readJson(path.join(login.dir, '.claude.json'))?.oauthAccount
+    const id = idOf(account)
+    if (!creds?.claudeAiOauth?.accessToken || !id) throw new Error(process.platform === 'darwin' ? '맥에서는 아직 여기서 계정을 추가할 수 없습니다. Claude에서 /login 한 뒤 지금 계정 저장을 눌러 주세요.' : '로그인 정보를 찾지 못했습니다')
+    writeSecret(fileOf(id), JSON.stringify({ id, account, credentials: creds, savedAt: Date.now() }))
+  }
+  const drop = (id) => {
+    const login = logins.get(id)
+    if (!login) return
+    logins.delete(id)
+    clearTimeout(login.timer)
+    login.child.kill()
+    fs.rmSync(login.dir, { recursive: true, force: true })
+  }
+  const startLogin = (command = 'claude') => new Promise((resolve, reject) => {
+    const id = Math.random().toString(36).slice(2, 10)
+    const dir = path.join(loginsDir, id)
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    // BROWSER=true: 이 컴퓨터에서 브라우저를 열지 않는다(휴대폰에서도 같은 주소를 연다). 주소를 열어 로그인하면 코드가 나온다.
+    const child = spawn(command, ['auth', 'login', '--claudeai'], { env: { ...process.env, CLAUDE_CONFIG_DIR: dir, BROWSER: 'true' }, stdio: ['pipe', 'pipe', 'pipe'] })
+    const login = { id, dir, child, out: '', exited: null, waiters: [], timer: setTimeout(() => drop(id), LOGIN_TIMEOUT) }
+    logins.set(id, login)
+    const read = (chunk) => {
+      login.out += chunk
+      const url = login.out.match(/https:\/\/\S+\/oauth\/authorize\S*/)?.[0]
+      if (url && !login.url) { login.url = url; resolve({ login: id, url }) }
+    }
+    child.stdout.on('data', read)
+    child.stderr.on('data', read)
+    child.on('error', (err) => { drop(id); reject(new Error(`claude를 실행하지 못했습니다: ${err.message}`)) })
+    child.on('exit', (code) => {
+      login.exited = code
+      if (!logins.has(id)) fs.rmSync(dir, { recursive: true, force: true }) // 취소한 뒤 끝나며 남긴 파일까지 지운다
+      for (const w of login.waiters) w(code)
+      if (!login.url) { drop(id); reject(new Error(login.out.trim().split('\n').pop() || '로그인 주소를 받지 못했습니다')) }
+    })
+  })
+  const finishLogin = async (id, code) => {
+    const login = logins.get(id)
+    if (!login) throw new Error('로그인이 끝났거나 시간이 지났습니다. 계정 추가를 다시 눌러 주세요.')
+    const clean = String(code ?? '').trim()
+    if (!clean) throw new Error('코드를 넣어 주세요')
+    const exited = login.exited !== null ? Promise.resolve(login.exited) : new Promise((r) => login.waiters.push(r))
+    login.child.stdin.write(clean + '\n')
+    const result = await Promise.race([exited, new Promise((r) => setTimeout(() => r('timeout'), 30_000))])
+    try {
+      if (result === 'timeout') throw new Error('로그인이 끝나지 않았습니다. 코드를 다시 확인해 주세요.')
+      if (result !== 0) throw new Error(login.out.trim().split('\n').filter(Boolean).pop() || '로그인하지 못했습니다')
+      finish(login)
+    } finally {
+      drop(id)
+    }
+    return list()
+  }
+
   return {
     list,
+    startLogin,
+    finishLogin,
+    cancelLogin(id) { drop(id); return list() },
     save() { store(); return list() },
     use(id) {
       const target = saved().find((p) => p.id === id)

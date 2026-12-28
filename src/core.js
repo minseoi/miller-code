@@ -121,6 +121,11 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     changeHost({ shared: on ? [...shared, resolved] : shared })
     return resolved
   }
+  // 계정 추가처럼 claude를 따로 돌릴 때 쓸 실행 파일. 설정한 프로그램이 명령줄이면 기본 claude를 쓴다.
+  const claudeBin = () => {
+    const program = hostSettings().claudeProgram || 'claude'
+    return /^\S*claude\S*$/i.test(program) ? program : 'claude'
+  }
   const claudeCommand = () => {
     const program = hostSettings().claudeProgram || 'claude'
     return /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program
@@ -472,12 +477,15 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     })),
     'claude:account': () => require('./claude-account').claudeAccount(),
     // 계정 바꾸기: 저장한 계정 목록, 지금 계정 저장, 그 계정으로 바꾸기, 지우기
-    'claude:accounts': (action = 'list', id) => {
+    'claude:accounts': (action = 'list', id, code) => {
       const accounts = require('./claude-account').claudeAccounts(dataDir)
       if (action === 'list') return accounts.list()
       if (action === 'save') return accounts.save()
       if (action === 'use') return accounts.use(String(id))
       if (action === 'remove') return accounts.remove(String(id))
+      if (action === 'login') return accounts.startLogin(claudeBin())
+      if (action === 'login-code') return accounts.finishLogin(String(id), code)
+      if (action === 'login-cancel') return accounts.cancelLogin(String(id))
       throw new Error('알 수 없는 요청입니다')
     },
     'sessions:list': sessionList,

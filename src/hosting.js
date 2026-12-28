@@ -133,7 +133,7 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     'push:status': (_client, endpoint) => webPush.has(String(endpoint)),
     // 이 컴퓨터의 Claude 계정과 사용 한도. 토큰은 내보내지 않는다.
     'claude:account': () => core.handlers['claude:account'](),
-    'claude:accounts': (_client, action, id) => core.handlers['claude:accounts'](action, id),
+    'claude:accounts': (_client, action, id, code) => core.handlers['claude:accounts'](action, id, code),
   }
 
   async function call(method, params, client) {

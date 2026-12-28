@@ -423,6 +423,10 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .claude-accounts li .name small { display: inline; color: var(--muted); }
 .claude-accounts .current { font-size: 12px; color: var(--muted); }
 .claude-accounts .error { color: var(--error); }
+.claude-accounts-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+.claude-login p { margin: 0 0 8px; }
+.claude-login-code { display: flex; gap: 8px; margin-bottom: 10px; }
+.claude-login-code input { flex: 1; min-width: 0; }
 #settings .switch { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 0; }
 .switch input { appearance: none; flex: none; width: 34px; height: 20px; margin: 0; padding: 2px; border-radius: 10px; background: var(--line); }
 .switch input::before { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--text); transition: transform .12s; }

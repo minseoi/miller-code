@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { api, apiIn, errorText, hostPath, isRemote, type Device, type Peer, type RelayInfo, type Space } from './api'
-import { LIMIT_NAMES, resetText, SWITCH_NOTE, type ClaudeAccount, type ClaudeAccounts } from '../../shared/claude'
+import { LIMIT_NAMES, LOGIN_STEPS, resetText, SWITCH_NOTE, type ClaudeAccount, type ClaudeAccounts, type ClaudeLogin } from '../../shared/claude'
 import { enableFloat, floatEnabled, focusTerminal, openFolder, spaces, wasSaved, type Tab } from './workspace'
 
 // 열 때 상태를 먼저 그려 놓고 띄운다.
@@ -270,10 +270,40 @@ function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: 
   const [list, setList] = useState<ClaudeAccounts | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [login, setLogin] = useState<ClaudeLogin | null>(null) // 진행 중인 계정 추가
+  const [code, setCode] = useState('')
   useEffect(() => {
     if (!visible) return
     api.claudeAccounts('list').then(setList, (err: Error) => setError(errorText(err)))
   }, [visible])
+  const startLogin = async () => {
+    setBusy('login')
+    setError('')
+    try {
+      const next: ClaudeLogin = await api.claudeAccounts('login')
+      setLogin(next)
+      setCode('')
+      window.open(next.url) // 기본 브라우저로 연다
+    } catch (err) {
+      setError(errorText(err as Error))
+    } finally {
+      setBusy('')
+    }
+  }
+  const finishLogin = async () => {
+    setBusy('login-code')
+    setError('')
+    try {
+      setList(await api.claudeAccounts('login-code', login!.login, code))
+      setLogin(null)
+    } catch (err) {
+      setError(errorText(err as Error))
+      setLogin(null) // 실패한 로그인은 호스트가 정리한다. 다시 추가를 누른다
+    } finally {
+      setBusy('')
+    }
+  }
+  const cancelLogin = () => { if (login) api.claudeAccounts('login-cancel', login.login).catch(() => {}); setLogin(null) }
   const run = async (action: string, id?: string) => {
     setBusy(action + (id ?? ''))
     setError('')
@@ -304,7 +334,21 @@ function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: 
         ))}
         {!list.accounts.length && <li className="muted">아직 저장한 계정이 없습니다</li>}
       </ul>
-      {list.loggedIn && !list.currentSaved && <button type="button" disabled={!!busy} onClick={() => run('save')}>지금 계정 저장</button>}
+      {login ? (
+        <div className="claude-login">
+          <p>{LOGIN_STEPS} <a href={login.url} target="_blank" rel="noreferrer">로그인 페이지 다시 열기</a></p>
+          <div className="claude-login-code">
+            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="코드" autoFocus onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (code.trim()) finishLogin() } }} />
+            <button type="button" className="primary" disabled={!code.trim() || !!busy} onClick={finishLogin}>{busy === 'login-code' ? '확인하는 중…' : '추가'}</button>
+            <button type="button" disabled={busy === 'login-code'} onClick={cancelLogin}>취소</button>
+          </div>
+        </div>
+      ) : (
+        <div className="claude-accounts-actions">
+          <button type="button" disabled={!!busy} onClick={startLogin}>{busy === 'login' ? '여는 중…' : '계정 추가'}</button>
+          {list.loggedIn && !list.currentSaved && <button type="button" disabled={!!busy} onClick={() => run('save')}>지금 계정 저장</button>}
+        </div>
+      )}
       <small className="muted">{SWITCH_NOTE}</small>
       {error && <p className="error">{error}</p>}
     </div>
