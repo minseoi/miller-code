@@ -1,7 +1,6 @@
 // 원격 호스트: 이 컴퓨터의 작업 공간 중 공유한 것만 Tailscale 너머의 기기(휴대폰, 다른 컴퓨터의 Miller Code)에 연다.
 // 데스크톱 앱(main.js)과 헤드리스 서버(server.js)가 같이 쓴다. 전송과 인증은 remote.js가 맡는다.
 const crypto = require('node:crypto')
-const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { PORT, startRemote } = require('./remote')
@@ -113,14 +112,6 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     spaces,
     space: (_client, dir) => ({ path: needSpace(dir), name: path.basename(dir) || dir }),
     // 작업 공간을 열 때 붙일 터미널들
-    // 휴대폰에서 작업 공간을 더할 때 고를 폴더. 숨김 폴더는 뺀다. 처음엔 홈 폴더에서 시작한다.
-    folders: async (_client, dir) => {
-      const at = path.resolve(dir || os.homedir())
-      const entries = await fs.promises.readdir(at, { withFileTypes: true })
-      const dirs = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name).sort((a, b) => a.localeCompare(b))
-      return { path: at, parent: path.dirname(at) === at ? null : path.dirname(at), dirs, shared: core.isShared(at) }
-    },
-    'spaces:add': async (_client, dir) => { await core.share(String(dir), true); broadcast('changed') },
     'tabs:live': (_client, dir) => {
       needSpace(dir)
       return [...core.terminals].filter(([, t]) => t.meta?.space === dir).map(([id, t]) => ({ attach: id, kind: t.meta.kind ?? '터미널' }))

@@ -1,7 +1,7 @@
 // 첫 화면: 붙은 컴퓨터(호스트)마다 묶어 작업 공간을 늘어놓는다. 묶음 머리에 컴퓨터 이름과 연결 상태가 보인다.
 // 누르면 그 공간의 세션 목록으로 간다.
 import { Link, Stack } from 'expo-router'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Dot, FolderIcon, GearIcon, ListRow, ListSection, PlusIcon, RoundButton, StatusLabel, Tile } from '../components/list'
 import { type Space, hostLabel, useConnection, useHosts, useRemote } from '../remote'
 import { type Colors, useColors, useStyles } from '../theme'
@@ -41,7 +41,7 @@ export default function Home() {
   )
 }
 
-// 컴퓨터 하나의 묶음. 머리에 컴퓨터 이름과 연결 상태, 작업 공간 추가(+)를 둔다.
+// 컴퓨터 하나의 묶음. 머리에 컴퓨터 이름과 연결 상태를 둔다. 작업 공간은 그 컴퓨터가 공유한 것만 보인다(여기서 더하지 않는다).
 // 연결이 끊기면 묶음 머리의 상태로만 알리고, 목록은 받아 둔 것을 흐리게 그대로 둔다.
 function HostSpaces({ host }: { host: string }) {
   const styles = useStyles(makeStyles)
@@ -58,11 +58,6 @@ function HostSpaces({ host }: { host: string }) {
           <Dot color={connected ? color.done : connectError ? color.error : color.muted} />
           <Text style={[styles.headState, !connected && !!connectError && { color: color.error }]} numberOfLines={1}>{state}</Text>
         </View>
-      )}
-      right={connected && (
-        <Link href={{ pathname: '/add-space', params: { host } }} asChild>
-          <Pressable style={styles.add} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${pc}에 작업 공간 추가`}><PlusIcon color={color.muted} size={18} /></Pressable>
-        </Link>
       )}
       footer={connected && error ? error : undefined}
     >
@@ -85,9 +80,7 @@ function HostSpaces({ host }: { host: string }) {
         </Link>
       ))}
       {connected && data && !data.length && (
-        <Link href={{ pathname: '/add-space', params: { host } }} asChild>
-          <ListRow title="작업 공간 추가" subtitle="이 컴퓨터의 폴더를 골라 작업 공간으로 엽니다" left={<Tile><PlusIcon color={color.muted} /></Tile>} />
-        </Link>
+        <ListRow title="공유한 작업 공간이 없습니다" subtitle="그 컴퓨터의 Miller Code에서 작업 공간을 오른쪽 클릭해 ‘원격 공유’를 켜면 여기 보입니다" dim chevron={false} left={<Tile><FolderIcon color={color.muted} /></Tile>} />
       )}
       {!data && <ListRow title={connected ? '불러오는 중…' : '아직 받은 작업 공간이 없습니다'} dim chevron={false} />}
     </ListSection>
@@ -99,6 +92,5 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   headName: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: color.text },
   headState: { flexShrink: 1, fontSize: 12, color: color.muted },
-  add: { padding: 4 },
   labels: { flexDirection: 'row', gap: 4 },
 })
