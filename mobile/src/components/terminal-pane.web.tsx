@@ -84,10 +84,14 @@ function touchScroll(el: HTMLElement, term: Terminal) {
   }
 }
 
-export type TerminalTarget = { host: string; space: string; session?: string; terminal?: number }
+// active: 지금 보이는지. 숨긴 채로 미리 붙여 둘 때는 false다(보드를 보는 동안 휴대폰이 터미널 크기를 가져가지 않게).
+// onReady: 화면을 받았거나(또는 열린 터미널이 없다고 알았거나) 해서 더 기다릴 것이 없을 때 한 번 불린다.
+export type TerminalTarget = { host: string; space: string; session?: string; terminal?: number; active?: boolean; onReady?: () => void }
 
-export function TerminalPane({ host, space, session, terminal: given }: TerminalTarget) {
+export function TerminalPane({ host, space, session, terminal: given, active = true, onReady }: TerminalTarget) {
   const styles = useStyles(makeStyles)
+  const activeRef = useRef(active)
+  useEffect(() => { activeRef.current = active }, [active])
   const screen = useRef<HTMLDivElement>(null)
   const area = useRef({ width: 0, height: 0 })
   const terminal = useRef<number | null>(null)
@@ -161,10 +165,11 @@ export function TerminalPane({ host, space, session, terminal: given }: Terminal
       shown = snap.seq
       queued.splice(0).forEach(apply)
       setState('live')
-      claim()
+      if (activeRef.current) claim()
+      else report()
     }).catch((err: Error) => alive && setError(err.message))
     const input = term.onData(send)
-    const back = () => { if (document.visibilityState === 'visible' && shown >= 0) claim() }
+    const back = () => { if (document.visibilityState === 'visible' && shown >= 0 && activeRef.current) claim() }
     document.addEventListener('visibilitychange', back)
     return () => {
       alive = false
@@ -178,6 +183,15 @@ export function TerminalPane({ host, space, session, terminal: given }: Terminal
       terminal.current = null
     }
   }, [host, space, session, given, connected, attempt]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 숨겨 두었던 터미널을 보이면 그때 휴대폰이 크기를 맡는다.
+  useEffect(() => { if (active && state === 'live') claim() }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
+  const readyCalled = useRef(false)
+  useEffect(() => {
+    if (readyCalled.current || (state === 'loading' && !error)) return
+    readyCalled.current = true
+    onReady?.()
+  }, [state, error]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = () => call(host, 'sessions:open', space, session).then(() => setAttempt((n) => n + 1), (err: Error) => setError(err.message))
 

@@ -24,9 +24,13 @@ export default function SessionScreen() {
   // 방금 만든 세션은 터미널 번호(terminal)로 열고, 세션 ID는 'new'로 둔다.
   // Claude가 첫 메시지를 받아 세션 ID가 생기면 주소를 그 ID로 바꿔 보드도 보이게 한다.
   const pending = session === 'new'
-  // 보드와 터미널은 한 번 열면 계속 붙여 두고 숨기기만 한다. 오갈 때마다 다시 붙고 다시 받지 않게.
-  const [terminalOpened, setTerminalOpened] = useState(terminal)
-  if (terminal && !terminalOpened) setTerminalOpened(true)
+  // 세션을 열면 보드와 함께 터미널도 숨긴 채로 붙여 둔다. 둘 다 준비될 때까지 로딩 화면을 보이고,
+  // 그 뒤로는 숨기기만 해서 오갈 때 다시 붙거나 다시 받지 않는다. 터미널이 오래 걸리면(5초) 보드부터 보인다.
+  const [terminalReady, setTerminalReady] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setTerminalReady(true), 5000)
+    return () => clearTimeout(timer)
+  }, [])
   useEffect(() => {
     if (!pending || started === undefined) return
     const check = () => call<State>(host, 'sessions:list', space).then((s) => {
@@ -44,12 +48,14 @@ export default function SessionScreen() {
           {pending ? <Text style={[styles.muted, { padding: 24, textAlign: 'center' }]}>터미널에서 첫 메시지를 보내면 보드가 생깁니다.</Text>
             : <Board host={host} space={space} session={session} />}
         </View>
-        {terminalOpened && (
-          <View style={[styles.pane, !terminal && styles.hidden]}>
-            {/* 번호로 연 터미널은 세션 ID가 생겨도 다시 붙지 않도록 번호로만 계속 본다. */}
-            {started !== undefined ? <TerminalPane host={host} space={space} terminal={Number(started)} /> : <TerminalPane host={host} space={space} session={session} />}
-          </View>
-        )}
+        {/* 숨긴 터미널도 크기를 잴 수 있게 display:none 대신 투명하게 겹쳐 둔다. */}
+        <View style={[styles.pane, !terminal && styles.behind]} pointerEvents={terminal ? 'auto' : 'none'} aria-hidden={!terminal}>
+          {/* 번호로 연 터미널은 세션 ID가 생겨도 다시 붙지 않도록 번호로만 계속 본다. */}
+          {started !== undefined
+            ? <TerminalPane host={host} space={space} terminal={Number(started)} active={terminal} onReady={() => setTerminalReady(true)} />
+            : <TerminalPane host={host} space={space} session={session} active={terminal} onReady={() => setTerminalReady(true)} />}
+        </View>
+        {!terminalReady && <View style={styles.cover}><Loading host={host} label="세션 여는 중" /></View>}
       </View>
       <TabBar tabs={MODES} value={terminal ? 'terminal' : 'board'} onChange={(value) => router.setParams({ mode: value })} />
     </>
@@ -134,6 +140,8 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   body: { flex: 1 },
   pane: { flex: 1 },
   hidden: { display: 'none' },
+  behind: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0, zIndex: -1 },
+  cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.grouped },
   search: { flex: 1, height: 36, paddingHorizontal: 12, fontSize: 16, color: color.text, backgroundColor: color.fill, borderRadius: 10 },
   chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
   chipOn: { backgroundColor: color.fill },
