@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { bottomInset } from '../safe-area'
+import { useCovered } from './loading'
 import { type Colors, useStyles } from '../theme'
 import type { TabIcon } from './tab-icons'
 
@@ -14,7 +15,8 @@ export function TabBar<T extends string>({ tabs, value, onChange }: { tabs: read
   const color = useStyles((c) => c)
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardUp()
-  if (keyboard) return null
+  const covered = useCovered()
+  if (keyboard || covered) return null
   return (
     // 막대가 홈 바 자리까지 내려가 같은 색으로 채운다. 홈 바가 없어도 아래에 조금 여유를 둔다.
     <View style={[styles.bar, { paddingBottom: Platform.OS === 'web' ? bottomInset(8) : Math.max(insets.bottom, 8) }]} accessibilityRole="tablist">

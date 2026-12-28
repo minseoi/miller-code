@@ -8,6 +8,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { TERMINAL_THEME } from '../../../shared/board'
 import { type Snapshot, type State, type TerminalEvent, call, onTerminalEvent, useConnected } from '../remote'
 import { type Colors, useStyles } from '../theme'
+import { Loading } from './loading'
 
 const KEYS: [string, string][] = [['Esc', '\x1b'], ['Tab', '\t'], ['⇧Tab', '\x1b[Z'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C'], ['Enter', '\r'], ['Ctrl+C', '\x03']]
 const FONT = 11 // 휴대폰이 크기를 맡을 때의 글자 크기
@@ -101,6 +102,7 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
   const [error, setError] = useState('')
   const [text, setText] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [settled, setSettled] = useState(false) // 화면을 받고 휴대폰 크기로 다시 그려진 뒤
 
   const send = (data: string) => {
     if (terminal.current !== null) call(host, 'terminal:write', terminal.current, data).catch((err: Error) => setError(err.message))
@@ -136,15 +138,17 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
     const stopTouch = touchScroll(screen.current, term)
     // 화면을 받기 전에 온 출력은 모아 두었다가, 화면에 이미 담긴 번호(seq)를 넘는 것만 잇는다.
     let shown = -1
+    let lastOutput = 0
     const queued: TerminalEvent[] = []
     const apply = (e: TerminalEvent) => {
       if (e.terminal !== terminal.current) return
-      if (e.event === 'output') { if ((e.seq ?? Infinity) > shown) term.write(e.data ?? '') }
+      if (e.event === 'output') { if ((e.seq ?? Infinity) > shown) { term.write(e.data ?? ''); lastOutput = Date.now() } }
       else if (e.event === 'resize') { term.resize(e.cols!, e.rows!); fit(e.cols!) }
       else if (e.event === 'exit') setState('ended')
     }
     const off = onTerminalEvent(host, (e) => (shown >= 0 ? apply(e) : queued.push(e)))
     setState('loading')
+    setSettled(false)
     setError('')
     const find = async () => {
       if (given !== undefined) return given
@@ -165,11 +169,16 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
       shown = snap.seq
       queued.splice(0).forEach(apply)
       setState('live')
-      if (activeRef.current) claim()
-      else report()
+      // 세션에 들어오면 숨겨 둔 채로도 바로 휴대폰 크기를 맡는다. 크기가 바뀌면 Claude가 화면을 통째로 다시 그리는데,
+      // 그 동안(출력이 0.3초 멈출 때까지, 길어도 3초) '터미널 여는 중'을 덮어 두어 검은 화면이 보이지 않게 한다.
+      lastOutput = Date.now()
+      await claim()
+      const started = Date.now()
+      while (alive && Date.now() - lastOutput < 300 && Date.now() - started < 3000) await new Promise((done) => setTimeout(done, 100))
+      if (alive) setSettled(true)
     }).catch((err: Error) => alive && setError(err.message))
     const input = term.onData(send)
-    const back = () => { if (document.visibilityState === 'visible' && shown >= 0 && activeRef.current) claim() }
+    const back = () => { if (document.visibilityState === 'visible' && shown >= 0) claim() }
     document.addEventListener('visibilitychange', back)
     return () => {
       alive = false
@@ -188,10 +197,10 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
   useEffect(() => { if (active && state === 'live') claim() }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
   const readyCalled = useRef(false)
   useEffect(() => {
-    if (readyCalled.current || (state === 'loading' && !error)) return
+    if (readyCalled.current || ((state === 'loading' || (state === 'live' && !settled)) && !error)) return
     readyCalled.current = true
     onReady?.()
-  }, [state, error]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state, settled, error]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = () => call(host, 'sessions:open', space, session).then(() => setAttempt((n) => n + 1), (err: Error) => setError(err.message))
 
@@ -229,6 +238,7 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
           <Pressable style={styles.button} onPress={open}><Text style={styles.buttonText}>터미널에서 열기</Text></Pressable>
         </View>
       )}
+      {(state === 'loading' || (state === 'live' && !settled)) && !error && <View style={styles.cover}><Loading host={host} label="터미널 여는 중" keepBar /></View>}
       {state === 'ended' && <Text style={[styles.muted, styles.notice]}>터미널이 닫혔습니다.</Text>}
       {!!error && <Text style={[styles.error, styles.notice]}>{error}</Text>}
       {state === 'live' && (
@@ -262,6 +272,7 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
 const makeStyles = (color: Colors) => StyleSheet.create({
   page: { flex: 1, backgroundColor: TERMINAL_THEME.background },
   screen: { flex: 1 },
+  cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color.grouped },
   empty: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', gap: 12, padding: 24, backgroundColor: color.bg },
   notice: { padding: 8, textAlign: 'center' },
   muted: { color: color.muted, textAlign: 'center' },

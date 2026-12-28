@@ -6,8 +6,29 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useConnection } from '../remote'
 import { type Colors, useStyles } from '../theme'
 
-export function Loading({ host, label, error, inline, quiet }: { host: string; label: string; error?: string; inline?: boolean; quiet?: boolean }) {
+// 화면 가득한 로딩이 떠 있는 동안은 아래 탭 막대도 숨긴다(로딩 중에 다른 탭으로 가지 않게, 화면이 덜 된 채 보이지 않게).
+let covers = 0
+const listeners = new Set<() => void>()
+const changeCovers = (n: number) => { covers += n; listeners.forEach((l) => l()) }
+export function useCovered() {
+  const [covered, setCovered] = useState(covers > 0)
+  useEffect(() => {
+    const update = () => setCovered(covers > 0)
+    listeners.add(update)
+    update()
+    return () => { listeners.delete(update) }
+  }, [])
+  return covered
+}
+
+// keepBar: 숨겨 둔 화면 안의 로딩처럼 탭 막대를 가리지 않아야 할 때.
+export function Loading({ host, label, error, inline, quiet, keepBar }: { host: string; label: string; error?: string; inline?: boolean; quiet?: boolean; keepBar?: boolean }) {
   const styles = useStyles(makeStyles)
+  useEffect(() => {
+    if (inline || keepBar) return
+    changeCovers(1)
+    return () => changeCovers(-1)
+  }, [inline, keepBar])
   const color = useStyles((c) => c)
   const conn = useConnection(host)
   // quiet면 금방 끝나는 로딩은 보이지 않게, 잠깐 기다렸다가 보인다. 그동안은 빈 바탕만 둔다.
