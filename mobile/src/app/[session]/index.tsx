@@ -2,6 +2,7 @@
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import Svg, { Circle, Path } from 'react-native-svg'
 import { Dot, ListRow, ListSection, Toggle } from '../../components/list'
 import { Loading } from '../../components/loading'
 import { Prompt, type PromptRequest } from '../../components/sheet'
@@ -87,7 +88,18 @@ function Board({ host, space, session }: { host: string; space: string; session:
     <>
       <PullRefresh onRefresh={() => refreshHosts([host])} contentContainerStyle={styles.list}>
         <View style={styles.tools}>
-          <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder="카드 검색" placeholderTextColor={color.muted} autoCorrect={false} autoCapitalize="none" />
+          <View style={styles.searchBox}>
+            <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder="카드 검색" placeholderTextColor={color.muted} autoCorrect={false} autoCapitalize="none" />
+            {/* 글자가 있을 때만 오른쪽에 지우기 버튼(아이폰 검색창처럼 회색 원 안의 ×) */}
+            {!!query && (
+              <Pressable style={styles.clear} onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="검색어 지우기">
+                <Svg width={17} height={17} viewBox="0 0 17 17">
+                  <Circle cx={8.5} cy={8.5} r={8.5} fill={color.muted} />
+                  <Path d="M5.8 5.8l5.4 5.4M11.2 5.8l-5.4 5.4" stroke={color.bar} strokeWidth={1.6} strokeLinecap="round" />
+                </Svg>
+              </Pressable>
+            )}
+          </View>
           <Pressable style={styles.add} onPress={addTask} accessibilityRole="button"><Text style={styles.addText}>＋ 작업</Text></Pressable>
         </View>
         {!!error && <Text style={[styles.muted, { paddingHorizontal: 16, marginBottom: 12 }]}>{error}</Text>}
@@ -146,7 +158,9 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   hidden: { display: 'none' },
   behind: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0, zIndex: -1 },
   cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.grouped },
-  search: { flex: 1, height: 36, paddingHorizontal: 12, fontSize: 16, color: color.text, backgroundColor: color.fill, borderRadius: 10 },
+  searchBox: { flex: 1, justifyContent: 'center' },
+  search: { height: 36, paddingLeft: 12, paddingRight: 36, fontSize: 16, color: color.text, backgroundColor: color.fill, borderRadius: 10 },
+  clear: { position: 'absolute', right: 9, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
   chipToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 0 },
   chipText: { fontSize: 12, fontWeight: '500', color: color.muted },
