@@ -57,10 +57,10 @@ function useKeyboardUp() {
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  // 배경은 홈 바 띠(safe-area.web.ts)와 같은 색이라야 아래로 이어진다.
-  bar: { flexDirection: 'row', paddingTop: 6, paddingHorizontal: 4, borderTopWidth: Platform.OS === 'web' ? 0.5 : StyleSheet.hairlineWidth, borderTopColor: color.line, backgroundColor: color.bar },
-  tab: { flex: 1, minHeight: 44, alignItems: 'center', gap: 3, paddingTop: 2, borderRadius: 8 },
+  // 크기는 Orca 모바일 TabBar와 같다: 위 8, 아이콘 24, 아이콘–글자 2, 아래 max(홈 바, 8). 그 밖의 여백은 두지 않는다.
+  bar: { flexDirection: 'row', paddingHorizontal: 4, borderTopWidth: Platform.OS === 'web' ? 0.5 : StyleSheet.hairlineWidth, borderTopColor: color.line, backgroundColor: color.bar },
+  tab: { flex: 1, alignItems: 'center', gap: 2, paddingTop: 8 },
   pressed: { opacity: 0.5 },
-  icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 11, lineHeight: 13, fontWeight: '500' },
 })
