@@ -39,6 +39,12 @@ html = html.replace(/<html lang="en">/, '<html lang="ko">').replace('</head>', `
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+/* 웹앱이라 링크·버튼·이미지를 길게 누르면 iOS가 미리보기와 메뉴(링크 열기, 이미지 저장)를 띄운다. 앱답게 끈다.
+   입력칸은 붙여넣기 메뉴가 필요하니 그대로 둔다. 글자 선택(카드 본문 등)은 이것과 따로라 그대로 된다. */
+* { -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-touch-callout: default; }
+</style>
 <script>
 // 홈 화면 앱의 상태 표시줄은 켤 때 한 번 정해진다. 다크면 화면을 노치 밑까지 깔고(흰 글자),
 // 라이트면 iOS가 밝은 막대에 검은 글자로 그리게 한다(black-translucent는 글자가 늘 흰색이라).
