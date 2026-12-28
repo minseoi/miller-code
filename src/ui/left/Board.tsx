@@ -145,6 +145,7 @@ function Detail({ card, open, session, onRead, onClose, onOpen, cards }: {
           <hr />
           <div id="detail-body">
             {card.body && <><h2>요청 내용</h2><p className="request">{card.body}</p></>}
+            {!!card.additions?.length && <><h2>보충한 내용</h2>{card.additions.map((a, i) => <p key={i} className="request">{a}</p>)}</>}
             {card.question && (
               <>
                 <h2>결정할 것</h2>
@@ -159,7 +160,9 @@ function Detail({ card, open, session, onRead, onClose, onOpen, cards }: {
             {card.result && <><h2>결과</h2><Markdown text={card.result} /></>}
             {!!card.steps?.length && <><h2>할 일</h2><ul className="steps">{card.steps.map((s, i) => <li key={i} className={s.done ? 'done' : undefined}>{s.text}</li>)}</ul></>}
             {!!card.followUps?.length && <><h2>이어진 작업</h2><CardLinks ids={card.followUps} cards={cards} onOpen={onOpen} /></>}
-            {card.status === 'done' && <FollowUp key={`${session}/${card.id}`} id={`${session}/${card.id}`} session={session} card={card} />}
+            {card.status === 'done' && <SendBox key={`follow/${session}/${card.id}`} id={`follow/${session}/${card.id}`} title="추가 작업" placeholder="이 작업에 이어서 할 일" label="추가 작업" send={(text) => api.followUp(session, card.id, text)} />}
+            {(card.status === 'waiting' || card.status === 'working') && <SendBox key={`more/${session}/${card.id}`} id={`more/${session}/${card.id}`} title="요청 보충" placeholder="이 작업에 더할 내용" label="보충하기" send={(text) => api.addRequest(session, card.id, text)} />}
+            {card.status !== 'done' && <Cancel session={session} card={card} onDone={() => dialog.current!.close()} />}
           </div>
           <button id="mark-read" className="primary" hidden={card.status !== 'done' || !!card.read} onClick={async () => { await onRead(); dialog.current!.close() }}>읽었어요</button>
         </article>
@@ -180,17 +183,42 @@ function CardLinks({ ids, cards, onOpen }: { ids: string[]; cards: Card[]; onOpe
 }
 
 // 완료 카드에 이어서 할 일을 보낸다. 창을 닫았다 열어도 쓰던 글이 남도록 카드마다 기억한다.
-const followUps = new Map<string, string>()
+// 작업을 취소하면 카드도 지운다. Claude가 하던 일이면 끊는다.
+function Cancel({ session, card, onDone }: { session: string; card: Card; onDone: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const cancel = async () => {
+    if (!confirm(`${cardNumber(card)} 작업을 취소하고 카드를 지울까요?${card.status === 'waiting' ? '' : ' 하던 일은 Esc로 끊습니다.'}`)) return
+    setBusy(true)
+    setError('')
+    try {
+      await api.cancelCard(session, card.id)
+      onDone()
+    } catch (err) {
+      setError((err as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="card-cancel">
+      <button className="danger" disabled={busy} onClick={cancel}>{busy ? '취소하는 중…' : '작업 취소'}</button>
+      <p className="error" role="alert">{error}</p>
+    </div>
+  )
+}
 
-function FollowUp({ id, session, card }: { id: string; session: string; card: Card }) {
-  const [text, setLocal] = useState(() => followUps.get(id) ?? '')
+const drafts = new Map<string, string>() // 상세 창을 닫았다 열어도 쓰던 글을 남긴다
+
+// 카드에 이어서 보내는 글: 완료 카드의 추가 작업, 진행 중 카드의 요청 보충.
+function SendBox({ id, title, placeholder, label, send }: { id: string; title: string; placeholder: string; label: string; send: (text: string) => Promise<void> }) {
+  const [text, setLocal] = useState(() => drafts.get(id) ?? '')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const mounted = useRef(true)
   useEffect(() => () => { mounted.current = false }, [])
   const setText = (next: string) => {
-    if (next) followUps.set(id, next)
-    else followUps.delete(id)
+    if (next) drafts.set(id, next)
+    else drafts.delete(id)
     if (mounted.current) setLocal(next)
   }
   const submit = async () => {
@@ -198,7 +226,7 @@ function FollowUp({ id, session, card }: { id: string; session: string; card: Ca
     setSending(true)
     setError('')
     try {
-      await api.followUp(session, card.id, text)
+      await send(text)
       setText('')
     } catch (err) {
       if (mounted.current) setError((err as Error).message)
@@ -207,11 +235,11 @@ function FollowUp({ id, session, card }: { id: string; session: string; card: Ca
   }
   return (
     <div className="answer follow-up">
-      <h2>추가 작업</h2>
+      <h2>{title}</h2>
       <textarea
         rows={2}
-        placeholder="이 작업에 이어서 할 일"
-        aria-label="추가 작업 내용"
+        placeholder={placeholder}
+        aria-label={`${title} 내용`}
         disabled={sending}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -221,7 +249,7 @@ function FollowUp({ id, session, card }: { id: string; session: string; card: Ca
           submit()
         }}
       />
-      <button className="primary" disabled={sending || !text.trim()} onClick={submit}>추가 작업</button>
+      <button className="primary" disabled={sending || !text.trim()} onClick={submit}>{label}</button>
       <p className="error" role="alert">{error}</p>
     </div>
   )

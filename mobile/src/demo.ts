@@ -129,6 +129,16 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       const child = addCard(s, { status: 'working', title: text.trim().split('\n')[0].slice(0, 60), body: text.trim(), steps: [], parent: parent.id })
       parent.followUps = [...(parent.followUps ?? []), child]
     },
+    'board:add-request': (_space: string, session: string, id: string, text: string) => {
+      if (!text.trim()) throw new Error('보충할 내용을 적어 주세요')
+      const card = cardOf(session, id)
+      card.additions = [...(card.additions ?? []), text.trim()]
+    },
+    'board:cancel': (_space: string, session: string, id: string) => {
+      const s = sessionOf(session)
+      s.cards = s.cards.filter((c) => c.id !== id)
+      for (const c of s.cards) if (c.followUps) c.followUps = c.followUps.filter((f) => f !== id)
+    },
     'files:list': (_space: string, dirs: string[]) => Object.fromEntries(dirs.map((d) => [d, FILES[d] ?? []])),
     'files:read': (_space: string, file: string) => ({ value: `# ${file}\n\n데모 파일입니다. 고쳐서 저장해도 새로고침하면 돌아옵니다.\n`, file }),
     'document:save': () => ({}),

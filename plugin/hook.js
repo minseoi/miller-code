@@ -151,9 +151,33 @@ function answerFrom(session, text) {
   })
 }
 
+// 상세 창에서 작업을 취소하면(#3 작업 취소) 카드를 지운다. 화면이 먼저 지웠어도 된다.
+function cancelFrom(session, text) {
+  const [, number] = text.match(/^#(\d+)\s*작업\s*취소\s*$/) ?? []
+  if (!number) return null
+  const id = `c${number}`
+  changeCards(dir, session, (cards) => {
+    const at = cards.findIndex((c) => c.id === id && c.status !== 'done')
+    if (at >= 0) cards.splice(at, 1)
+    for (const c of cards) if (c.followUps) c.followUps = c.followUps.filter((f) => f !== id)
+  })
+  return id
+}
+
+// 대기·작업 중 카드에 보낸 보충(#3 보충: ...)은 새 카드를 만들지 않고 그 카드에 덧붙인다. 그사이 끝났으면 추가 작업으로 본다.
+function moreFrom(session, text) {
+  const [, number, rest] = text.match(/^#(\d+)\s*보충\s*:\s*([\s\S]+)$/) ?? []
+  if (!number || !readCards(dir, session).some((c) => c.id === `c${number}` && c.status !== 'done')) return null
+  return changeCards(dir, session, (cards) => {
+    const card = cards.find((c) => c.id === `c${number}`)
+    card.additions = [...(card.additions ?? []), rest.trim()]
+    return card
+  })
+}
+
 // 완료 카드에서 보낸 추가 작업(#3 추가 작업: ...)은 새 카드로 만들고 원래 카드와 서로 잇는다.
 function followUpFrom(session, text) {
-  const [, number, rest] = text.match(/^#(\d+)\s*추가\s*작업\s*:\s*([\s\S]+)$/) ?? []
+  const [, number, rest] = text.match(/^#(\d+)\s*(?:추가\s*작업|보충)\s*:\s*([\s\S]+)$/) ?? []
   if (!number || !readCards(dir, session).some((c) => c.id === `c${number}`)) return null
   const queued = readCards(dir, session).some((c) => c.status === 'working')
   return changeCards(dir, session, (cards) => {
@@ -169,6 +193,10 @@ const clip = (text, n) => (text.length > n ? `${text.slice(0, n)}…` : text)
 // 카드를 만들지 Claude가 판단하게 두면 빠뜨린다. 메시지가 오는 순간 여기서 만든다.
 function cardFor(session, prompt) {
   if (/^\s*<task-notification>/.test(prompt)) return '' // 백그라운드 작업 알림은 사용자가 보낸 말이 아니다
+  const cancelled = cancelFrom(session, prompt.trim())
+  if (cancelled) return `Miller Code board: the user cancelled card ${cancelled} and removed it from the board. No card was made for this message. Stop any work on ${cancelled}: do not continue, redo or undo it unless asked, and do not call update_card on it. Reply in one short line.`
+  const more = moreFrom(session, prompt.trim())
+  if (more) return `Miller Code board: this message adds to the request of card ${more.id} "${more.title}" (${more.status}). No new card was made: it was appended to ${more.id}. Take it into account for ${more.id} and keep that card accurate. Before your final reply, call update_card on ${more.id}: "done" with a one-line result, or "needs_decision" with a question if you need something from the user.\n${more.id} request: ${clip(more.body ?? more.title, 1500)}`
   const follow = followUpFrom(session, prompt.trim())
   if (follow) {
     const { card, parent, queued } = follow

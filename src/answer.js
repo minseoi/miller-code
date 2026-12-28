@@ -17,6 +17,26 @@ async function sendFollowUp(screen, number, typed) {
   await press('\r')
 }
 
+// 대기·작업 중 카드에 요청을 보충한다. 훅이 번호를 보고 그 카드에 덧붙인다.
+async function sendMore(screen, number, typed) {
+  const text = clean(typed)
+  if (!text) throw new Error('보충할 내용을 적어 주세요')
+  const press = pressOn(screen)
+  await pasteOn(press)(`${number} 보충: ${text}`)
+  await press('\r')
+}
+
+// 작업을 취소한다. 지금 하던 일이면 Esc로 끊고, Claude가 다시 손대지 않게 알린다.
+async function sendCancel(screen, number, interrupt) {
+  const press = pressOn(screen)
+  if (interrupt) {
+    await press('\x1b')
+    await sleep(500)
+  }
+  await pasteOn(press)(`${number} 작업 취소`)
+  await press('\r')
+}
+
 async function sendAnswer(screen, number, questions, picks, typed) {
   const texts = typed.map(clean)
   const press = pressOn(screen)
@@ -76,4 +96,4 @@ function checkAnswer(questions, picks, texts) {
   return { picks, texts: questions.map((_, i) => texts[i] ?? '') }
 }
 
-module.exports = { sendAnswer, sendFollowUp, checkAnswer }
+module.exports = { sendAnswer, sendFollowUp, sendMore, sendCancel, checkAnswer }

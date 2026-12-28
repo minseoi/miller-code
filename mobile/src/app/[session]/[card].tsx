@@ -1,4 +1,4 @@
-// 카드 상세: 결정에 답하기, 추가 작업 보내기, 읽음 표시. 상태는 Claude만 바꾼다.
+// 카드 상세: 결정에 답하기, 추가 작업·요청 보충 보내기, 작업 취소, 읽음 표시. 상태는 Claude만 바꾼다.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
@@ -13,6 +13,7 @@ export default function CardDetail() {
   const router = useRouter()
   const { data, reload } = useRemote<Card[]>(host, 'board:load', space, session)
   const [error, setError] = useState('')
+  const [cancelling, setCancelling] = useState(false)
   const card = data?.find((c) => c.id === id)
   if (!card) return <Stack.Screen options={{ title: '' }} />
 
@@ -35,6 +36,7 @@ export default function CardDetail() {
 
       {!!card.parent && <Section title="이어 받은 작업"><CardLinks ids={[card.parent]} cards={data!} onOpen={open} /></Section>}
       {!!card.body && <Section title="요청 내용"><Text style={styles.text} selectable>{card.body}</Text></Section>}
+      {!!card.additions?.length && <Section title="보충한 내용">{card.additions.map((a, i) => <Text key={i} style={styles.text} selectable>{a}</Text>)}</Section>}
       {deciding && (
         <Section title="결정할 것">
           <AnswerForm key={card.question} questions={questions} onSend={(picks, texts) => call(host, 'board:answer', space, session, card.id, picks, texts)} />
@@ -51,8 +53,27 @@ export default function CardDetail() {
       {!!card.followUps?.length && <Section title="이어진 작업"><CardLinks ids={card.followUps} cards={data!} onOpen={open} /></Section>}
       {card.status === 'done' && (
         <Section title="추가 작업">
-          <FollowUpForm key={card.id} onSend={(text) => call(host, 'board:follow-up', space, session, card.id, text).then(reload)} />
+          <FollowUpForm key={card.id} placeholder="이 작업에 이어서 할 일" label="추가 작업" onSend={(text) => call(host, 'board:follow-up', space, session, card.id, text).then(reload)} />
         </Section>
+      )}
+      {(card.status === 'waiting' || card.status === 'working') && (
+        <Section title="요청 보충">
+          <FollowUpForm key={card.id} placeholder="이 작업에 더할 내용" label="보충하기" onSend={(text) => call(host, 'board:add-request', space, session, card.id, text).then(reload)} />
+        </Section>
+      )}
+      {card.status !== 'done' && (
+        <Pressable
+          style={[styles.cancel, cancelling && { opacity: 0.5 }]}
+          disabled={cancelling}
+          onPress={() => {
+            // 웹앱에서는 Alert가 안 뜬다. confirm으로 묻는다.
+            if (!globalThis.confirm?.(`${cardNumber(card)} 작업을 취소하고 카드를 지울까요?`)) return
+            setCancelling(true)
+            call(host, 'board:cancel', space, session, card.id).then(() => router.back(), (err: Error) => { setCancelling(false); setError(err.message) })
+          }}
+        >
+          <Text style={styles.cancelText}>{cancelling ? '취소하는 중…' : '작업 취소'}</Text>
+        </Pressable>
       )}
       {card.status === 'done' && !card.read && (
         <Pressable style={styles.primary} onPress={() => run(call(host, 'board:read', space, session, card.id).then(() => router.back()))}>
@@ -89,8 +110,8 @@ function CardLinks({ ids, cards, onOpen }: { ids: string[]; cards: Card[]; onOpe
   )
 }
 
-// 완료 카드에 이어서 할 일을 보낸다. 훅이 원래 카드와 이어진 새 카드를 만든다.
-function FollowUpForm({ onSend }: { onSend: (text: string) => Promise<unknown> }) {
+// 카드에 이어서 보내는 글: 완료 카드의 추가 작업(훅이 이어진 새 카드를 만든다), 진행 중 카드의 요청 보충(그 카드에 덧붙인다).
+function FollowUpForm({ placeholder, label, onSend }: { placeholder: string; label: string; onSend: (text: string) => Promise<unknown> }) {
   const styles = useStyles(makeStyles)
   const color = useStyles((c) => c)
   const [text, setText] = useState('')
@@ -107,14 +128,14 @@ function FollowUpForm({ onSend }: { onSend: (text: string) => Promise<unknown> }
         style={styles.input}
         value={text}
         onChangeText={setText}
-        placeholder="이 작업에 이어서 할 일"
+        placeholder={placeholder}
         placeholderTextColor={color.muted}
         multiline
         editable={!sending}
       />
       {!!error && <Text style={styles.error}>{error}</Text>}
       <Pressable style={[styles.primary, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim() || sending} onPress={send}>
-        <Text style={styles.primaryText}>{sending ? '보내는 중…' : '추가 작업'}</Text>
+        <Text style={styles.primaryText}>{sending ? '보내는 중…' : label}</Text>
       </Pressable>
     </View>
   )
@@ -191,5 +212,7 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   input: { minHeight: 44, padding: 10, fontSize: 15, color: color.text, borderRadius: 8, borderWidth: 1, borderColor: color.line, backgroundColor: color.bar },
   primary: { alignItems: 'center', padding: 13, borderRadius: 8, backgroundColor: color.accent },
   primaryText: { fontSize: 15, fontWeight: '600', color: color.onAccent },
+  cancel: { alignItems: 'center', padding: 13, borderRadius: 8, borderWidth: 1, borderColor: color.error, marginTop: 8 },
+  cancelText: { fontSize: 15, fontWeight: '600', color: color.error },
   error: { color: color.error },
 })

@@ -208,3 +208,25 @@ test('open_web_tab은 Miller Code가 집어 갈 웹 탭 요청 파일을 남긴�
   assert.equal(call({ url: 'file:///etc/passwd' }).isError, true)
   assert.equal(fs.readdirSync(dir).length, 1)
 })
+
+test('작업 취소는 카드를 지우고, 보충은 그 카드에 덧붙인다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  const hook = (prompt) => {
+    const out = spawnSync(process.execPath, [path.join(__dirname, '../plugin/hook.js')], { input: `${JSON.stringify({ session_id: 's1', hook_event_name: 'UserPromptSubmit', prompt })}\n`, encoding: 'utf8', env: { ...process.env, MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: 't1', MILLER_CODE_EPICS: '' } })
+    assert.equal(out.status, 0, out.stderr)
+    return JSON.parse(out.stdout).hookSpecificOutput.additionalContext
+  }
+  const ids = () => readCards(dir, 's1').map((c) => c.id)
+  hook('하나')
+  hook('둘')
+  assert.match(hook('#2 보충: 이것도'), /adds to the request of card c2/)
+  assert.deepStrictEqual(readCards(dir, 's1')[1].additions, ['이것도'])
+  assert.deepStrictEqual(ids(), ['c1', 'c2'])
+  assert.match(hook('#2 작업 취소'), /cancelled card c2/)
+  assert.deepStrictEqual(ids(), ['c1'])
+  // 끝난 카드에 보낸 보충은 이어진 새 카드가 된다
+  changeCards(dir, 's1', (cards) => { cards[0].status = 'done' })
+  assert.match(hook('#1 보충: 더'), /follow-up to finished card c1/)
+  assert.deepStrictEqual(readCards(dir, 's1')[0].followUps, ['c2'])
+})

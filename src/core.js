@@ -13,7 +13,7 @@ const git = require('./git')
 const { readNames, writeName, titleOf } = require('./names')
 const { startHost } = require('./pty-client')
 const { listSessions, findSession, liveSessions, sessionStartedIn } = require('./sessions')
-const { sendAnswer, sendFollowUp, checkAnswer } = require('./answer')
+const { sendAnswer, sendFollowUp, sendMore, sendCancel, checkAnswer } = require('./answer')
 const { createScreens, createSizes } = require('./screens')
 const { saveTabs, loadTabs } = require('./tabs')
 const { trash } = require('./trash')
@@ -388,6 +388,33 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     await sendFollowUp({ press: async (keys) => { hostSend('write', { id, data: keys }); await screens.settle(id) } }, cardNumber(card), text)
   }
 
+  // 대기·작업 중 카드에 요청을 보충한다(훅이 그 카드에 덧붙인다).
+  async function addRequest(_dir, session, cardId, text) {
+    const card = readCards(boardsDir, session).find((c) => c.id === cardId)
+    if (!card || card.status === 'done') throw new Error('진행 중인 카드가 아닙니다')
+    if (typeof text !== 'string') throw new Error('잘못된 내용입니다')
+    const id = terminalOf(session)
+    if (id === undefined) throw new Error('이 대화가 탭에 열려 있지 않아 보낼 수 없습니다.')
+    await screens.settle(id)
+    await sendMore({ press: async (keys) => { hostSend('write', { id, data: keys }); await screens.settle(id) } }, cardNumber(card), text)
+  }
+
+  // 작업을 취소하고 카드를 지운다. Claude가 돌고 있으면 하던 일을 끊고 취소를 알린다.
+  async function cancelCard(_dir, session, cardId) {
+    const card = readCards(boardsDir, session).find((c) => c.id === cardId)
+    if (!card) return
+    if (card.status === 'done') throw new Error('끝난 카드는 취소할 수 없습니다')
+    changeCards(boardsDir, session, (cards) => {
+      const at = cards.findIndex((c) => c.id === cardId)
+      if (at >= 0) cards.splice(at, 1)
+      for (const c of cards) if (c.followUps) c.followUps = c.followUps.filter((f) => f !== cardId)
+    })
+    const id = terminalOf(session)
+    if (id === undefined) return // Claude가 꺼져 있으면 카드만 지운다
+    await screens.settle(id)
+    await sendCancel({ press: async (keys) => { hostSend('write', { id, data: keys }); await screens.settle(id) } }, cardNumber(card), card.status !== 'waiting')
+  }
+
   // ── 시스템 ──
   let lastCpu = { idle: 0, total: 0 }
   function usage() {
@@ -436,6 +463,8 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     }),
     'board:answer': answer,
     'board:follow-up': followUp,
+    'board:add-request': addRequest,
+    'board:cancel': cancelCard,
 
     // ── 파일 ──
     'files:list': (dir, dirs) => (dir ? listDirs(dir, Array.isArray(dirs) ? dirs : ['']) : {}),
