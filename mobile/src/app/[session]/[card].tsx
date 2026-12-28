@@ -194,7 +194,7 @@ function AnswerForm({ questions, onSend }: { questions: Question[]; onSend: (pic
         </View>
       ))}
       {!!error && <Text style={styles.error}>{error}</Text>}
-      {(!instant || texts[0].trim()) && (
+      {(!instant || !!texts[0].trim()) && (
         <Pressable style={[styles.primary, !complete && { opacity: 0.4 }]} disabled={!complete || state === 'sending'} onPress={() => send()}>
           <Text style={styles.primaryText}>{state === 'sending' ? '보내는 중…' : '답 보내기'}</Text>
         </Pressable>
