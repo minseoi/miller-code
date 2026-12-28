@@ -23,6 +23,9 @@ export default function SessionScreen() {
   // 방금 만든 세션은 터미널 번호(terminal)로 열고, 세션 ID는 'new'로 둔다.
   // Claude가 첫 메시지를 받아 세션 ID가 생기면 주소를 그 ID로 바꿔 보드도 보이게 한다.
   const pending = session === 'new'
+  // 보드와 터미널은 한 번 열면 계속 붙여 두고 숨기기만 한다. 오갈 때마다 다시 붙고 다시 받지 않게.
+  const [terminalOpened, setTerminalOpened] = useState(terminal)
+  if (terminal && !terminalOpened) setTerminalOpened(true)
   useEffect(() => {
     if (!pending || started === undefined) return
     const check = () => call<State>(host, 'sessions:list', space).then((s) => {
@@ -36,11 +39,16 @@ export default function SessionScreen() {
     <>
       <Stack.Screen options={{ title: title ?? '세션' }} />
       <View style={styles.body}>
-        {terminal
-          // 번호로 연 터미널은 세션 ID가 생겨도 다시 붙지 않도록 번호로만 계속 본다.
-          ? (started !== undefined ? <TerminalPane host={host} space={space} terminal={Number(started)} /> : <TerminalPane host={host} space={space} session={session} />)
-          : pending ? <Text style={[styles.muted, { padding: 24, textAlign: 'center' }]}>터미널에서 첫 메시지를 보내면 보드가 생깁니다.</Text>
+        <View style={[styles.pane, terminal && styles.hidden]}>
+          {pending ? <Text style={[styles.muted, { padding: 24, textAlign: 'center' }]}>터미널에서 첫 메시지를 보내면 보드가 생깁니다.</Text>
             : <Board host={host} space={space} session={session} />}
+        </View>
+        {terminalOpened && (
+          <View style={[styles.pane, !terminal && styles.hidden]}>
+            {/* 번호로 연 터미널은 세션 ID가 생겨도 다시 붙지 않도록 번호로만 계속 본다. */}
+            {started !== undefined ? <TerminalPane host={host} space={space} terminal={Number(started)} /> : <TerminalPane host={host} space={space} session={session} />}
+          </View>
+        )}
       </View>
       <TabBar tabs={MODES} value={terminal ? 'terminal' : 'board'} onChange={(value) => router.setParams({ mode: value })} />
     </>
@@ -109,6 +117,8 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   add: { height: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 8, backgroundColor: color.accent },
   addText: { fontSize: 15, fontWeight: '600', color: color.onAccent },
   body: { flex: 1 },
+  pane: { flex: 1 },
+  hidden: { display: 'none' },
   search: { height: 38, marginBottom: 4, paddingHorizontal: 10, fontSize: 15, color: color.text, backgroundColor: color.bar, borderWidth: 1, borderColor: color.line, borderRadius: 8 },
   heading: { marginTop: 14, marginBottom: 2, fontSize: 14, fontWeight: '600', color: color.text },
   count: { fontWeight: '400', color: color.muted },
