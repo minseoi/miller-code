@@ -1,5 +1,6 @@
 // 작업 공간의 Git: 변경(넣기·빼기·되돌리기·커밋·동기화·브랜치)과 커밋 목록.
-import { useState } from 'react'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useEffect, useState } from 'react'
 import { FlatList, Pressable, SectionList, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 import { COMMITS_STEP, stagePaths } from '../../../shared/git'
 import { type ChangedFile, type Commit, type GitFile, type GitState, call, useRemote } from '../remote'
@@ -146,10 +147,26 @@ export function Changes({ host, space }: { host: string; space: string }) {
   )
 }
 
+// '모든 브랜치'는 한 번 켜면 다시 열어도 켜진 채로 둔다(데스크톱의 graphAll과 같은 뜻).
+const GRAPH_ALL_KEY = 'graphAll'
+let graphAll = false
+const graphAllLoaded = AsyncStorage.getItem(GRAPH_ALL_KEY).then((v) => { graphAll = v === '1' }, () => {})
+
+function useGraphAll() {
+  const [all, setAll] = useState(graphAll)
+  useEffect(() => { graphAllLoaded.then(() => setAll(graphAll)) }, [])
+  const change = (on: boolean) => {
+    graphAll = on
+    setAll(on)
+    AsyncStorage.setItem(GRAPH_ALL_KEY, on ? '1' : '0').catch(() => {})
+  }
+  return [all, change] as const
+}
+
 export function Graph({ host, space }: { host: string; space: string }) {
   const styles = useStyles(makeStyles)
   const [limit, setLimit] = useState(COMMITS_STEP)
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useGraphAll()
   const { state, loaded, error } = useGit(host, space, limit, all)
   const [open, setOpen] = useState<string | null>(null)
   if (loaded && state === null) return <Text style={styles.notice}>Git 저장소가 아닙니다</Text>
