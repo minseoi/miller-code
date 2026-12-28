@@ -106,8 +106,10 @@ function claudeAccounts(dataDir) {
     writeSecret(fileOf(now.id), JSON.stringify({ id: now.id, account: now.account, credentials: now.credentials.value, savedAt: Date.now() }))
     return now.id
   }
+  // 지금 로그인한 계정은 따로 넣지 않아도 목록에 있다(볼 때마다 최신 로그인 정보로 저장한다).
   const list = () => {
     const now = current()
+    if (now.id && now.credentials) { try { store() } catch {} }
     const profiles = saved().map((p) => ({ id: p.id, ...accountOf(p.account), plan: planOf(p.credentials.claudeAiOauth, p.account), current: p.id === now.id }))
     return { accounts: profiles, currentSaved: profiles.some((p) => p.current), loggedIn: !!(now.id && now.credentials) }
   }
@@ -118,7 +120,7 @@ function claudeAccounts(dataDir) {
     const creds = readJson(path.join(login.dir, '.credentials.json'))
     const account = readJson(path.join(login.dir, '.claude.json'))?.oauthAccount
     const id = idOf(account)
-    if (!creds?.claudeAiOauth?.accessToken || !id) throw new Error(process.platform === 'darwin' ? '맥에서는 아직 여기서 계정을 추가할 수 없습니다. Claude에서 /login 한 뒤 "지금 계정도 목록에 넣기"를 눌러 주세요.' : '로그인 정보를 찾지 못했습니다')
+    if (!creds?.claudeAiOauth?.accessToken || !id) throw new Error(process.platform === 'darwin' ? '맥에서는 아직 여기서 계정을 등록할 수 없습니다. Claude에서 /login 하면 그 계정이 목록에 저절로 들어갑니다.' : '로그인 정보를 찾지 못했습니다')
     writeSecret(fileOf(id), JSON.stringify({ id, account, credentials: creds, savedAt: Date.now() }))
   }
   const drop = (id) => {

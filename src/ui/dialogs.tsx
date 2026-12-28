@@ -238,16 +238,11 @@ function ClaudeAccountView({ visible }: { visible: boolean }) {
     return () => { live = false }
   }, [visible])
   if (!info) return <p className="muted">읽는 중…</p>
-  const { account, usage, error } = info
+  const { usage, error } = info
   return (
     <div className="claude-account">
-      {account && (
-        <dl>
-          <dt>계정</dt><dd>{account.email ?? account.name}</dd>
-          {account.plan && <><dt>요금제</dt><dd>{account.plan}</dd></>}
-          {account.organization && <><dt>조직</dt><dd>{account.organization}</dd></>}
-        </dl>
-      )}
+      <AccountSwitcher visible={visible} onChanged={() => api.claudeAccount().then(setInfo, () => {})} />
+      {usage && <h3>남은 사용 한도</h3>}
       {usage && LIMIT_NAMES.map(([key, label]) => {
         const limit = usage[key]
         if (!limit) return null
@@ -260,7 +255,6 @@ function ClaudeAccountView({ visible }: { visible: boolean }) {
         )
       })}
       {error && <p className="muted">{error}</p>}
-      <AccountSwitcher visible={visible} onChanged={() => api.claudeAccount().then(setInfo, () => {})} />
     </div>
   )
 }
@@ -270,7 +264,7 @@ function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: 
   const [list, setList] = useState<ClaudeAccounts | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [login, setLogin] = useState<ClaudeLogin | null>(null) // 진행 중인 계정 추가
+  const [login, setLogin] = useState<ClaudeLogin | null>(null) // 진행 중인 계정 등록
   const [code, setCode] = useState('')
   useEffect(() => {
     if (!visible) return
@@ -319,34 +313,32 @@ function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: 
   if (!list) return error ? <p className="muted">{error}</p> : null
   return (
     <div className="claude-accounts">
-      <h3>바꿔 쓸 계정</h3>
-      <ul>
+      <h3>이 컴퓨터의 Claude 계정</h3>
+      <ul role="radiogroup" aria-label="Claude 계정">
         {list.accounts.map((a) => (
           <li key={a.id}>
-            <span className="name">{a.email ?? a.name}{a.plan && <small> · {a.plan}</small>}</span>
-            {a.current
-              ? <span className="current">사용 중</span>
-              : <>
-                  <button type="button" disabled={!!busy} onClick={() => run('use', a.id)}>{busy === 'use' + a.id ? '바꾸는 중…' : '바꾸기'}</button>
-                  <button type="button" disabled={!!busy} onClick={() => run('remove', a.id)}>지우기</button>
-                </>}
+            <label>
+              <input type="radio" name="claude-account" checked={a.current} disabled={!!busy} onChange={() => run('use', a.id)} />
+              <span className="name">{a.email ?? a.name}{a.plan && <small> · {a.plan}</small>}</span>
+            </label>
+            {busy === 'use' + a.id && <small className="muted">바꾸는 중…</small>}
+            {!a.current && <button type="button" className="link" disabled={!!busy} onClick={() => run('remove', a.id)}>지우기</button>}
           </li>
         ))}
-        {!list.accounts.length && <li className="muted">아직 넣은 계정이 없습니다. 계정 추가로 넣으세요</li>}
+        {!list.accounts.length && <li className="muted">등록한 계정이 없습니다</li>}
       </ul>
       {login ? (
         <div className="claude-login">
           <p>{LOGIN_STEPS} <a href={login.url} target="_blank" rel="noreferrer">로그인 페이지 다시 열기</a></p>
           <div className="claude-login-code">
             <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="코드" autoFocus onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (code.trim()) finishLogin() } }} />
-            <button type="button" className="primary" disabled={!code.trim() || !!busy} onClick={finishLogin}>{busy === 'login-code' ? '확인하는 중…' : '추가'}</button>
+            <button type="button" className="primary" disabled={!code.trim() || !!busy} onClick={finishLogin}>{busy === 'login-code' ? '확인하는 중…' : '등록'}</button>
             <button type="button" disabled={busy === 'login-code'} onClick={cancelLogin}>취소</button>
           </div>
         </div>
       ) : (
         <div className="claude-accounts-actions">
-          <button type="button" disabled={!!busy} onClick={startLogin}>{busy === 'login' ? '여는 중…' : '계정 추가'}</button>
-          {list.loggedIn && !list.currentSaved && <button type="button" disabled={!!busy} onClick={() => run('save')}>지금 계정도 목록에 넣기</button>}
+          <button type="button" disabled={!!busy} onClick={startLogin}>{busy === 'login' ? '여는 중…' : '＋ 계정 등록'}</button>
         </div>
       )}
       <small className="muted">{SWITCH_NOTE}</small>
