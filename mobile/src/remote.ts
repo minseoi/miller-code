@@ -5,7 +5,7 @@
 //   'demo:'                              개발 서버에서만 있는 가짜 호스트(demo.ts). 릴리스 빌드에는 없다
 // 각 호스트는 공유한 작업 공간만 보여 준다.
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState, Platform } from 'react-native'
 import nacl from 'tweetnacl'
 import type { Epic, Session } from '../../shared/board'
@@ -119,6 +119,8 @@ export async function pairHost(code: string) {
 
 // ── 연결 ──
 
+const HELLO_TIMEOUT = 10000
+
 class Connection {
   channel: Channel | null = null
   connected = false
@@ -201,7 +203,11 @@ class Connection {
     channel.onmessage = (text) => this.receive(text)
     channel.onclose = () => { if (channel === this.channel) { this.channel = null; this.dropped(attempt, '') } }
     try {
-      const hello = await this.send<{ protocol: number; name: string }>('hello')
+      // 열렸는데 인사에 답이 없으면(릴레이가 반쯤 끊긴 경우) 기다리지 않고 다시 붙는다.
+      const hello = await Promise.race([
+        this.send<{ protocol: number; name: string }>('hello'),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('컴퓨터가 응답하지 않습니다')), HELLO_TIMEOUT)),
+      ])
       if (hello.protocol !== PROTOCOL) throw new Error('이 컴퓨터의 Miller Code와 버전이 맞지 않습니다. 둘 다 최신으로 업데이트하세요.')
       this.name = hello.name
       this.via = via
@@ -332,25 +338,41 @@ export function useConnection(host: string) {
 }
 export const useConnected = (host: string) => useConnection(host).connected
 
-// 연결될 때, 호스트가 바뀌었다고 알릴 때, 그리고 5초마다 다시 읽는다.
+// 연결될 때, 호스트가 바뀌었다고 알릴 때 다시 읽는다(아래 useEffect 참고).
 // 받은 값을 요청별로 기억해 둔다. 같은 요청을 쓰는 화면을 새로 열면(보드 → 카드, 돌아가기) 기억한 값으로 바로 그리고 뒤에서 새로 받는다.
 const remembered = new Map<string, unknown>()
 // 화면이 이미 받아 둔 값. 다른 화면이 같은 것을 다시 묻지 않고 바로 쓸 때.
 export const rememberedValue = <T>(host: string, method: string, ...params: unknown[]) => remembered.get(JSON.stringify([host, method, params])) as T | undefined
 
+const SLOW_ANSWER = 8000
+const RETRY_AFTER = 5000
 export function useRemote<T>(host: string, method: string, ...params: unknown[]) {
   const key = JSON.stringify([host, method, params])
   const [data, setData] = useState<T | null>(() => (remembered.get(key) as T | undefined) ?? null)
   const [error, setError] = useState('')
-  const load = useCallback(() => {
-    if (!connection(host).connected) return
-    call<T>(host, method, ...params).then((value) => { remembered.set(key, value); setData(value); setError('') }, (err: Error) => { if (connection(host).connected) setError(err.message) }) // 끊겨서 실패한 것은 연결 상태로 보인다
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const load = useCallback(function run() {
+    const conn = connection(host)
+    if (!conn.connected) return
+    clearTimeout(retry.current)
+    let settled = false
+    // 연결이 소리 없이 죽으면 '연결됨'인 채로 답이 오지 않아 화면이 '불러오는 중'에 멈춘다.
+    // 답이 늦으면 연결을 확인한다: 죽었으면 끊고 다시 붙고, 다시 붙으면 이 화면이 다시 읽는다.
+    const slow = setTimeout(() => { if (!settled) conn.wake() }, SLOW_ANSWER)
+    call<T>(host, method, ...params).then((value) => {
+      remembered.set(key, value); setData(value); setError('')
+    }, (err: Error) => {
+      if (!connection(host).connected) return // 끊겨서 실패한 것은 연결 상태로 보이고, 다시 붙으면 읽는다
+      setError(err.message)
+      retry.current = setTimeout(run, RETRY_AFTER) // 바뀜 알림이 없어도 조금 뒤에 다시 받아 본다
+    }).finally(() => { settled = true; clearTimeout(slow) })
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   // 주기적으로 묻지 않는다. 다시 읽는 때: 화면에 들어올 때, 호스트가 바뀌었다고 알릴 때(카드·요청·터미널),
   // 다시 연결됐을 때, 앱으로 돌아왔을 때, 당겨서 새로고침할 때.
   useEffect(() => {
     load()
-    return subscribe(host, load)
+    const off = subscribe(host, load)
+    return () => { off(); clearTimeout(retry.current) }
   }, [load, host])
   return { data, error, reload: load }
 }
