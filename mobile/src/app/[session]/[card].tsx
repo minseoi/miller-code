@@ -40,9 +40,19 @@ export default function CardDetail() {
       {!!error && <Text style={styles.error}>{error}</Text>}
 
       {!!card.parent && <Section title="이어 받은 작업"><CardLinks ids={[card.parent]} cards={data!} onOpen={open} /></Section>}
-      {!!card.body && <Section title="요청 내용"><Text style={styles.text} selectable>{card.body}</Text></Section>}
+      {/* 나중에 보충한 내용은 원래 요청 아래에 이어 붙여 하나의 요청으로 보인다 */}
+      {(!!card.body || !!card.additions?.length) && (
+        <Section title="요청 내용">
+          {!!card.body && <Text style={styles.text} selectable>{card.body}</Text>}
+          {card.additions?.map((a, i) => (
+            <View key={i} style={[styles.addition, !card.body && i === 0 && { borderTopWidth: 0, paddingTop: 0, marginTop: 0 }]}>
+              <Text style={styles.additionLabel}>보충</Text>
+              <Text style={styles.text} selectable>{a}</Text>
+            </View>
+          ))}
+        </Section>
+      )}
       {!!card.plan && card.status !== 'done' && <Section title="작업 계획"><Text style={styles.text} selectable>{card.plan}</Text></Section>}
-      {!!card.additions?.length && <Section title="보충한 내용">{card.additions.map((a, i) => <Text key={i} style={styles.text} selectable>{a}</Text>)}</Section>}
       {!!card.context && (card.status === 'needs_decision' || !!card.question) && <Section title="결정에 필요한 정보"><Markdown text={card.context} /></Section>}
       {deciding && (
         <Section title="결정할 것">
@@ -217,6 +227,8 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   heading: { fontSize: 16, fontWeight: '700', color: color.text, lineHeight: 22 },
   box: { gap: 8, padding: 14, borderRadius: 16, backgroundColor: color.card },
   text: { fontSize: 15.5, lineHeight: 23, color: color.text },
+  addition: { marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
+  additionLabel: { marginBottom: 2, fontSize: 12, fontWeight: '600', color: color.muted },
   muted: { fontSize: 14, color: color.muted },
   option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 13, paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', backgroundColor: color.fill },
   detail: { marginTop: 3, fontSize: 13, lineHeight: 18, color: color.muted },

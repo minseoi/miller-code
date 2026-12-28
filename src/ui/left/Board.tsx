@@ -155,9 +155,17 @@ function Detail({ card, open, session, onRead, onClose, onOpen, cards }: {
           </div>
           <hr />
           <div id="detail-body">
-            {card.body && <><h2>요청 내용</h2><p className="request">{card.body}</p></>}
+            {/* 나중에 보충한 내용은 원래 요청 아래에 이어 붙여 하나의 요청으로 보인다 */}
+            {(card.body || !!card.additions?.length) && (
+              <>
+                <h2>요청 내용</h2>
+                <div className="request">
+                  {card.body && <p>{card.body}</p>}
+                  {card.additions?.map((a, i) => <p key={i} className="addition"><span className="addition-label">보충</span>{a}</p>)}
+                </div>
+              </>
+            )}
             {card.plan && card.status !== 'done' && <><h2>작업 계획</h2><p className="request">{card.plan}</p></>}
-            {!!card.additions?.length && <><h2>보충한 내용</h2>{card.additions.map((a, i) => <p key={i} className="request">{a}</p>)}</>}
             {card.question && (
               <>
                 <h2>결정할 것</h2>
