@@ -358,8 +358,12 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     return terminalOf(session) ?? createTerminal(dir, { command: claudeCommand(), resume: session, kind: 'Claude' }, client)
   }
 
-  function closeSession(_dir, session) {
-    for (const [id, s] of currentSessions()) if (s.id === session) hostSend('kill', { id })
+  // 터미널이 실제로 끝날 때까지(최대 3초) 기다린 뒤 돌아온다. 바로 돌아오면 휴대폰이 목록을 다시 읽을 때
+  // 아직 살아 있는 세션이 그대로 보여 닫기가 안 된 것처럼 보인다.
+  async function closeSession(_dir, session) {
+    const ids = [...currentSessions()].filter(([, s]) => s.id === session).map(([id]) => id)
+    for (const id of ids) hostSend('kill', { id })
+    for (let waited = 0; waited < 3000 && ids.some((id) => terminals.has(id)); waited += 100) await new Promise((r) => setTimeout(r, 100))
   }
 
   // 결정 필요 카드에 답한다. 그 세션이 돌고 있는 터미널의 화면을 읽어 선택창에 누른다.
