@@ -1,6 +1,7 @@
 // 화면 가운데에 뜨는 메뉴와 입력 창. 시스템 창(Alert·confirm) 대신 직접 그린다.
-import { useEffect, useState } from 'react'
-import { Keyboard, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useState } from 'react'
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useKeyboardCover } from './keyboard'
 import { type Colors, useStyles } from '../theme'
 
 // 창이 사라지는 동안(fade) 내용이 먼저 비면 빈 틀만 잠깐 보인다. 닫히는 동안은 마지막 내용을 그대로 그린다.
@@ -128,27 +129,6 @@ function PromptBody({ request, onClose }: { request: PromptRequest; onClose: () 
       </Pressable>
     </Pressable>
   )
-}
-
-// 키보드가 화면 아래를 가리는 높이. 입력 창을 그 위로 올리는 데 쓴다.
-// 웹(iOS Safari)은 키보드가 떠도 화면 크기가 그대로라 visualViewport로 보이는 영역을 잰다.
-function useKeyboardCover() {
-  const [cover, setCover] = useState(0)
-  useEffect(() => {
-    if (Platform.OS === 'web') {
-      const view = typeof window !== 'undefined' ? window.visualViewport : null
-      if (!view) return
-      const check = () => setCover(Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop)))
-      check()
-      view.addEventListener('resize', check)
-      view.addEventListener('scroll', check)
-      return () => { view.removeEventListener('resize', check); view.removeEventListener('scroll', check) }
-    }
-    const show = Keyboard.addListener('keyboardDidShow', (e) => setCover(e.endCoordinates.height))
-    const hide = Keyboard.addListener('keyboardDidHide', () => setCover(0))
-    return () => { show.remove(); hide.remove() }
-  }, [])
-  return cover
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
