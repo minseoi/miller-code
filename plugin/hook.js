@@ -66,7 +66,26 @@ function handle(input) {
       })
       return null
     }
+    case 'PermissionRequest': {
+      // Claude가 도구를 쓰려고 승인을 기다린다. 터미널의 승인창은 그대로 두고, 카드를 결정 필요로 올려
+      // 휴대폰·보드에서도 답할 수 있게 한다(답은 core가 승인창에 번호를 눌러 넣는다).
+      const ask = permissionAsk(input)
+      changeCards(dir, session, (cards) => {
+        const last = (status) => cards.findLast((c) => c.status === status)
+        const card = last('working') ?? last('needs_decision') ?? last('waiting') ?? addCard(cards, { title: titleFrom(ask.question), body: '' })
+        toTop(cards, card)
+        Object.assign(card, { status: 'needs_decision', ...ask })
+        delete card.questions
+        delete card.answer
+      })
+      return null
+    }
     case 'PostToolUse': {
+      // 도구가 돌았으면 그 도구의 승인은 끝났다(터미널에서 직접 허용했어도).
+      if (input.tool_name !== 'AskUserQuestion') {
+        answerCard(session, '허용', (pending) => pending.find((c) => c.permission))
+        return null
+      }
       const answers = input.tool_response?.answers ?? input.tool_input?.answers ?? {}
       const question = (input.tool_input?.questions ?? []).map((q) => q.question).join('\n')
       answerCard(session, Object.values(answers).flat().join(', '), (pending) => pending.findLast((c) => c.question === question) ?? pending.at(-1))
@@ -74,6 +93,8 @@ function handle(input) {
     }
     case 'Stop': {
       // stop_hook_active: 이미 한 번 돌려보낸 뒤다. 계속 막으면 끝나지 않으니 한 번만 묻는다.
+      // 승인을 기다리던 카드가 남은 채 턴이 끝났으면 거부된 것이다.
+      while (answerCard(session, '거부', (pending) => pending.find((c) => c.permission)));
       const left = input.stop_hook_active || input.background_tasks?.length ? [] : open().filter((c) => c.status === 'working' || (c.status === 'waiting' && !c.parked))
       saveReply(session, input.last_assistant_message ?? '', left.map((c) => c.id))
       if (!left.length) return null
@@ -84,6 +105,32 @@ function handle(input) {
     }
   }
   return null
+}
+
+// 승인창을 결정 카드로 옮긴다. 무슨 도구로 무엇을 하려는지를 정보로 보인다.
+const TOOL_NAMES = { Bash: '명령 실행', Edit: '파일 수정', MultiEdit: '파일 수정', Write: '파일 쓰기', NotebookEdit: '노트북 수정', WebFetch: '웹 페이지 읽기', WebSearch: '웹 검색' }
+function permissionAsk(input) {
+  const tool = String(input.tool_name ?? '도구')
+  const args = input.tool_input ?? {}
+  const name = TOOL_NAMES[tool] ?? (tool.startsWith('mcp__') ? `${tool.split('__').slice(1).join(' › ')} 도구` : tool)
+  const fence = (text) => `\`\`\`\n${clip(String(text), 1500).replace(/```/g, 'ˋˋˋ')}\n\`\`\``
+  const detail = tool === 'Bash' ? [args.description && `**설명:** ${args.description}`, fence(args.command ?? '')]
+    : args.file_path ? [`**파일:** \`${args.file_path}\``, args.old_string !== undefined && `**바꿀 부분**\n${fence(args.old_string)}\n**새 내용**\n${fence(args.new_string ?? '')}`, args.content !== undefined && fence(args.content)]
+    : args.url ? [`**주소:** ${args.url}`, args.prompt && `**물을 것:** ${args.prompt}`]
+    : [fence(JSON.stringify(args, null, 2))]
+  const again = !!input.permission_suggestions?.length // 승인창에 '다시 묻지 않기'가 있을 때만
+  const options = ['허용', ...(again ? ['허용하고 다시 묻지 않기'] : []), '거부']
+  return {
+    permission: { tool },
+    question: `Claude가 ${name}을(를) 하려고 합니다. 허용할까요?`,
+    context: [`Claude가 작업 중에 **${tool}** 도구를 쓰려고 승인을 기다리고 있습니다. 답하기 전까지 작업이 멈춰 있습니다.`, ...detail.filter(Boolean)].join('\n\n'),
+    options,
+    details: [
+      '이번 한 번만 허용하고 작업을 이어 갑니다.',
+      ...(again ? ['허용하고, 이 세션에서 같은 종류의 요청은 다시 묻지 않습니다(터미널 승인창의 2번).'] : []),
+      '하지 않게 막습니다. 직접 입력칸에 쓰면 거부하고 그 내용을 Claude에게 대신 하라고 보냅니다.',
+    ],
+  }
 }
 
 // 대화 기록의 마지막 메시지가 사용자의 중단(Esc)이면 앞 턴은 응답 없이 끝났다. 턴이 도는 중이면 마지막은 도구 호출이나 결과다.
@@ -166,6 +213,7 @@ function answerCard(session, answer, pick) {
     toTop(cards, card)
     card.status = 'working'
     card.answer = answer
+    delete card.permission
     return card
   })
 }

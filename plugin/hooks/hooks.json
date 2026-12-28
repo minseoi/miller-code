@@ -36,7 +36,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "AskUserQuestion",
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
@@ -47,6 +47,17 @@
       }
     ],
     "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ELECTRON_RUN_AS_NODE=1 \"$MILLER_CODE_NODE\" \"${CLAUDE_PLUGIN_ROOT}/hook.js\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
       {
         "hooks": [
           {

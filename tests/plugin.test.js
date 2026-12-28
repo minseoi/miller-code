@@ -47,6 +47,20 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
   assert.equal(readCards(dir, 's1')[0].answer, 'B')
   assert.deepStrictEqual(status(), ['working'])
 
+  // 도구 승인창도 결정 필요가 된다. 도구가 돌면 허용, 승인을 기다린 채 턴이 끝나면 거부로 본다
+  hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'rm -rf build', description: '빌드 지우기' }, permission_suggestions: [{}] })
+  let pc = readCards(dir, 's1')[0]
+  assert.deepStrictEqual([pc.status, pc.permission, pc.options], ['needs_decision', { tool: 'Bash' }, ['허용', '허용하고 다시 묻지 않기', '거부']])
+  assert.match(pc.context, /rm -rf build/)
+  hook('PostToolUse', { tool_name: 'Bash' })
+  pc = readCards(dir, 's1')[0]
+  assert.deepStrictEqual([pc.status, pc.answer, pc.permission], ['working', '허용', undefined])
+  hook('PermissionRequest', { tool_name: 'Write', tool_input: { file_path: '/a.txt', content: 'x' } })
+  assert.deepStrictEqual(readCards(dir, 's1')[0].options, ['허용', '거부'])
+  hook('Stop', { stop_hook_active: true })
+  pc = readCards(dir, 's1')[0]
+  assert.deepStrictEqual([pc.status, pc.answer], ['working', '거부'])
+
   // 글로 물었을 때는 다음 메시지가 답이다. 새 카드를 만들지 않는다
   tool('update_card', { id: 'c1', status: 'needs_decision', question: '정말?', context: '배경' })
   assert.match(say('응'), /answer to card c1/)

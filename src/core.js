@@ -13,7 +13,7 @@ const git = require('./git')
 const { readNames, writeName, titleOf } = require('./names')
 const { startHost } = require('./pty-client')
 const { listSessions, findSession, liveSessions, sessionStartedIn } = require('./sessions')
-const { sendAnswer, sendFollowUp, sendTask, sendMore, sendCancel, checkAnswer } = require('./answer')
+const { sendPermission, sendAnswer, sendFollowUp, sendTask, sendMore, sendCancel, checkAnswer } = require('./answer')
 const { createScreens, createSizes } = require('./screens')
 const { saveTabs, loadTabs } = require('./tabs')
 const { trash } = require('./trash')
@@ -375,6 +375,20 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     const id = terminalOf(session)
     if (id === undefined) throw new Error('이 대화가 탭에 열려 있지 않아 답을 보낼 수 없습니다.')
     await screens.settle(id)
+    if (card.permission) {
+      // 도구 승인창: 번호를 눌러 넣고 카드를 바로 작업 중으로 돌린다(훅도 도구가 돌면 같은 일을 한다).
+      const choice = card.options?.[checked.picks[0][0]] ?? ''
+      const text = checked.texts[0].trim()
+      if (!choice && !text) throw new Error('답을 골라 주세요')
+      await sendPermission({ lines: () => screens.lines(id), press: async (keys) => { hostSend('write', { id, data: keys }); await screens.settle(id) } }, choice, text)
+      changeCards(boardsDir, session, (cards) => {
+        const c = cards.find((x) => x.id === cardId)
+        if (!c?.permission) return
+        Object.assign(c, { status: 'working', answer: text ? `거부: ${text}` : choice })
+        delete c.permission
+      })
+      return
+    }
     await sendAnswer({
       lines: () => screens.lines(id),
       press: async (keys) => { hostSend('write', { id, data: keys }); await screens.settle(id) },

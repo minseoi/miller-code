@@ -97,6 +97,27 @@ async function sendAnswer(screen, number, questions, picks, typed) {
   }
 }
 
+// Claude의 도구 승인창에 답한다. 승인창은 '1. Yes / 2. Yes, and don't ask again… / N. No…' 모양이고 번호로 고른다.
+// 거부는 Esc(승인창의 No와 같다). 직접 쓴 글이 있으면 거부한 뒤 그 글을 메시지로 보낸다.
+async function sendPermission(screen, choice, typed) {
+  const text = clean(typed)
+  const press = pressOn(screen)
+  const row = (n) => screen.lines().find((r) => new RegExp(`^(❯\\s*)?${n}\\. Yes\\b`).test(r.trim()))
+  if (!row(1)) throw new Error('터미널에 승인창이 보이지 않습니다. 이미 답했거나 Claude가 다른 화면에 있습니다.')
+  if (text || choice === '거부') {
+    await press('\x1b')
+    if (!text) return
+    await sleep(500)
+    await pasteOn(press)(text)
+    return press('\r')
+  }
+  if (choice === '허용하고 다시 묻지 않기') {
+    if (!row(2)) throw new Error('승인창에 다시 묻지 않기가 없습니다. 터미널에서 직접 답해 주세요.')
+    return press('2')
+  }
+  return press('1')
+}
+
 // 기기가 보낸 답이 카드의 질문에 맞는지 확인한다. 질문은 기기가 보낸 것 대신 카드에 적힌 것을 쓴다.
 function checkAnswer(questions, picks, texts) {
   const valid = Array.isArray(picks) && Array.isArray(texts) && questions.every((q, i) => Array.isArray(picks[i])
@@ -105,4 +126,4 @@ function checkAnswer(questions, picks, texts) {
   return { picks, texts: questions.map((_, i) => texts[i] ?? '') }
 }
 
-module.exports = { sendAnswer, sendFollowUp, sendTask, sendMore, sendCancel, checkAnswer }
+module.exports = { sendPermission, sendAnswer, sendFollowUp, sendTask, sendMore, sendCancel, checkAnswer }

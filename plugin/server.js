@@ -81,7 +81,9 @@ function callTool(name, args) {
       card.details = (args.details ?? []).map(String)
       delete card.answer
       delete card.questions // 선택창으로 물었던 이전 질문
+      delete card.permission // 승인창으로 물었던 이전 질문
     }
+    if (args.status && args.status !== 'needs_decision') delete card.permission
     if (args.status === 'done') card.result = string(args.result, 'result')
     if (args.title) card.title = string(args.title, 'title')
     if (args.plan) card.plan = string(args.plan, 'plan')
