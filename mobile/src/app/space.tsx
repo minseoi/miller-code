@@ -145,7 +145,7 @@ function SessionRow({ session, host, space, onMenu }: { session: Session; host: 
           <Text style={styles.title} numberOfLines={2}>{session.title}</Text>
           <View style={styles.info}>
             {session.working > 0 && <Text style={styles.working}>{session.working}개 작업중...</Text>}
-            {session.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent }]}>결정 필요: {session.decisions}</Text>}
+            {session.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent, color: color.onAccent }]}>결정 필요: {session.decisions}</Text>}
             {session.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>완료된 작업: {session.unread}</Text>}
           </View>
         </Pressable>

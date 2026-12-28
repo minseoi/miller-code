@@ -7,7 +7,7 @@ import type { Git } from './useGit'
 
 const LANE = 12 // 그래프 한 칸의 너비
 const ROW = 26 // style.css의 .commit 높이와 같아야 선이 이어진다
-const LANE_COLORS = ['#e2a65a', '#7cc08a', '#6ea8e0', '#c58be0', '#e07f7f', '#62c2c0']
+const LANE_COLORS = ['#eda65a', '#7cc08a', '#6ea8e0', '#c58be0', '#e07f7f', '#62c2c0']
 const laneX = (lane: number) => lane * LANE + LANE / 2
 const laneColor = (lane: number) => LANE_COLORS[lane % LANE_COLORS.length]
 

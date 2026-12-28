@@ -33,4 +33,4 @@ export const cardMatches = (card: Card, query: string) =>
     .some((t) => t?.toLowerCase().includes(query))
 
 // 터미널은 앱 테마와 상관없이 늘 같은 색이다. 셸과 Claude가 어두운 배경을 기준으로 색을 고른다.
-export const TERMINAL_THEME = { background: '#16181b', foreground: '#d9dce1', cursor: '#e2a65a', selectionBackground: '#3d4652' }
+export const TERMINAL_THEME = { background: '#161412', foreground: '#e9e2d8', cursor: '#eda65a', selectionBackground: '#4a3f33' }

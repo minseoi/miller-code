@@ -91,7 +91,7 @@ function Board({ host, space, session }: { host: string; space: string; session:
         }
         renderSectionHeader={({ section }) => (
           <View style={styles.headingRow}>
-            <Text style={[styles.heading, { flex: 1 }, section.status === 'needs_decision' && { color: color.accent }]}>
+            <Text style={[styles.heading, { flex: 1 }, section.status === 'needs_decision' && { color: color.accentText }]}>
               {section.label} <Text style={styles.count}>{section.data.length}</Text>
             </Text>
             {section.status === 'done' && (
@@ -134,18 +134,18 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   tools: { flexDirection: 'row', gap: 8, marginBottom: 4 },
   add: { height: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 8, backgroundColor: color.accent },
   addText: { fontSize: 15, fontWeight: '600', color: color.onAccent },
-  body: { flex: 1 },
+  body: { flex: 1, backgroundColor: color.bar },
   pane: { flex: 1 },
   hidden: { display: 'none' },
-  search: { height: 38, marginBottom: 4, paddingHorizontal: 10, fontSize: 15, color: color.text, backgroundColor: color.bar, borderWidth: 1, borderColor: color.line, borderRadius: 8 },
+  search: { height: 38, marginBottom: 4, paddingHorizontal: 10, fontSize: 15, color: color.text, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: 8 },
   heading: { marginTop: 14, marginBottom: 2, fontSize: 14, fontWeight: '600', color: color.text },
   headingRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
   chipOn: { backgroundColor: color.raised },
   chipText: { fontSize: 12, color: color.muted },
   count: { fontWeight: '400', color: color.muted },
-  card: { padding: 12, gap: 4, borderRadius: 8, backgroundColor: color.raised },
-  unread: { borderWidth: 1, borderColor: color.done },
+  card: { padding: 14, gap: 4, borderRadius: 14, backgroundColor: color.card, boxShadow: '0 1px 2px rgba(60, 40, 20, 0.08)' },
+  unread: { borderWidth: 1, borderColor: color.doneLine, backgroundColor: color.doneSoft },
   title: { fontSize: 15, color: color.text },
   muted: { fontSize: 13, color: color.muted },
 })

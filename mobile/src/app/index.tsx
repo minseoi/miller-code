@@ -48,7 +48,7 @@ function HostSpaces({ host }: { host: string }) {
         <Link key={item.path} href={{ pathname: '/space', params: { host, path: item.path, name: item.name } }} asChild>
           <Pressable style={styles.space}>
             <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
-            {item.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent }]}>{item.decisions}</Text>}
+            {item.decisions > 0 && <Text style={[styles.circle, { backgroundColor: color.accent, color: color.onAccent }]}>{item.decisions}</Text>}
             {item.unread > 0 && <Text style={[styles.circle, { backgroundColor: color.done }]}>{item.unread}</Text>}
           </Pressable>
         </Link>
@@ -59,7 +59,7 @@ function HostSpaces({ host }: { host: string }) {
 
 const makeStyles = (color: Colors) => StyleSheet.create({
   list: { padding: 12, gap: 18 },
-  headerButton: { paddingHorizontal: 12, fontSize: 15, color: color.accent },
+  headerButton: { paddingHorizontal: 12, fontSize: 15, color: color.accentText },
   host: { gap: 6 },
   hostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
   dot: { width: 8, height: 8, borderRadius: 4 },

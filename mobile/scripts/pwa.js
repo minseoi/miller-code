@@ -22,8 +22,8 @@ fs.writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify({
   start_url: `${base}/`,
   scope: `${base}/`,
   display: 'standalone',
-  background_color: '#16181b',
-  theme_color: '#16181b',
+  background_color: '#161412',
+  theme_color: '#161412',
   icons: [
     { src: `${base}/icon-192.png`, sizes: '192x192', type: 'image/png' },
     { src: `${base}/icon-512.png`, sizes: '512x512', type: 'image/png' },
@@ -35,7 +35,7 @@ let html = fs.readFileSync(index, 'utf8')
 // 이 빌드의 버전. 웹앱이 version.json과 견주어 새 버전이 나왔는지 안다(업데이트 버튼).
 const version = crypto.createHash('sha256').update(files.join('\n')).update(html).update(base).update(fs.readFileSync(__filename)).digest('hex').slice(0, 12)
 html = html.replace(/<html lang="en">/, '<html lang="ko">').replace('</head>', `<link rel="manifest" href="${base}/manifest.json">
-<meta name="theme-color" content="#16181b">
+<meta name="theme-color" content="#161412">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -46,7 +46,7 @@ html = html.replace(/<html lang="en">/, '<html lang="ko">').replace('</head>', `
   var saved = localStorage.getItem('theme')
   var dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
   document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = dark ? 'black-translucent' : 'default'
-  document.querySelector('meta[name="theme-color"]').content = dark ? '#1e2125' : '#f4f5f7'
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#1d1a17' : '#faf8f5'
 })()
 </script>
 <meta name="apple-mobile-web-app-title" content="Miller">

@@ -3,28 +3,37 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useMemo, useSyncExternalStore } from 'react'
 import { useColorScheme } from 'react-native'
 
+// 풍차 주황(accent)은 면에 쓰고, 글자로 쓸 때는 accentText를 쓴다(라이트 바탕에서 주황 글자는 흐리다).
 const dark = {
-  bg: '#16181b',
-  bar: '#1e2125',
-  raised: '#282c31',
-  line: '#33383e',
-  text: '#e3e5e8',
-  muted: '#9ba2ab',
-  accent: '#e2a65a',
-  onAccent: '#221604',
+  bg: '#161412',
+  bar: '#1d1a17',
+  raised: '#262220',
+  line: '#37312c',
+  text: '#eee9e3',
+  muted: '#a69c91',
+  accent: '#eda65a',
+  accentText: '#f2be82',
+  onAccent: '#241503',
   done: '#7cc08a',
+  doneSoft: '#1f2e22',
+  doneLine: '#4e8a5d',
+  card: '#262220',
   error: '#f0857d',
 }
 const light: Colors = {
   bg: '#ffffff',
-  bar: '#f4f5f7',
-  raised: '#e9ebee',
-  line: '#d5d9de',
-  text: '#1f2328',
-  muted: '#626a73',
-  accent: '#b36a10',
-  onAccent: '#ffffff',
-  done: '#2e8545',
+  bar: '#faf8f5',
+  raised: '#f3efea',
+  line: '#e4ded6',
+  text: '#24201c',
+  muted: '#6a6158',
+  accent: '#eda65a',
+  accentText: '#9a540e',
+  onAccent: '#2a1803',
+  done: '#2e7d4a',
+  doneSoft: '#eef6f0',
+  doneLine: '#8cc39e',
+  card: '#ffffff',
   error: '#c4382e',
 }
 export type Colors = typeof dark

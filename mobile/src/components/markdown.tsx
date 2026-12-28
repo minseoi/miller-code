@@ -115,7 +115,7 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   em: { fontStyle: 'italic' },
   del: { textDecorationLine: 'line-through', color: color.muted },
   code: { fontFamily: MONO, fontSize: 13, backgroundColor: color.bar },
-  link: { color: color.accent, textDecorationLine: 'underline' },
+  link: { color: color.accentText, textDecorationLine: 'underline' },
   list: { gap: 4 },
   item: { flexDirection: 'row', gap: 6 },
   bullet: { minWidth: 16, color: color.muted },

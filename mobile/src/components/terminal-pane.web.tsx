@@ -147,7 +147,7 @@ export function TerminalPane({ host, space, session, terminal: given }: Terminal
               value={text}
               onChangeText={setText}
               placeholder="입력"
-              placeholderTextColor="#6d747d"
+              placeholderTextColor="#8f857a"
               autoCapitalize="none"
               autoCorrect={false}
               multiline
@@ -167,12 +167,12 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   notice: { padding: 8, textAlign: 'center' },
   muted: { color: color.muted, textAlign: 'center' },
   error: { color: color.error },
-  bar: { gap: 6, padding: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#33383e', backgroundColor: '#1e2125' },
+  bar: { gap: 6, padding: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#37312c', backgroundColor: '#1d1a17' },
   keys: { gap: 6 },
-  key: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#282c31' },
-  keyText: { fontSize: 13, color: '#d9dce1' },
+  key: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#262220' },
+  keyText: { fontSize: 13, color: '#e9e2d8' },
   compose: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
-  input: { flex: 1, minHeight: 38, maxHeight: 120, paddingHorizontal: 10, paddingVertical: 8, fontSize: 15, fontFamily: 'Menlo, monospace', color: '#d9dce1', borderRadius: 8, backgroundColor: '#16181b' },
+  input: { flex: 1, minHeight: 38, maxHeight: 120, paddingHorizontal: 10, paddingVertical: 8, fontSize: 15, fontFamily: 'Menlo, monospace', color: '#e9e2d8', borderRadius: 8, backgroundColor: '#16181b' },
   button: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 8, backgroundColor: color.accent },
   buttonText: { fontSize: 14, fontWeight: '600', color: color.onAccent },
 })

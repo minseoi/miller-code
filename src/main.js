@@ -185,8 +185,8 @@ handle('hosts:pair', async (code) => {
 const THEMES = ['system', 'dark', 'light']
 const themeFile = () => path.join(app.getPath('userData'), 'theme')
 const windowColors = () => (nativeTheme.shouldUseDarkColors
-  ? { background: '#16181b', overlay: { color: '#1e2125', symbolColor: '#9ba2ab' } }
-  : { background: '#ffffff', overlay: { color: '#f4f5f7', symbolColor: '#626a73' } })
+  ? { background: '#161412', overlay: { color: '#1d1a17', symbolColor: '#a69c91' } }
+  : { background: '#ffffff', overlay: { color: '#faf8f5', symbolColor: '#6a6158' } })
 nativeTheme.on('updated', () => {
   if (!win || win.isDestroyed()) return
   win.setBackgroundColor(windowColors().background)

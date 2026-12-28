@@ -137,5 +137,5 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   hint: { paddingHorizontal: 4, fontSize: 12, lineHeight: 17, color: color.muted },
   error: { paddingHorizontal: 4, color: color.error },
   remove: { fontSize: 14, color: color.error },
-  check: { fontSize: 16, color: color.accent },
+  check: { fontSize: 16, color: color.accentText },
 })

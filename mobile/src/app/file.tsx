@@ -79,11 +79,11 @@ export default function File() {
 
 const makeStyles = (color: Colors) => StyleSheet.create({
   page: { padding: 12, paddingBottom: 48 },
-  headerButton: { paddingHorizontal: 12, fontSize: 15, color: color.accent },
+  headerButton: { paddingHorizontal: 12, fontSize: 15, color: color.accentText },
   notice: { padding: 16, color: color.muted, textAlign: 'center' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, backgroundColor: color.bar },
   bannerText: { flex: 1, color: color.text },
-  link: { color: color.accent, fontWeight: '600' },
+  link: { color: color.accentText, fontWeight: '600' },
   code: { fontSize: 13, lineHeight: 19, color: color.text, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
   editor: { flex: 1, padding: 12, backgroundColor: color.bg },
 })
