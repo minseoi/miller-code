@@ -97,9 +97,10 @@ function handle(input) {
       return null
     }
     case 'PostToolUse': {
-      // 도구가 돌았으면 그 도구의 승인은 끝났다(터미널에서 직접 허용했어도).
+      // 도구가 돌았으면 그 도구의 승인은 끝났다(터미널에서 직접 허용했어도). 승인을 기다리던 바로 그 호출
+      // (같은 도구, 같은 인자)일 때만 푼다. 승인을 기다리는 동안 다른 도구(Read 등)가 끝나도 그대로 둔다.
       if (input.tool_name !== 'AskUserQuestion') {
-        answerCard(session, '허용', (pending) => pending.find((c) => c.permission))
+        answerCard(session, '허용', (pending) => pending.find((c) => sameCall(c.permission, input)))
         return null
       }
       const answers = input.tool_response?.answers ?? input.tool_input?.answers ?? {}
@@ -126,6 +127,16 @@ function handle(input) {
   return null
 }
 
+// 도구 호출을 가리키는 짧은 열쇠: 도구 이름과 인자. 승인 카드가 어느 호출을 기다리는지 안다.
+function callKey(input) {
+  return require('crypto').createHash('sha1').update(`${input.tool_name}\n${JSON.stringify(input.tool_input ?? {})}`).digest('hex').slice(0, 16)
+}
+function sameCall(permission, input) {
+  if (!permission || permission.tool !== input.tool_name) return false
+  if (permission.id && input.tool_use_id) return permission.id === input.tool_use_id
+  return !permission.call || permission.call === callKey(input) // 예전 카드(열쇠 없음)는 도구 이름만 본다
+}
+
 // 승인창을 결정 카드로 옮긴다. 무슨 도구로 무엇을 하려는지를 정보로 보인다.
 const TOOL_NAMES = { Bash: '명령 실행', Edit: '파일 수정', MultiEdit: '파일 수정', Write: '파일 쓰기', NotebookEdit: '노트북 수정', WebFetch: '웹 페이지 읽기', WebSearch: '웹 검색' }
 function permissionAsk(input) {
@@ -140,7 +151,7 @@ function permissionAsk(input) {
   const again = !!input.permission_suggestions?.length // 승인창에 '다시 묻지 않기'가 있을 때만
   const options = ['허용', ...(again ? ['허용하고 다시 묻지 않기'] : []), '거부']
   return {
-    permission: { tool },
+    permission: { tool, call: callKey(input), ...(input.tool_use_id ? { id: input.tool_use_id } : {}) },
     question: `Claude가 ${name}을(를) 하려고 합니다. 허용할까요?`,
     context: [`Claude가 작업 중에 **${tool}** 도구를 쓰려고 승인을 기다리고 있습니다. 답하기 전까지 작업이 멈춰 있습니다.`, ...detail.filter(Boolean)].join('\n\n'),
     options,
