@@ -18,15 +18,40 @@ function readCards(dir, session) {
   }
 }
 
-// ponytail: 잠금 없이 읽고 바로 바꿔 쓴다. 두 프로세스가 같은 1ms에 쓰면 한쪽이 사라질 수 있다. 문제가 되면 잠금 파일을 둘 것.
+// 화면(core), 훅, MCP 서버가 같은 파일을 읽고 바꿔 쓴다. 겹치면 한쪽이 쓴 것이 사라지므로 잠금 파일로 차례를 정한다.
+// 잠금은 O_EXCL로 만든 '<파일>.lock'이다. 잡혀 있으면 잠깐씩 기다리고, STALE_LOCK보다 오래된 잠금은
+// 죽은 프로세스가 남긴 것으로 보고 치운다. 모두 동기라 훅처럼 짧게 도는 프로세스에서도 그대로 쓴다.
+const STALE_LOCK = 2000
+const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+function lock(file) {
+  const name = `${file}.lock`
+  for (let tries = 0; ; tries++) {
+    try {
+      fs.closeSync(fs.openSync(name, 'wx', 0o600))
+      return () => fs.rmSync(name, { force: true })
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err
+    }
+    try {
+      if (Date.now() - fs.statSync(name).mtimeMs > STALE_LOCK) fs.rmSync(name, { force: true })
+    } catch {}
+    nap(Math.min(2 + tries, 20))
+  }
+}
+
 function changeCards(dir, session, change) {
-  const cards = readCards(dir, session)
-  const result = change(cards)
   const file = boardFile(dir, session)
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(cards), { mode: 0o600 })
-  fs.renameSync(`${file}.${process.pid}.tmp`, file)
-  return result
+  const unlock = lock(file)
+  try {
+    const cards = readCards(dir, session)
+    const result = change(cards)
+    fs.writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(cards), { mode: 0o600 })
+    fs.renameSync(`${file}.${process.pid}.tmp`, file)
+    return result
+  } finally {
+    unlock()
+  }
 }
 
 function addCard(cards, card) {

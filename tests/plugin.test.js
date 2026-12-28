@@ -346,3 +346,19 @@ test('작업 중으로 옮기려면 작업 계획이 있어야 한다', (t) => {
   assert.equal(update({ status: 'working', plan: '이렇게 한다' }).isError, undefined)
   assert.deepStrictEqual([readCards(dir, 's1')[0].status, readCards(dir, 's1')[0].plan], ['working', '이렇게 한다'])
 })
+
+test('여러 프로세스가 같은 카드 파일을 동시에 바꿔도 한쪽이 사라지지 않는다', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  const { spawn } = require('node:child_process')
+  // 각 프로세스가 읽고, 잠깐 쉬고, 쓴다. 잠금이 없으면 거의 매번 겹쳐서 카드가 사라진다
+  const script = `const { changeCards, addCard } = require(${JSON.stringify(path.join(__dirname, '../plugin/board'))})
+for (let i = 0; i < 40; i++) changeCards(process.argv[1], 'race', (cards) => { addCard(cards, { title: process.argv[2] + i }); const t = Date.now(); while (Date.now() - t < 1); })`
+  await Promise.all(['a', 'b', 'c'].map((who) => new Promise((resolve, reject) => {
+    spawn(process.execPath, ['-e', script, dir, who], { stdio: 'inherit' }).on('exit', (code) => (code ? reject(new Error(`exit ${code}`)) : resolve()))
+  })))
+  const cards = readCards(dir, 'race')
+  assert.equal(cards.length, 120)
+  assert.equal(new Set(cards.map((c) => c.id)).size, 120)
+  assert.ok(!fs.existsSync(path.join(dir, 'race.json.lock')))
+})
