@@ -123,20 +123,8 @@ function wordAt(term: Terminal, col: number, row: number): [number, number] {
   return [from, to]
 }
 
-// 터미널 내용을 글자로 꺼낸다(최근 1000줄). 화면 폭 때문에 접힌 줄은 다시 잇는다.
-function bufferText(term: Terminal) {
-  const buffer = term.buffer.active
-  const lines: string[] = []
-  for (let i = Math.max(0, buffer.length - 1000); i < buffer.length; i++) {
-    const line = buffer.getLine(i)
-    if (!line) continue
-    const text = line.translateToString(true)
-    if (line.isWrapped && lines.length) lines[lines.length - 1] += text
-    else lines.push(text)
-  }
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
-  return lines.join('\n')
-}
+type Cell = { col: number; row: number } // row는 버퍼 기준 줄
+const before = (a: Cell, b: Cell) => a.row < b.row || (a.row === b.row && a.col <= b.col)
 
 // active: 지금 보이는지. 숨긴 채로 미리 붙여 둘 때는 false다(보드를 보는 동안 휴대폰이 터미널 크기를 가져가지 않게).
 // onReady: 화면을 받았거나(또는 열린 터미널이 없다고 알았거나) 해서 더 기다릴 것이 없을 때 한 번 불린다.
@@ -157,43 +145,93 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
   const [attempt, setAttempt] = useState(0)
   const [settled, setSettled] = useState(false) // 화면을 받고 휴대폰 크기로 다시 그려진 뒤
   const termRef = useRef<Terminal | null>(null)
-  const [selecting, setSelecting] = useState<string | null>(null) // 글자 선택 화면에 보일 내용
-  const openSelect = () => { if (termRef.current) setSelecting(bufferText(termRef.current)) }
-  // 터미널 화면 그대로 고르기: 길게 누른 낱말부터 끈 곳까지 xterm이 직접 칠한다. 떼면 위에 복사 막대가 뜬다.
+  // 터미널 화면 그대로 고르기(Orca와 같은 방식): 길게 누르면 그 낱말, 끌면 범위를 늘린다. xterm이 직접 칠한다.
+  // 떼면 양 끝에 손잡이가 생겨 끌어서 고칠 수 있고, 선택 바로 위(자리가 없으면 아래)에 복사 메뉴가 뜬다.
+  const page = useRef<HTMLElement | null>(null)
   const [picked, setPicked] = useState<'none' | 'dragging' | 'done'>('none')
   const [copied, setCopied] = useState(false)
   const anchor = useRef({ col: 0, row: 0, end: 0 }) // 처음 고른 낱말: 시작 칸, 줄, 끝 칸(포함)
+  const sel = useRef<{ start: Cell; end: Cell } | null>(null)
+  // 손잡이와 메뉴 자리(이 화면 기준 px). 스크롤하거나 다시 그려질 때마다 다시 잰다.
+  const [marks, setMarks] = useState<{ start: { x: number; y: number }; end: { x: number; y: number }; h: number; top: number; bottom: number; width: number } | null>(null)
+  const place = () => {
+    const term = termRef.current
+    const s = sel.current
+    const box = term?.element?.querySelector('.xterm-screen')?.getBoundingClientRect()
+    const base = page.current?.getBoundingClientRect()
+    if (!term || !s || !box || !base) return setMarks(null)
+    const w = box.width / term.cols
+    const h = box.height / term.rows
+    const top = term.buffer.active.viewportY
+    const at = (c: Cell, right: boolean) => ({ x: box.left - base.left + (c.col + (right ? 1 : 0)) * w, y: box.top - base.top + (c.row - top) * h })
+    setMarks({ start: at(s.start, false), end: at(s.end, true), h, top: box.top - base.top, bottom: box.bottom - base.top, width: base.width })
+  }
+  const placeRef = useRef(place)
+  useEffect(() => { placeRef.current = place })
+  const apply = (start: Cell, end: Cell) => {
+    const term = termRef.current
+    if (!term) return
+    const [a, b] = before(start, end) ? [start, end] : [end, start]
+    sel.current = { start: a, end: b }
+    term.select(a.col, a.row, (b.row - a.row) * term.cols + b.col - a.col + 1)
+    place()
+  }
+  const clear = () => {
+    termRef.current?.clearSelection()
+    sel.current = null
+    setMarks(null)
+    setPicked('none')
+  }
   const selectStep = useRef<SelectStep>(() => {})
   const doSelect: SelectStep = (step, x, y) => {
     const term = termRef.current
     if (!term) return
-    if (step === 'cancel') { if (picked !== 'none') { term.clearSelection(); setPicked('none') } return }
-    if (step === 'end') { setPicked(term.hasSelection() ? 'done' : 'none'); return }
+    if (step === 'cancel') { if (picked !== 'none') clear(); return }
+    if (step === 'end') { setPicked(sel.current ? 'done' : 'none'); place(); return }
     const at = cellAt(term, x, y)
     if (!at) return
     if (step === 'start') {
       const [from, to] = wordAt(term, at.col, at.row)
       anchor.current = { col: from, row: at.row, end: to }
-      term.select(from, at.row, to - from + 1)
+      apply({ col: from, row: at.row }, { col: to, row: at.row })
       setPicked('dragging')
       navigator.vibrate?.(10)
       return
     }
     const a = anchor.current
-    const cols = term.cols
-    const pos = at.row * cols + at.col
-    const start = a.row * cols + a.col
-    const end = a.row * cols + a.end
-    const [from, to] = pos < start ? [pos, end] : [start, Math.max(end, pos)]
-    term.select(from % cols, Math.floor(from / cols), to - from + 1)
+    if (before(at, { col: a.col, row: a.row })) apply(at, { col: a.end, row: a.row })
+    else apply({ col: a.col, row: a.row }, before(at, { col: a.end, row: a.row }) ? { col: a.end, row: a.row } : at)
   }
   useEffect(() => { selectStep.current = doSelect })
+  // 손잡이 끌기: 잡은 쪽 끝을 손가락이 가리키는 칸으로 옮긴다. 반대쪽 끝을 넘어가면 서로 바뀐다.
+  const grab = useRef<'start' | 'end' | null>(null)
+  const startGrab = (which: 'start' | 'end', e: React.TouchEvent) => { e.stopPropagation(); grab.current = which; setPicked('dragging') }
+  const moveGrab = (e: React.TouchEvent) => {
+    const term = termRef.current
+    const s = sel.current
+    const t = e.touches[0]
+    if (!term || !s || !grab.current || !t) return
+    // 손잡이는 칸 바깥(위·아래)에 달려 있어, 손가락 자리에서 조금 안쪽 칸을 가리키게 한다.
+    const h = marks?.h ?? 14
+    const at = cellAt(term, t.clientX, t.clientY + (grab.current === 'start' ? h * 0.8 : -h * 0.8))
+    if (!at) return
+    const other = grab.current === 'start' ? s.end : s.start
+    if (grab.current === 'start' ? !before(at, other) : before(at, other)) grab.current = grab.current === 'start' ? 'end' : 'start'
+    apply(at, other)
+  }
+  const endGrab = () => { grab.current = null; setPicked('done'); place() }
   const copyPicked = () => {
     const text = termRef.current?.getSelection() ?? ''
     navigator.clipboard?.writeText(text).then(() => {
       setCopied(true)
-      setTimeout(() => { setCopied(false); termRef.current?.clearSelection(); setPicked('none') }, 900)
+      setTimeout(() => { setCopied(false); clear() }, 900)
     }, () => {})
+  }
+  const selectAll = () => {
+    const term = termRef.current
+    if (!term) return
+    const last = term.buffer.active.length - 1
+    apply({ col: 0, row: 0 }, { col: term.cols - 1, row: last })
   }
 
   const send = (data: string) => {
@@ -229,6 +267,22 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
     refit.current = () => fit(term.cols)
     termRef.current = term
     const stopTouch = touchScroll(screen.current, term, (step, x, y) => selectStep.current(step, x, y))
+    // 손잡이는 터미널이 스크롤하거나 다시 그릴 때 따라 움직인다.
+    let frame = 0
+    const follow = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => placeRef.current()) }
+    const followScroll = term.onScroll(follow)
+    const followRender = term.onRender(follow)
+    // 출력이 쌓여 맨 앞 줄이 밀려나면(지난 출력 한도) 고른 줄 번호도 그만큼 당긴다. 고른 줄이 밀려나면 선택을 푼다.
+    // 공개 API가 없어 내부 이벤트를 쓴다(없으면 건너뛴다).
+    const trim = (term as any)._core?.buffers?.active?.lines?.onTrim?.((n: number) => {
+      const s = sel.current
+      if (!s) return
+      s.start.row -= n
+      s.end.row -= n
+      if (s.start.row < 0) selectStep.current('cancel', 0, 0)
+    })
+    // 전체 화면 프로그램 화면(alternate)으로 바뀌면 고른 것이 뜻을 잃는다.
+    const bufferChange = term.buffer.onBufferChange(() => selectStep.current('cancel', 0, 0))
     // 화면을 받기 전에 온 출력은 모아 두었다가, 화면에 이미 담긴 번호(seq)를 넘는 것만 잇는다.
     let shown = -1
     let lastOutput = 0
@@ -283,6 +337,11 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
       off()
       document.removeEventListener('visibilitychange', back)
       stopTouch()
+      cancelAnimationFrame(frame)
+      followScroll.dispose()
+      followRender.dispose()
+      trim?.dispose?.()
+      bufferChange.dispose()
       refit.current = () => {}
       input.dispose()
       if (terminal.current !== null) call(host, 'terminal:unsubscribe', terminal.current).catch(() => {})
@@ -321,7 +380,7 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
   }
 
   return (
-    <View style={styles.page}>
+    <View style={styles.page} ref={page as never}>
       <ScrollView
         horizontal
         style={styles.screen}
@@ -339,22 +398,39 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
       {(state === 'loading' || (state === 'live' && !settled)) && !error && <View style={styles.cover}><Loading host={host} label="터미널 여는 중" keepBar /></View>}
       {state === 'ended' && <Text style={[styles.muted, styles.notice]}>터미널이 닫혔습니다.</Text>}
       {!!error && <Text style={[styles.error, styles.notice]}>{error}</Text>}
-      {picked === 'done' && selecting === null && (
-        <View style={styles.pickBar}>
-          <Pressable style={styles.key} onPress={copyPicked}><Text style={styles.keyText}>{copied ? '복사했습니다' : '복사'}</Text></Pressable>
-          <Pressable style={styles.key} onPress={() => { termRef.current?.clearSelection(); setPicked('none'); openSelect() }}><Text style={styles.keyText}>더 길게 고르기</Text></Pressable>
-          <Pressable style={styles.key} onPress={() => { termRef.current?.clearSelection(); setPicked('none') }}><Text style={styles.keyText}>취소</Text></Pressable>
-        </View>
+      {marks && picked !== 'none' && (
+        <>
+          {/* 양 끝 손잡이: 시작은 칸 위에 동그라미, 끝은 칸 아래에 동그라미(아이폰 선택 손잡이처럼) */}
+          <div onTouchStart={(e) => startGrab('start', e)} onTouchMove={moveGrab} onTouchEnd={endGrab} style={{ ...handleBox, left: marks.start.x - 16, top: marks.start.y - 22 }}>
+            <div style={{ ...knob, top: 10 }} /><div style={{ ...stem, top: 18, height: marks.h + 4 }} />
+          </div>
+          <div onTouchStart={(e) => startGrab('end', e)} onTouchMove={moveGrab} onTouchEnd={endGrab} style={{ ...handleBox, left: marks.end.x - 16, top: marks.end.y - 2, height: marks.h + 24 }}>
+            <div style={{ ...stem, top: 0, height: marks.h + 4 }} /><div style={{ ...knob, top: marks.h + 2 }} />
+          </div>
+        </>
       )}
-      {selecting !== null && <SelectText text={selecting} onClose={() => setSelecting(null)} />}
-      {state === 'live' && selecting === null && (
+      {marks && picked === 'done' && (() => {
+        // 메뉴는 고른 범위 바로 위, 자리가 없으면 바로 아래, 그래도 없으면 화면 가운데
+        const above = marks.start.y - 30 - MENU_H
+        const below = marks.end.y + marks.h + 30
+        const top = above >= marks.top + 4 ? above : below + MENU_H <= marks.bottom - 4 ? below : (marks.top + marks.bottom - MENU_H) / 2
+        const mid = marks.start.y === marks.end.y ? (marks.start.x + marks.end.x) / 2 : marks.width / 2
+        const left = Math.max(8, Math.min(marks.width - MENU_W - 8, mid - MENU_W / 2))
+        return (
+          <View style={[styles.pickMenu, { top, left }]}>
+            <Pressable style={styles.pickItem} onPress={copyPicked}><Text style={styles.pickText}>{copied ? '복사했습니다' : '복사'}</Text></Pressable>
+            <View style={styles.pickLine} />
+            <Pressable style={styles.pickItem} onPress={selectAll}><Text style={styles.pickText}>모두 선택</Text></Pressable>
+          </View>
+        )
+      })()}
+      {state === 'live' && (
         <View style={styles.bar}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.keys}>
             {KEYS.map(([label, keys]) => (
               <Pressable key={label} style={styles.key} onPress={() => send(keys)}><Text style={styles.keyText}>{label}</Text></Pressable>
             ))}
             <Pressable style={styles.key} onPress={() => picker.current?.click()}><Text style={styles.keyText}>이미지</Text></Pressable>
-            <Pressable style={styles.key} onPress={openSelect}><Text style={styles.keyText}>선택·복사</Text></Pressable>
           </ScrollView>
           <input ref={picker} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
           <View style={styles.compose}>
@@ -376,32 +452,19 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
   )
 }
 
-// 글자 선택 화면: 터미널 내용을 보통 글자로 보여 준다. 길게 눌러 iOS 선택 손잡이로 골라 복사하거나, 전체를 복사한다.
-function SelectText({ text, onClose }: { text: string; onClose: () => void }) {
-  const styles = useStyles(makeStyles)
-  const [copied, setCopied] = useState(false)
-  const scroller = useRef<{ scrollToEnd: (options: { animated: boolean }) => void } | null>(null)
-  const copyAll = () => navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => {})
-  return (
-    <View style={styles.select}>
-      <View style={styles.selectHead}>
-        <Text style={styles.selectTitle}>길게 눌러 골라 복사하세요</Text>
-        <Pressable style={styles.key} onPress={copyAll}><Text style={styles.keyText}>{copied ? '복사했습니다' : '전체 복사'}</Text></Pressable>
-        <Pressable style={[styles.button, { paddingVertical: 6 }]} onPress={onClose}><Text style={styles.buttonText}>닫기</Text></Pressable>
-      </View>
-      <ScrollView ref={scroller as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 10 }} onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}>
-        <Text selectable style={styles.selectText}>{text || '(내용 없음)'}</Text>
-      </ScrollView>
-    </View>
-  )
-}
+const MENU_W = 168
+const MENU_H = 38
+const HANDLE = '#e9873f' // 강조색(주황)
+const handleBox = { position: 'absolute', width: 32, height: 40, touchAction: 'none', zIndex: 5 } as const
+const knob = { position: 'absolute', left: 11, width: 10, height: 10, borderRadius: 5, background: HANDLE } as const
+const stem = { position: 'absolute', left: 15, width: 2, background: HANDLE } as const
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  pickBar: { position: 'absolute', top: 8, alignSelf: 'center', flexDirection: 'row', gap: 6, padding: 6, borderRadius: 10, backgroundColor: '#1d1a17', borderWidth: StyleSheet.hairlineWidth, borderColor: '#37312c' },
-  select: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: TERMINAL_THEME.background },
-  selectHead: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#37312c', backgroundColor: '#1d1a17' },
-  selectTitle: { flex: 1, fontSize: 13, color: '#a69c91' },
-  selectText: { fontFamily: 'Menlo, monospace', fontSize: 12, lineHeight: 17, color: '#e9e2d8', userSelect: 'text' } as object,
+  // 아이폰 편집 메뉴처럼 어두운 둥근 막대 [복사 | 모두 선택]
+  pickMenu: { position: 'absolute', zIndex: 6, width: MENU_W, height: MENU_H, flexDirection: 'row', alignItems: 'center', borderRadius: 10, backgroundColor: '#2c2825', borderWidth: StyleSheet.hairlineWidth, borderColor: '#4a423b', boxShadow: '0 4px 14px rgba(0,0,0,0.35)' } as object,
+  pickItem: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center' },
+  pickText: { fontSize: 14, color: '#f4eee6' },
+  pickLine: { width: StyleSheet.hairlineWidth, height: 20, backgroundColor: '#5a5048' },
   page: { flex: 1, backgroundColor: TERMINAL_THEME.background },
   screen: { flex: 1 },
   cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color.grouped },
