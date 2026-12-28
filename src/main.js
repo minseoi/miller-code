@@ -57,7 +57,7 @@ core.events.on('card:status', ({ title, body }) => { if (!win?.isFocused()) noti
 const SPACE_CHANNELS = new Set([
   'sessions:list', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
   'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc',
-  'board:load', 'board:read', 'board:answer', 'board:follow-up', 'board:add-task', 'board:add-request', 'board:cancel',
+  'board:load', 'board:read', 'board:read-all', 'board:answer', 'board:follow-up', 'board:add-task', 'board:add-request', 'board:cancel',
   'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash', 'files:upload',
   'document:read', 'document:save', 'git', 'terminal:create', 'tabs:load',
 ])

@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('millerCode', {
   loadBoard: (dir, session) => ipcRenderer.invoke('board:load', dir, session),
   markRead: (dir, session, id) => ipcRenderer.invoke('board:read', dir, session, id),
   answer: (dir, session, cardId, picks, texts) => ipcRenderer.invoke('board:answer', dir, session, cardId, picks, texts),
+  readAll: (dir, session) => ipcRenderer.invoke('board:read-all', dir, session),
   followUp: (dir, session, cardId, text) => ipcRenderer.invoke('board:follow-up', dir, session, cardId, text),
   addRequest: (dir, session, cardId, text) => ipcRenderer.invoke('board:add-request', dir, session, cardId, text),
   cancelCard: (dir, session, cardId) => ipcRenderer.invoke('board:cancel', dir, session, cardId),

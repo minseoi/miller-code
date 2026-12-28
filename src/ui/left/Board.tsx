@@ -56,7 +56,10 @@ export function Board({ board }: { board: { id: string; title: string } }) {
   }, [])
 
   // 카드 상태는 Claude만 바꾼다. 화면은 읽기 전용이다.
-  const columnCards = (status: Status) => cards.filter((c) => c.status === status && cardMatches(c, query.trim().toLowerCase())).reverse()
+  const [hideRead, setHideRead] = useState(() => localStorage.getItem('board-hide-read') === '1')
+  const toggleHideRead = () => setHideRead((on) => { localStorage.setItem('board-hide-read', on ? '0' : '1'); return !on })
+  const columnCards = (status: Status) => cards.filter((c) => c.status === status && !(hideRead && c.status === 'done' && c.read) && cardMatches(c, query.trim().toLowerCase())).reverse()
+  const unread = cards.filter((c) => c.status === 'done' && !c.read).length
 
   return (
     <section id="board-view">
@@ -70,7 +73,15 @@ export function Board({ board }: { board: { id: string; title: string } }) {
           const own = columnCards(status)
           return (
             <section key={status} className="column" data-status={status}>
-              <h3>{label}<span className="count">{own.length}</span></h3>
+              <h3>
+                {label}<span className="count">{own.length}</span>
+                {status === 'done' && (
+                  <span className="column-actions">
+                    <button className={hideRead ? 'on' : undefined} aria-pressed={hideRead} title="읽은 카드를 숨기거나 다시 보인다" onClick={toggleHideRead}>읽은 카드 숨기기</button>
+                    <button disabled={!unread} title="완료된 카드를 모두 읽음으로 표시한다" onClick={() => api.readAll(board.id).then(load, console.error)}>모두 읽음</button>
+                  </span>
+                )}
+              </h3>
               <div className="cards">
                 {own.map((card) => {
                   const note = card.status === 'needs_decision' ? card.question : card.status === 'working' ? card.plan?.split('\n')[0] : ''

@@ -470,6 +470,9 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
       const card = cards.find((c) => c.id === id)
       if (card?.status === 'done') card.read = true
     }),
+    'board:read-all': (_dir, session) => changeCards(boardsDir, session, (cards) => {
+      for (const card of cards) if (card.status === 'done') card.read = true
+    }),
     'board:answer': answer,
     'board:follow-up': followUp,
     'board:add-task': addTask,

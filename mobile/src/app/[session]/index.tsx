@@ -55,16 +55,22 @@ export default function SessionScreen() {
   )
 }
 
+// 읽은 카드 숨기기는 세션을 오가도 이어진다.
+let hideReadDefault = false
+
 function Board({ host, space, session }: { host: string; space: string; session: string }) {
   const styles = useStyles(makeStyles)
   const color = useStyles((c) => c)
-  const { data, error } = useRemote<Card[]>(host, 'board:load', space, session)
+  const { data, error, reload } = useRemote<Card[]>(host, 'board:load', space, session)
   const [query, setQuery] = useState('')
   const [prompt, setPrompt] = useState<PromptRequest | null>(null)
   const q = query.trim().toLowerCase()
+  const [hideRead, setHideRead] = useState(hideReadDefault)
+  const toggleHideRead = () => setHideRead((on) => (hideReadDefault = !on))
+  const unread = (data ?? []).filter((c) => c.status === 'done' && !c.read).length
   // 작업 추가: 터미널에 메시지로 보낸다. 훅이 카드를 만들고, Claude가 바쁘면 대기로 들어간다.
   const addTask = () => setPrompt({ title: '작업 추가', action: '추가', multiline: true, placeholder: '할 작업을 적어 주세요', submit: (text) => call(host, 'board:add-task', space, session, text) })
-  const sections = STATUSES.map(([status, label]) => ({ status, label, data: (data ?? []).filter((c) => c.status === status && cardMatches(c, q)).reverse() }))
+  const sections = STATUSES.map(([status, label]) => ({ status, label, data: (data ?? []).filter((c) => c.status === status && !(hideRead && c.status === 'done' && c.read) && cardMatches(c, q)).reverse() }))
 
   if (!data) return <Loading host={host} label="세션 여는 중" error={error} />
   return (
@@ -84,9 +90,21 @@ function Board({ host, space, session }: { host: string; space: string; session:
           </>
         }
         renderSectionHeader={({ section }) => (
-          <Text style={[styles.heading, section.status === 'needs_decision' && { color: color.accent }]}>
-            {section.label} <Text style={styles.count}>{section.data.length}</Text>
-          </Text>
+          <View style={styles.headingRow}>
+            <Text style={[styles.heading, { flex: 1 }, section.status === 'needs_decision' && { color: color.accent }]}>
+              {section.label} <Text style={styles.count}>{section.data.length}</Text>
+            </Text>
+            {section.status === 'done' && (
+              <>
+                <Pressable style={[styles.chip, hideRead && styles.chipOn]} onPress={toggleHideRead} accessibilityRole="switch" accessibilityState={{ checked: hideRead }}>
+                  <Text style={styles.chipText}>읽은 카드 숨기기</Text>
+                </Pressable>
+                <Pressable style={[styles.chip, !unread && { opacity: 0.4 }]} disabled={!unread} onPress={() => call(host, 'board:read-all', space, session).then(reload, () => {})}>
+                  <Text style={styles.chipText}>모두 읽음</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
         )}
         renderItem={({ item }) => <CardRow host={host} space={space} session={session} card={item} />}
       />
@@ -121,6 +139,10 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   hidden: { display: 'none' },
   search: { height: 38, marginBottom: 4, paddingHorizontal: 10, fontSize: 15, color: color.text, backgroundColor: color.bar, borderWidth: 1, borderColor: color.line, borderRadius: 8 },
   heading: { marginTop: 14, marginBottom: 2, fontSize: 14, fontWeight: '600', color: color.text },
+  headingRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  chipOn: { backgroundColor: color.raised },
+  chipText: { fontSize: 12, color: color.muted },
   count: { fontWeight: '400', color: color.muted },
   card: { padding: 12, gap: 4, borderRadius: 8, backgroundColor: color.raised },
   unread: { borderWidth: 1, borderColor: color.done },
