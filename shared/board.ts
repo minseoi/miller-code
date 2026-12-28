@@ -6,7 +6,7 @@ export type Card = {
   status: Status
   title: string
   body?: string
-  steps?: { text: string; done: boolean }[]
+  steps?: { text: string; done: boolean }[] // 예전 카드에 남은 것. 화면에 보이지 않는다
   question?: string
   questions?: Question[]
   options?: string[]
@@ -28,7 +28,7 @@ export const cardQuestions = (card: Card): Question[] => card.questions ?? [{ qu
 
 // 번호(#3), 제목, 본문, 질문, 답, 결과, 단계에서 찾는다. query는 소문자로 넘긴다.
 export const cardMatches = (card: Card, query: string) =>
-  !query || [cardNumber(card), card.title, card.body, card.question, card.answer, card.result, ...(card.steps ?? []).map((s) => s.text)]
+  !query || [cardNumber(card), card.title, card.body, card.question, card.answer, card.result]
     .some((t) => t?.toLowerCase().includes(query))
 
 // 터미널은 앱 테마와 상관없이 늘 같은 색이다. 셸과 Claude가 어두운 배경을 기준으로 색을 고른다.

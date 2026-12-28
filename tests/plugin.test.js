@@ -30,7 +30,7 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
 
   // 단순한 질문도 보내는 순간 카드가 된다
   assert.match(say('1+x가 뭔지 대답해\nx는 물어봐'), /card c1, already "working"/)
-  assert.deepStrictEqual(readCards(dir, 's1'), [{ id: 'c1', status: 'working', title: '1+x가 뭔지 대답해', body: '1+x가 뭔지 대답해\nx는 물어봐', steps: [] }])
+  assert.deepStrictEqual(readCards(dir, 's1'), [{ id: 'c1', status: 'working', title: '1+x가 뭔지 대답해', body: '1+x가 뭔지 대답해\nx는 물어봐' }])
   assert.equal(hook('PreToolUse', { tool_name: 'Edit' }), null)
   assert.equal(hook('Stop').decision, 'block')
   assert.equal(hook('Stop', { stop_hook_active: true }), null)

@@ -400,10 +400,6 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 #detail-body ul { padding-left: 20px; }
 #detail-body .result { white-space: pre-wrap; }
 #detail-body .result .ProseMirror { min-height: 0; max-width: none; margin: 0; padding: 0; }
-#detail-body .steps { list-style: none; padding: 0; }
-#detail-body .steps li::before { content: "☐  "; color: var(--muted); }
-#detail-body .steps li.done { color: var(--muted); }
-#detail-body .steps li.done::before { content: "☑  "; }
 
 /* 에픽 */
 .epic-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 10px 8px 0 12px; }

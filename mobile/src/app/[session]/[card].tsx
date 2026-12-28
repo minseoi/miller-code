@@ -45,11 +45,6 @@ export default function CardDetail() {
       {!!card.question && !deciding && <Section title="결정할 것"><Text style={styles.text}>{card.question}</Text></Section>}
       {!!card.answer && <Section title="결정한 내용"><Text style={styles.text} selectable>{card.answer}</Text></Section>}
       {!!card.result && <Section title="결과"><Markdown text={card.result} /></Section>}
-      {!!card.steps?.length && (
-        <Section title="할 일">
-          {card.steps.map((s, i) => <Text key={i} style={[styles.text, s.done && styles.doneStep]}>{s.done ? '✓ ' : '○ '}{s.text}</Text>)}
-        </Section>
-      )}
       {!!card.followUps?.length && <Section title="이어진 작업"><CardLinks ids={card.followUps} cards={data!} onOpen={open} /></Section>}
       {card.status === 'done' && (
         <Section title="추가 작업">
@@ -206,7 +201,6 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   heading: { fontSize: 13, fontWeight: '600', color: color.muted },
   text: { fontSize: 15, lineHeight: 22, color: color.text },
   muted: { fontSize: 14, color: color.muted },
-  doneStep: { color: color.muted, textDecorationLine: 'line-through' },
   option: { padding: 12, borderRadius: 8, borderWidth: 1, borderColor: color.line, backgroundColor: color.bar },
   optionOn: { borderColor: color.accent },
   input: { minHeight: 44, padding: 10, fontSize: 15, color: color.text, borderRadius: 8, borderWidth: 1, borderColor: color.line, backgroundColor: color.bar },

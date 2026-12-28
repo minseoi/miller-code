@@ -17,19 +17,19 @@ function initial() {
     {
       id: 'demo-1', title: '카드 상세에 추가 작업 넣기', updatedAt: minutes(2), epic: 'e1', terminal: 1,
       cards: [
-        { id: 'c1', status: 'done', title: '추가 작업 버튼 만들기', body: '완료한 카드 안에 텍스트 영역이랑 추가 작업 버튼 만들어줘.', steps: [{ text: '데스크톱 상세 창', done: true }, { text: '모바일 카드 화면', done: true }], result: '## 바꾼 것\n- 완료 카드 상세에 **추가 작업** 입력칸과 버튼\n- 보내면 원래 카드와 *이어진* 새 카드가 생김\n  1. 훅이 `#1 추가 작업:`을 알아본다\n  2. 두 카드에 서로 링크를 단다\n\n## 확인\n- [x] `npm test` 통과\n- [ ] 실제 휴대폰\n\n> 커밋은 하지 않았다.\n\n| 파일 | 바꾼 것 |\n|---|---|\n| hook.js | 추가 작업 알아보기 |\n| Board.tsx | 입력칸·버튼 |\n\n```sh\nnpm test\n```\n\n자세한 건 [README](https://github.com/minseoi/miller-code)를 보세요. ~~옛 방식~~', followUps: ['c3'] },
+        { id: 'c1', status: 'done', title: '추가 작업 버튼 만들기', body: '완료한 카드 안에 텍스트 영역이랑 추가 작업 버튼 만들어줘.', result: '## 바꾼 것\n- 완료 카드 상세에 **추가 작업** 입력칸과 버튼\n- 보내면 원래 카드와 *이어진* 새 카드가 생김\n  1. 훅이 `#1 추가 작업:`을 알아본다\n  2. 두 카드에 서로 링크를 단다\n\n## 확인\n- [x] `npm test` 통과\n- [ ] 실제 휴대폰\n\n> 커밋은 하지 않았다.\n\n| 파일 | 바꾼 것 |\n|---|---|\n| hook.js | 추가 작업 알아보기 |\n| Board.tsx | 입력칸·버튼 |\n\n```sh\nnpm test\n```\n\n자세한 건 [README](https://github.com/minseoi/miller-code)를 보세요. ~~옛 방식~~', followUps: ['c3'] },
         { id: 'c2', status: 'needs_decision', title: '추가 작업을 어떻게 담을지', body: '추가 작업은 그 블럭 안에서 해결할지, 새 블럭을 만들지 고민이다', question: '완료 카드에서 추가 작업을 보내면 어떻게 담을까?', options: ['A: 새 카드를 만들고 원래 카드와 링크(추천)', 'B: 같은 카드를 다시 작업 중으로'] },
-        { id: 'c3', status: 'working', title: '버튼 색도 바꾸기', body: '색도 바꿔줘', parent: 'c1', steps: [{ text: '색 정하기', done: true }, { text: '적용하기', done: false }] },
-        { id: 'c4', status: 'waiting', title: '세션 목록 배지 정리', body: '작업 중일 때만 "n개 작업중..."을 띄우자', steps: [] },
+        { id: 'c3', status: 'working', title: '버튼 색도 바꾸기', body: '색도 바꿔줘', parent: 'c1' },
+        { id: 'c4', status: 'waiting', title: '세션 목록 배지 정리', body: '작업 중일 때만 "n개 작업중..."을 띄우자' },
       ],
     },
     {
       id: 'demo-2', title: '알림 방법 정리', updatedAt: minutes(45), epic: 'e1', terminal: null,
-      cards: [{ id: 'c1', status: 'done', title: '플랫폼별 알림 방법', body: '데스크탑, 맥, 웹앱에서 알림 보여주는 방법 정리해줘', steps: [], result: '데스크톱은 Electron Notification, 웹앱은 Web Push가 필요하다.' }],
+      cards: [{ id: 'c1', status: 'done', title: '플랫폼별 알림 방법', body: '데스크탑, 맥, 웹앱에서 알림 보여주는 방법 정리해줘', result: '데스크톱은 Electron Notification, 웹앱은 Web Push가 필요하다.' }],
     },
     {
       id: 'demo-3', title: '확대 막기', updatedAt: minutes(300), epic: null, terminal: null,
-      cards: [{ id: 'c1', status: 'done', title: '입력할 때 확대 막기', steps: [], result: 'viewport에 maximum-scale=1을 넣었다.', read: true }],
+      cards: [{ id: 'c1', status: 'done', title: '입력할 때 확대 막기', result: 'viewport에 maximum-scale=1을 넣었다.', read: true }],
     },
     {
       id: 'demo-4', title: '예전 정리 작업', updatedAt: minutes(5000), epic: 'e2', terminal: null,
@@ -126,7 +126,7 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       const s = sessionOf(session)
       const parent = cardOf(session, id)
       if (parent.status !== 'done') throw new Error('완료된 카드가 아닙니다')
-      const child = addCard(s, { status: 'working', title: text.trim().split('\n')[0].slice(0, 60), body: text.trim(), steps: [], parent: parent.id })
+      const child = addCard(s, { status: 'working', title: text.trim().split('\n')[0].slice(0, 60), body: text.trim(), parent: parent.id })
       parent.followUps = [...(parent.followUps ?? []), child]
     },
     'board:add-request': (_space: string, session: string, id: string, text: string) => {

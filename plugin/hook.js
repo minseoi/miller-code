@@ -9,7 +9,7 @@ const { MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: terminal, MILLER_CODE_EPI
 const GUIDE = `# Miller Code board
 You are running inside Miller Code, which shows the user a kanban board for this session. Every user message, including plain questions and chat, automatically becomes a card that starts as "working". You keep those cards accurate with update_card.
 
-- For real work, give the card a short title and steps, and mark steps done as you finish them.
+- For real work, give the card a short title.
 - When you cannot continue without the user's choice or input, set status "needs_decision" with a question and options, then ask the user and stop. Do not ask about things you can reasonably decide yourself.
 - When the answer is ready or the work is finished and checked, set status "done" with a one-line result before writing your final reply. Miller Code then replaces that result with your full final reply, so make the reply complete on its own.
 - If one message contains clearly unrelated jobs, add a card for each extra one with create_card and do them one at a time.
@@ -52,7 +52,7 @@ function handle(input) {
       const question = questions.map((q) => q.question).join('\n')
       changeCards(dir, session, (cards) => {
         const last = (status) => cards.findLast((c) => c.status === status)
-        const card = last('working') ?? last('needs_decision') ?? last('waiting') ?? addCard(cards, { title: titleFrom(question), body: '', steps: [] })
+        const card = last('working') ?? last('needs_decision') ?? last('waiting') ?? addCard(cards, { title: titleFrom(question), body: '' })
         toTop(cards, card)
         card.status = 'needs_decision'
         card.question = question
@@ -182,7 +182,7 @@ function followUpFrom(session, text) {
   const queued = readCards(dir, session).some((c) => c.status === 'working')
   return changeCards(dir, session, (cards) => {
     const parent = cards.find((c) => c.id === `c${number}`)
-    const card = addCard(cards, { status: queued ? 'waiting' : 'working', title: titleFrom(rest), body: rest.trim(), steps: [], parent: parent.id })
+    const card = addCard(cards, { status: queued ? 'waiting' : 'working', title: titleFrom(rest), body: rest.trim(), parent: parent.id })
     parent.followUps = [...(parent.followUps ?? []), card.id]
     return { card, parent, queued }
   })
@@ -216,7 +216,7 @@ function cardFor(session, raw) {
   const pending = readCards(dir, session).filter((c) => c.status === 'needs_decision')
   // ponytail: 작업 중 카드가 남아 있으면 턴이 도는 중으로 본다. Esc로 끊긴 턴의 카드가 남아 있으면 새 메시지도 대기로 들어가니, 그때는 Claude가 시작하며 옮긴다.
   const queued = readCards(dir, session).some((c) => c.status === 'working')
-  const card = changeCards(dir, session, (cards) => addCard(cards, { status: queued ? 'waiting' : 'working', title: titleFrom(prompt), body: prompt.trim(), steps: [] }))
+  const card = changeCards(dir, session, (cards) => addCard(cards, { status: queued ? 'waiting' : 'working', title: titleFrom(prompt), body: prompt.trim() }))
   const state = queued ? `"waiting" in the queue behind cards still being worked on. Set it to "working" when you start on it` : 'already "working"'
   return `Miller Code board: this message is card ${card.id}, ${state}. Do not create another card for it. Before your final reply, call update_card on it: "done" with a one-line result, or "needs_decision" with a question if you need something from the user.${pending.length > 1 ? ` Several cards are waiting for a decision (${pending.map((c) => c.id).join(', ')}). If this message answers one of them, set that card to "working" with the answer and ${card.id} to "done"; if you cannot tell which one, ask.` : ''}`
 }

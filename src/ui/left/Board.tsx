@@ -73,8 +73,7 @@ export function Board({ board }: { board: { id: string; title: string } }) {
               <h3>{label}<span className="count">{own.length}</span></h3>
               <div className="cards">
                 {own.map((card) => {
-                  const steps = card.steps ?? []
-                  const note = card.status === 'needs_decision' ? card.question : steps.length ? `${steps.filter((s) => s.done).length}/${steps.length}` : ''
+                  const note = card.status === 'needs_decision' ? card.question : ''
                   return (
                     <button
                       key={card.id}
@@ -158,7 +157,6 @@ function Detail({ card, open, session, onRead, onClose, onOpen, cards }: {
             {card.parent && <><h2>이어 받은 작업</h2><CardLinks ids={[card.parent]} cards={cards} onOpen={onOpen} /></>}
             {card.answer && <><h2>결정한 내용</h2><p>{card.answer}</p></>}
             {card.result && <><h2>결과</h2><Markdown text={card.result} /></>}
-            {!!card.steps?.length && <><h2>할 일</h2><ul className="steps">{card.steps.map((s, i) => <li key={i} className={s.done ? 'done' : undefined}>{s.text}</li>)}</ul></>}
             {!!card.followUps?.length && <><h2>이어진 작업</h2><CardLinks ids={card.followUps} cards={cards} onOpen={onOpen} /></>}
             {card.status === 'done' && <SendBox key={`follow/${session}/${card.id}`} id={`follow/${session}/${card.id}`} title="추가 작업" placeholder="이 작업에 이어서 할 일" label="추가 작업" send={(text) => api.followUp(session, card.id, text)} />}
             {(card.status === 'waiting' || card.status === 'working') && <SendBox key={`more/${session}/${card.id}`} id={`more/${session}/${card.id}`} title="요청 보충" placeholder="이 작업에 더할 내용" label="보충하기" send={(text) => api.addRequest(session, card.id, text)} />}
@@ -182,7 +180,6 @@ function CardLinks({ ids, cards, onOpen }: { ids: string[]; cards: Card[]; onOpe
   )
 }
 
-// 완료 카드에 이어서 할 일을 보낸다. 창을 닫았다 열어도 쓰던 글이 남도록 카드마다 기억한다.
 // 작업을 취소하면 카드도 지운다. Claude가 하던 일이면 끊는다.
 function Cancel({ session, card, onDone }: { session: string; card: Card; onDone: () => void }) {
   const [busy, setBusy] = useState(false)

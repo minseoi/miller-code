@@ -7,18 +7,13 @@ const { STATUSES, changeCards, addCard, toTop, terminalFile } = require('./board
 const { MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: terminal } = process.env
 
 const text = { type: 'string' }
-const steps = {
-  type: 'array',
-  description: 'Full checklist, replacing the previous one',
-  items: { type: 'object', properties: { text, done: { type: 'boolean' } }, required: ['text'] },
-}
 const TOOLS = [
   {
     name: 'create_card',
     description: 'Add one more card. Each user message already has its own card, so use this only for extra, unrelated jobs in one message. It starts as "waiting". Returns the card id.',
     inputSchema: {
       type: 'object',
-      properties: { title: text, description: { ...text, description: 'What was asked and what done looks like' }, steps },
+      properties: { title: text, description: { ...text, description: 'What was asked and what done looks like' } },
       required: ['title', 'description'],
     },
   },
@@ -40,7 +35,6 @@ const TOOLS = [
         id: text,
         title: { ...text, description: 'Short title replacing the raw user message' },
         status: { type: 'string', enum: Object.keys(STATUSES) },
-        steps,
         question: { ...text, description: 'What the user must decide' },
         options: { type: 'array', items: text, description: 'Choices for the question' },
         answer: { ...text, description: 'What the user decided' },
@@ -55,7 +49,6 @@ const string = (value, name) => {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${name} is required`)
   return value.trim()
 }
-const checklist = (value) => value.map((s) => ({ text: string(s?.text, 'step text'), done: s.done === true }))
 
 function callTool(name, args) {
   if (name === 'open_web_tab') {
@@ -69,7 +62,7 @@ function callTool(name, args) {
   }
   const session = fs.readFileSync(terminalFile(dir, terminal), 'utf8')
   if (name === 'create_card') {
-    const card = { status: 'waiting', title: string(args.title, 'title'), body: string(args.description, 'description'), steps: checklist(args.steps ?? []) }
+    const card = { status: 'waiting', title: string(args.title, 'title'), body: string(args.description, 'description') }
     const { id } = changeCards(dir, session, (cards) => addCard(cards, card))
     return `Created ${id} (waiting). Set it to "working" when you start.`
   }
@@ -87,7 +80,6 @@ function callTool(name, args) {
     if (args.status === 'done') card.result = string(args.result, 'result')
     if (args.title) card.title = string(args.title, 'title')
     if (args.answer) card.answer = String(args.answer)
-    if (args.steps) card.steps = checklist(args.steps)
     if (args.status) {
       if (card.status !== args.status) toTop(cards, card)
       card.status = args.status

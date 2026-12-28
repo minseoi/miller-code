@@ -78,8 +78,7 @@ function Board({ host, space, session }: { host: string; space: string; session:
 
 function CardRow({ host, space, session, card }: { host: string; space: string; session: string; card: Card }) {
   const styles = useStyles(makeStyles)
-  const steps = card.steps ?? []
-  const note = card.status === 'needs_decision' ? card.question : steps.length ? `${steps.filter((s) => s.done).length}/${steps.length}` : ''
+  const note = card.status === 'needs_decision' ? card.question : ''
   return (
     <Link href={{ pathname: '/[session]/[card]', params: { host, space, session, card: card.id } }} asChild>
       <Pressable style={StyleSheet.flatten([styles.card, card.status === 'done' && !card.read && styles.unread])}>
