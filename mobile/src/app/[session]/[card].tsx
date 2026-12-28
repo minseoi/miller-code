@@ -6,6 +6,7 @@ import { type Card, type Question, STATUSES, call, cardNumber, cardQuestions, us
 import { type StatusKind, StatusLabel } from '../../components/list'
 import { Loading } from '../../components/loading'
 import { Markdown } from '../../components/markdown'
+import { Menu } from '../../components/sheet'
 import { type Colors, useStyles } from '../../theme'
 import { bottomInset } from '../../safe-area'
 
@@ -16,6 +17,7 @@ export default function CardDetail() {
   const { data, error: loadError, reload } = useRemote<Card[]>(host, 'board:load', space, session)
   const [error, setError] = useState('')
   const [cancelling, setCancelling] = useState(false)
+  const [asking, setAsking] = useState(false)
   const card = data?.find((c) => c.id === id)
   if (!data) return <><Stack.Screen options={{ title: '' }} /><Loading host={host} label="카드 여는 중" quiet error={loadError} /></>
   if (!card) return <><Stack.Screen options={{ title: '' }} /><Text style={[styles.text, { padding: 24, textAlign: 'center' }]}>카드가 없습니다. 취소됐을 수 있습니다.</Text></>
@@ -62,16 +64,20 @@ export default function CardDetail() {
         <Pressable
           style={[styles.cancel, cancelling && { opacity: 0.5 }]}
           disabled={cancelling}
-          onPress={() => {
-            // 웹앱에서는 Alert가 안 뜬다. confirm으로 묻는다.
-            if (!globalThis.confirm?.(`${cardNumber(card)} 작업을 취소하고 카드를 지울까요?`)) return
-            setCancelling(true)
-            call(host, 'board:cancel', space, session, card.id).then(() => router.back(), (err: Error) => { setCancelling(false); setError(err.message) })
-          }}
+          // 시스템 확인창 대신 앱의 아래 메뉴로 묻는다.
+          onPress={() => setAsking(true)}
         >
           <Text style={styles.cancelText}>{cancelling ? '취소하는 중…' : '작업 취소'}</Text>
         </Pressable>
       )}
+      <Menu
+        title={`${cardNumber(card)} 작업을 취소하고 카드를 지울까요?`}
+        items={asking ? [{ label: '작업 취소', danger: true, onPress: () => {
+          setCancelling(true)
+          call(host, 'board:cancel', space, session, card.id).then(() => router.back(), (err: Error) => { setCancelling(false); setError(err.message) })
+        } }] : null}
+        onClose={() => setAsking(false)}
+      />
       {card.status === 'done' && !card.read && (
         <Pressable style={styles.primary} onPress={() => run(call(host, 'board:read', space, session, card.id))}>
           <Text style={styles.primaryText}>읽었어요</Text>

@@ -5,6 +5,7 @@ import { api, type Card, type Session } from '../api'
 import { activate, activeId, floatOpen, openFloat, tabs } from '../workspace'
 import { STATUSES, cardMatches, cardNumber, cardQuestions, type Status } from '../../../shared/board'
 import { getState, openBoard, refreshSessions, useStore } from './store'
+import { ask } from '../dialogs'
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
@@ -197,7 +198,7 @@ function Cancel({ session, card, onDone }: { session: string; card: Card; onDone
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const cancel = async () => {
-    if (!confirm(`${cardNumber(card)} 작업을 취소하고 카드를 지울까요?${card.status === 'waiting' ? '' : ' 하던 일은 Esc로 끊습니다.'}`)) return
+    if (!await ask(`${cardNumber(card)} 작업을 취소할까요?`, `카드를 지웁니다.${card.status === 'waiting' ? '' : ' 하던 일은 Esc로 끊습니다.'}`, '작업 취소')) return
     setBusy(true)
     setError('')
     try {
