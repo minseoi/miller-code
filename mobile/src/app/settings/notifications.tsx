@@ -1,11 +1,12 @@
 // 설정 › 알림
 import { Stack } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { type PushState, usePush } from '../../push'
 import { useHosts } from '../../remote'
 import { useStyles } from '../../theme'
 import { makeStyles } from '../../components/settings-style'
+import { Toggle } from '../../components/list'
 
 const PUSH_HINTS: Record<PushState, string> = {
   loading: '',
@@ -34,10 +35,10 @@ export default function Notifications() {
     <ScrollView contentContainerStyle={styles.page}>
       <Stack.Screen options={{ title: '알림' }} />
       <View style={styles.group}>
-        <Pressable style={[styles.row, !can && { opacity: 0.5 }]} disabled={!can || busy} onPress={toggle} accessibilityRole="switch" accessibilityState={{ checked: state === 'on' }}>
-          <Text style={styles.text}>푸시 알림</Text>
-          <Text style={[styles.small, { color: state === 'on' ? color.done : color.muted }]}>{busy ? '…' : state === 'on' ? '켜짐 · 끄기' : can ? '꺼짐 · 켜기' : '사용할 수 없음'}</Text>
-        </Pressable>
+        <View style={styles.row}>
+          <Text style={[styles.text, !can && { color: color.muted }]}>푸시 알림</Text>
+          {can ? <Toggle value={state === 'on'} onChange={toggle} disabled={busy} label="푸시 알림" /> : state !== 'loading' && <Text style={[styles.small, { color: color.muted }]}>사용할 수 없음</Text>}
+        </View>
       </View>
       {!!error && <Text style={styles.error}>{error}</Text>}
       <Text style={styles.hint}>{PUSH_HINTS[state]}</Text>

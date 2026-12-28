@@ -1,8 +1,8 @@
 // 목록 화면의 공통 부품(Orca 모바일 앱의 목록 짜임을 따랐다).
 // grouped 바탕 위에 모서리 16의 card 묶음을 얹고, 묶음 제목은 바깥 위에 작은 회색 글씨로 단다.
 // 줄은 [아이콘 칸] 제목·부제 [오른쪽] [›] 순서이고 높이는 44 이상이다.
-import { type ReactNode, forwardRef } from 'react'
-import { Platform, Pressable, type PressableProps, StyleSheet, Text, View } from 'react-native'
+import { type ReactNode, forwardRef, useEffect, useState } from 'react'
+import { Animated, Platform, Pressable, type PressableProps, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { type Colors, useColors, useStyles } from '../theme'
 
@@ -111,6 +111,26 @@ export const GearIcon = ({ color }: { color: string }) => (
 export const MoreIcon = ({ color }: { color: string }) => (
   <Svg width={20} height={20} viewBox="0 0 24 24">{[5, 12, 19].map((x) => <Circle key={x} cx={x} cy={12} r={1.6} fill={color} />)}</Svg>
 )
+
+// 켜짐·꺼짐 스위치(풍차 스위치): 아이폰 스위치 크기, 켜면 강조색. small은 묶음 제목 옆 칩 안에 넣는 크기.
+// onChange가 없으면 그림만 그린다(감싼 Pressable이 누름을 받을 때).
+export function Toggle({ value, onChange, small, disabled, label }: { value: boolean; onChange?: (value: boolean) => void; small?: boolean; disabled?: boolean; label?: string }) {
+  const color = useColors()
+  const [w, h, k] = small ? [36, 22, 18] : [51, 31, 27]
+  const [x] = useState(() => new Animated.Value(value ? 1 : 0))
+  useEffect(() => { Animated.timing(x, { toValue: value ? 1 : 0, duration: 180, useNativeDriver: Platform.OS !== 'web' }).start() }, [value, x])
+  const track = (
+    <View style={{ width: w, height: h, borderRadius: h / 2, padding: 2, backgroundColor: value ? color.accent : color.fill, opacity: disabled ? 0.45 : 1 }}>
+      <Animated.View style={{ width: k, height: k, borderRadius: k / 2, backgroundColor: '#ffffff', boxShadow: '0px 2px 6px rgba(0, 0, 0, 0.18)', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, w - k - 4] }) }] }} />
+    </View>
+  )
+  if (!onChange) return track
+  return (
+    <Pressable onPress={() => onChange(!value)} disabled={disabled} hitSlop={8} accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled }}>
+      {track}
+    </Pressable>
+  )
+}
 
 const makeStyles = (color: Colors) => StyleSheet.create({
   section: { marginHorizontal: 16, marginBottom: 22 },

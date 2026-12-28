@@ -2,7 +2,7 @@
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Dot, ListRow, ListSection } from '../../components/list'
+import { Dot, ListRow, ListSection, Toggle } from '../../components/list'
 import { Loading } from '../../components/loading'
 import { Prompt, type PromptRequest } from '../../components/sheet'
 import { type Tab, TabBar } from '../../components/tab-bar'
@@ -98,8 +98,9 @@ function Board({ host, space, session }: { host: string; space: string; session:
             titleColor={section.status === 'needs_decision' ? color.accentText : undefined}
             right={section.status === 'done' && (
               <>
-                <Pressable style={[styles.chip, hideRead && styles.chipOn]} onPress={toggleHideRead} accessibilityRole="switch" accessibilityState={{ checked: hideRead }}>
-                  <Text style={[styles.chipText, hideRead && { color: color.text }]}>읽은 카드 숨기기</Text>
+                <Pressable style={[styles.chip, styles.chipToggle]} onPress={toggleHideRead} accessibilityRole="switch" accessibilityState={{ checked: hideRead }}>
+                  <Text style={styles.chipText}>읽은 카드 숨기기</Text>
+                  <Toggle value={hideRead} small />
                 </Pressable>
                 <Pressable style={[styles.chip, !unread && { opacity: 0.4 }]} disabled={!unread} onPress={() => call(host, 'board:read-all', space, session).then(reload, () => {})}>
                   <Text style={styles.chipText}>모두 읽음</Text>
@@ -147,7 +148,7 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.grouped },
   search: { flex: 1, height: 36, paddingHorizontal: 12, fontSize: 16, color: color.text, backgroundColor: color.fill, borderRadius: 10 },
   chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
-  chipOn: { backgroundColor: color.fill },
+  chipToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 0 },
   chipText: { fontSize: 12, fontWeight: '500', color: color.muted },
   count: { fontWeight: '400' },
   number: { fontSize: 14.5, color: color.muted },

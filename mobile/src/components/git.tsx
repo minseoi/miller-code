@@ -1,12 +1,13 @@
 // 작업 공간의 Git: 변경(넣기·빼기·되돌리기·커밋·동기화·브랜치)과 커밋 목록.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState } from 'react'
-import { FlatList, Pressable, SectionList, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
+import { FlatList, Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native'
 import { COMMITS_STEP, stagePaths } from '../../../shared/git'
 import { type ChangedFile, type Commit, type GitFile, type GitState, call, refreshHosts, useRemote } from '../remote'
 import Svg, { Circle, G, Path } from 'react-native-svg'
 import { usePullRefresh } from './pull-refresh'
 import { Loading } from './loading'
+import { Toggle } from './list'
 import { type Colors, useStyles } from '../theme'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from './sheet'
 
@@ -195,7 +196,7 @@ export function Graph({ host, space }: { host: string; space: string }) {
         ListHeaderComponent={(
           <View style={styles.row}>
             <Text style={[styles.small, { flex: 1 }]}>모든 브랜치</Text>
-            <Switch value={all} onValueChange={setAll} />
+            <Toggle value={all} onChange={setAll} label="모든 브랜치" />
           </View>
         )}
         ListEmptyComponent={<Text style={styles.notice}>커밋이 없습니다</Text>}
