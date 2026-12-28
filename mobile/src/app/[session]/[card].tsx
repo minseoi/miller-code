@@ -41,6 +41,7 @@ export default function CardDetail() {
       {!!card.body && <Section title="요청 내용"><Text style={styles.text} selectable>{card.body}</Text></Section>}
       {!!card.plan && card.status !== 'done' && <Section title="작업 계획"><Text style={styles.text} selectable>{card.plan}</Text></Section>}
       {!!card.additions?.length && <Section title="보충한 내용">{card.additions.map((a, i) => <Text key={i} style={styles.text} selectable>{a}</Text>)}</Section>}
+      {!!card.context && (card.status === 'needs_decision' || !!card.question) && <Section title="결정에 필요한 정보"><Markdown text={card.context} /></Section>}
       {deciding && (
         <Section title="결정할 것">
           <AnswerForm key={card.question} questions={questions} onSend={(picks, texts) => call(host, 'board:answer', space, session, card.id, picks, texts)} />
@@ -178,6 +179,7 @@ function AnswerForm({ questions, onSend }: { questions: Question[]; onSend: (pic
           {q.options.map((option, n) => (
             <Pressable key={n} disabled={state === 'sending'} style={[styles.option, picks[i].includes(n) && styles.optionOn]} onPress={() => pick(i, n)}>
               <Text style={styles.text}>{q.multi ? (picks[i].includes(n) ? '☑ ' : '☐ ') : ''}{option}</Text>
+              {!!q.details?.[n] && <Text style={styles.detail}>{q.details[n]}</Text>}
             </Pressable>
           ))}
           <TextInput
@@ -212,6 +214,7 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   text: { fontSize: 15.5, lineHeight: 23, color: color.text },
   muted: { fontSize: 14, color: color.muted },
   option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 13, paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', backgroundColor: color.fill },
+  detail: { marginTop: 3, fontSize: 13, lineHeight: 18, color: color.muted },
   optionOn: { borderColor: color.accent, backgroundColor: color.accentSoft },
   input: { minHeight: 44, paddingHorizontal: 13, paddingVertical: 11, fontSize: 16, lineHeight: 22, color: color.text, borderRadius: 12, backgroundColor: color.fill },
   primary: { height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: color.accent },

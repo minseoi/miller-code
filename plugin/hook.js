@@ -10,7 +10,7 @@ const GUIDE = `# Miller Code board
 You are running inside Miller Code, which shows the user a kanban board for this session. Every user message, including plain questions and chat, automatically becomes a card that starts as "working". You keep those cards accurate with update_card.
 
 - For real work, give the card a short title. As soon as a card is working (the message's own card starts that way), call update_card with plan: what you are about to do, in a few short lines. The user reads it to see what is going on. Update the plan if it changes.
-- When you cannot continue without the user's choice or input, set status "needs_decision" with a question and options, then ask the user and stop. Do not ask about things you can reasonably decide yourself.
+- When you cannot continue without the user's choice or input, set status "needs_decision" with a question, context, options and details, then ask the user and stop. The user decides from the card alone, so context must say what you were doing and why you stopped, what you found, and what each choice changes; details says for each option what happens and what it costs; mark your recommendation. Do not ask about things you can reasonably decide yourself.
 - When the answer is ready or the work is finished and checked, set status "done" with the full result: what you did or found, how you checked it, and anything left for the user, written for the user in markdown the way you would answer them. It is what the user reads on the card, so make it complete on its own, not a one-line summary. When this turn finishes only one card, Miller Code also puts your final reply there if it is longer.
 - If one message contains clearly unrelated jobs, add a card for each extra one with create_card and do them one at a time.
 - The user sees card c3 as "#3" and may refer to it that way. "#3 결정: ..." is their decision on card c3. Use the same form when you mention a card to them.
@@ -60,7 +60,7 @@ function handle(input) {
         toTop(cards, card)
         card.status = 'needs_decision'
         card.question = question
-        card.questions = questions.map((q) => ({ question: q.question, options: (q.options ?? []).map((o) => o.label), multi: q.multiSelect === true }))
+        card.questions = questions.map((q) => ({ question: q.question, options: (q.options ?? []).map((o) => o.label), ...((q.options ?? []).some((o) => o.description) ? { details: (q.options ?? []).map((o) => o.description ?? '') } : {}), multi: q.multiSelect === true }))
         card.options = questions.flatMap((q) => (q.options ?? []).map((o) => o.label))
         delete card.answer
       })
@@ -233,12 +233,12 @@ function cardFor(session, raw) {
   const cancelled = cancelFrom(session, prompt.trim())
   if (cancelled) return `Miller Code board: the user cancelled card ${cancelled} and removed it from the board. No card was made for this message. Stop any work on ${cancelled}: do not continue, redo or undo it unless asked, and do not call update_card on it. Reply in one short line.`
   const more = moreFrom(session, prompt.trim())
-  if (more) return `Miller Code board: this message adds to the request of card ${more.id} "${more.title}" (${more.status}). No new card was made: it was appended to ${more.id}. Take it into account for ${more.id} and keep that card accurate. Before your final reply, call update_card on ${more.id}: "done" with the full result (not a one-line summary), or "needs_decision" with a question if you need something from the user.\n${more.id} request: ${clip(more.body ?? more.title, 1500)}`
+  if (more) return `Miller Code board: this message adds to the request of card ${more.id} "${more.title}" (${more.status}). No new card was made: it was appended to ${more.id}. Take it into account for ${more.id} and keep that card accurate. Before your final reply, call update_card on ${more.id}: "done" with the full result (not a one-line summary), or "needs_decision" with a question and the context the user needs to decide, if you need something from the user.\n${more.id} request: ${clip(more.body ?? more.title, 1500)}`
   const follow = followUpFrom(session, prompt.trim())
   if (follow) {
     const { card, parent, queued } = follow
     const state = queued ? `"waiting" in the queue behind cards still being worked on. Set it to "working" when you start on it` : 'already "working"'
-    return `Miller Code board: this message is a follow-up to finished card ${parent.id} "${parent.title}". It is new card ${card.id}, ${state}, linked to ${parent.id}. Leave ${parent.id} as it is. Do not create another card for it. When you start on it, call update_card on ${card.id} with a plan. Before your final reply, call update_card on ${card.id}: "done" with the full result (not a one-line summary), or "needs_decision" with a question if you need something from the user.\n${parent.id} request: ${clip(parent.body ?? parent.title, 1500)}${parent.result ? `\n${parent.id} result: ${clip(parent.result, 3000)}` : ''}`
+    return `Miller Code board: this message is a follow-up to finished card ${parent.id} "${parent.title}". It is new card ${card.id}, ${state}, linked to ${parent.id}. Leave ${parent.id} as it is. Do not create another card for it. When you start on it, call update_card on ${card.id} with a plan. Before your final reply, call update_card on ${card.id}: "done" with the full result (not a one-line summary), or "needs_decision" with a question and the context the user needs to decide, if you need something from the user.\n${parent.id} request: ${clip(parent.body ?? parent.title, 1500)}${parent.result ? `\n${parent.id} result: ${clip(parent.result, 3000)}` : ''}`
   }
   const answered = answerFrom(session, prompt.trim())
   if (answered) return `Miller Code board: this message was taken as the answer to card ${answered.id} "${answered.title}"${answered.question ? ` (question: ${answered.question})` : ''}, which is "working" again. If it is not an answer, set ${answered.id} back to "needs_decision" and call create_card for this message. Before your final reply, set the card to "done" or "needs_decision".`
@@ -247,7 +247,7 @@ function cardFor(session, raw) {
   const queued = readCards(dir, session).some((c) => c.status === 'working')
   const card = changeCards(dir, session, (cards) => addCard(cards, { status: queued ? 'waiting' : 'working', title: titleFrom(prompt), body: prompt.trim() }))
   const state = queued ? `"waiting" in the queue behind cards still being worked on. Set it to "working" when you start on it` : 'already "working"'
-  return `Miller Code board: this message is card ${card.id}, ${state}. Do not create another card for it. First call update_card on it with a plan (a few short lines on what you will do). Before your final reply, call update_card on it: "done" with the full result (not a one-line summary), or "needs_decision" with a question if you need something from the user.${pending.length > 1 ? ` Several cards are waiting for a decision (${pending.map((c) => c.id).join(', ')}). If this message answers one of them, set that card to "working" with the answer and ${card.id} to "done"; if you cannot tell which one, ask.` : ''}`
+  return `Miller Code board: this message is card ${card.id}, ${state}. Do not create another card for it. First call update_card on it with a plan (a few short lines on what you will do). Before your final reply, call update_card on it: "done" with the full result (not a one-line summary), or "needs_decision" with a question and the context the user needs to decide, if you need something from the user.${pending.length > 1 ? ` Several cards are waiting for a decision (${pending.map((c) => c.id).join(', ')}). If this message answers one of them, set that card to "working" with the answer and ${card.id} to "done"; if you cannot tell which one, ask.` : ''}`
 }
 
 // Miller Code 밖에서 불렸으면 아무 일도 하지 않는다.

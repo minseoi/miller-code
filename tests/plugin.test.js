@@ -46,7 +46,7 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
   assert.deepStrictEqual(status(), ['working'])
 
   // 글로 물었을 때는 다음 메시지가 답이다. 새 카드를 만들지 않는다
-  tool('update_card', { id: 'c1', status: 'needs_decision', question: '정말?' })
+  tool('update_card', { id: 'c1', status: 'needs_decision', question: '정말?', context: '배경' })
   assert.match(say('응'), /answer to card c1/)
   assert.equal(readCards(dir, 's1')[0].answer, '응')
   assert.deepStrictEqual(status(), ['working'])
@@ -69,11 +69,11 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
   tool('update_card', { id: 'c2', status: 'done', result: '끝' })
   for (const [title, options] of [['첫째', ['가', '나']], ['둘째', ['다', '라']]]) {
     const id = tool('create_card', { title, description: '-' }).content[0].text.match(/c\d+/)[0]
-    tool('update_card', { id, status: 'needs_decision', question: title, options })
+    tool('update_card', { id, status: 'needs_decision', question: title, context: '배경', options })
   }
   assert.match(say('나'), /answer to card c3/) // 여럿이 기다리면 선택지가 맞는 카드의 답으로 본다
   // 번호를 쓰면 그 카드의 답이다. 번호도 맞는 선택지도 없으면 추측하지 않는다
-  const waiting = () => { for (const id of ['c3', 'c4']) tool('update_card', { id, status: 'needs_decision', question: '할까?', options: ['예', '아니오'] }) }
+  const waiting = () => { for (const id of ['c3', 'c4']) tool('update_card', { id, status: 'needs_decision', question: '할까?', context: '배경', options: ['예', '아니오'] }) }
   const card = (id) => readCards(dir, 's1').find((c) => c.id === id)
   waiting()
   assert.match(say('#3 결정: 직접\n쓴 답'), /answer to card c3 "첫째" \(question: 할까\?\)/)

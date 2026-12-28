@@ -28,7 +28,7 @@ const TOOLS = [
   },
   {
     name: 'update_card',
-    description: 'Move a card or update it. "needs_decision" requires question; "done" requires result.',
+    description: 'Move a card or update it. "needs_decision" requires question and context; "done" requires result.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -36,8 +36,10 @@ const TOOLS = [
         title: { ...text, description: 'Short title replacing the raw user message' },
         status: { type: 'string', enum: Object.keys(STATUSES) },
         plan: { ...text, description: 'What you are about to do, a few short lines the user reads to see what is going on. Required when a card is working and has no plan yet.' },
-        question: { ...text, description: 'What the user must decide' },
-        options: { type: 'array', items: text, description: 'Choices for the question' },
+        question: { ...text, description: 'What the user must decide, as one clear question' },
+        context: { ...text, description: 'Required with needs_decision. Markdown the user reads to decide without asking you anything: what you were doing and why you stopped, what you found (facts, numbers, file names), what each choice changes, and which you recommend and why.' },
+        options: { type: 'array', items: text, description: 'Short labels for the choices. Put "(추천)" on the one you recommend.' },
+        details: { type: 'array', items: text, description: 'For each option, in the same order: what happens if the user picks it, with its cost or risk.' },
         answer: { ...text, description: 'What the user decided' },
         result: { ...text, description: 'The full result the user reads on the card: what you did or found, how you checked it, what is left. Markdown, complete on its own, not a one-line summary.' },
       },
@@ -75,6 +77,8 @@ function callTool(name, args) {
     if (args.status === 'needs_decision') {
       card.question = string(args.question, 'question')
       card.options = (args.options ?? []).map(String)
+      card.context = string(args.context, 'context')
+      card.details = (args.details ?? []).map(String)
       delete card.answer
       delete card.questions // 선택창으로 물었던 이전 질문
     }

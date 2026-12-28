@@ -161,10 +161,11 @@ function Detail({ card, open, session, onRead, onClose, onOpen, cards }: {
             {card.question && (
               <>
                 <h2>결정할 것</h2>
-                {!(deciding && (card.questions?.length ?? 0) > 1) && <p>{card.question}</p>}
+                {card.context && <Markdown text={card.context} />}
+                {!(deciding && (card.questions?.length ?? 0) > 1) && <p className="question">{card.question}</p>}
                 {deciding
                   ? <Answer key={`${session}/${card.id}/${card.question}`} id={`${session}/${card.id}/${card.question}`} session={session} card={card} />
-                  : <ul>{(card.options ?? []).map((o, i) => <li key={i}>{o}</li>)}</ul>}
+                  : <ul>{(card.options ?? []).map((o, i) => <li key={i}>{o}{card.details?.[i] && <span className="option-detail"> — {card.details[i]}</span>}</li>)}</ul>}
               </>
             )}
             {card.parent && <><h2>이어 받은 작업</h2><CardLinks ids={[card.parent]} cards={cards} onOpen={onOpen} /></>}
@@ -315,7 +316,7 @@ function Answer({ id, session, card }: { id: string; session: string; card: Card
                   else next.picks[i] = picks[i].includes(n) ? picks[i].filter((x) => x !== n) : [...picks[i], n].sort()
                   change(next)
                 }}
-              >{label}</button>
+              >{label}{q.details?.[n] && <span className="option-detail">{q.details[n]}</span>}</button>
             ))}
           </div>
           <textarea

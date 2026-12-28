@@ -1,6 +1,7 @@
 // 데스크톱 화면(src/ui)과 휴대폰 앱(mobile)이 같이 쓰는 작업보드 모양과 규칙
 export type Status = 'needs_decision' | 'waiting' | 'working' | 'done'
-export type Question = { question: string; options: string[]; multi?: boolean }
+// details: 선택지마다 고르면 어떻게 되는지(같은 순서)
+export type Question = { question: string; options: string[]; details?: string[]; multi?: boolean }
 export type Card = {
   id: string
   status: Status
@@ -10,6 +11,8 @@ export type Card = {
   question?: string
   questions?: Question[]
   options?: string[]
+  details?: string[] // options마다 고르면 어떻게 되는지
+  context?: string // 결정에 필요한 배경(마크다운): 무엇을 하다 왜 멈췄는지, 알아낸 것, 선택지의 차이
   answer?: string
   result?: string
   read?: boolean
@@ -25,7 +28,7 @@ export type Epic = { id: string; title: string; closed?: boolean }
 export const STATUSES: [Status, string][] = [['needs_decision', '결정 필요'], ['waiting', '대기'], ['working', '작업 중'], ['done', '완료']]
 export const cardNumber = (card: Card) => `#${card.id.slice(1)}`
 // 질문이 하나뿐인 카드는 question/options에 적힌다.
-export const cardQuestions = (card: Card): Question[] => card.questions ?? [{ question: card.question ?? '', options: card.options ?? [] }]
+export const cardQuestions = (card: Card): Question[] => card.questions ?? [{ question: card.question ?? '', options: card.options ?? [], details: card.details }]
 
 // 번호(#3), 제목, 본문, 질문, 답, 결과, 단계에서 찾는다. query는 소문자로 넘긴다.
 export const cardMatches = (card: Card, query: string) =>
