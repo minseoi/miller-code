@@ -6,7 +6,7 @@ import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { TERMINAL_THEME } from '../../../shared/board'
-import { type Snapshot, type State, type TerminalEvent, call, onTerminalEvent, useConnected } from '../remote'
+import { type Snapshot, type State, type TerminalEvent, call, onTerminalEvent, rememberedValue, useConnected } from '../remote'
 import { type Colors, useStyles } from '../theme'
 import { Loading } from './loading'
 
@@ -152,6 +152,10 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
     setError('')
     const find = async () => {
       if (given !== undefined) return given
+      // 작업 공간 화면이 받아 둔 세션 목록에 이 세션의 터미널이 있으면 다시 묻지 않는다(세션 목록은 호스트에서 오래 걸릴 수 있다).
+      const known = rememberedValue<State>(host, 'sessions:list', space)
+      const hit = known && Object.entries(known.tabs).find(([, tab]) => tab.session === session)
+      if (hit) return Number(hit[0])
       const live = await call<State>(host, 'sessions:list', space)
       const found = Object.entries(live.tabs).find(([, tab]) => tab.session === session)
       return found ? Number(found[0]) : null
@@ -170,11 +174,12 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
       queued.splice(0).forEach(apply)
       setState('live')
       // 세션에 들어오면 숨겨 둔 채로도 바로 휴대폰 크기를 맡는다. 크기가 바뀌면 Claude가 화면을 통째로 다시 그리는데,
-      // 그 동안(출력이 0.3초 멈출 때까지, 길어도 3초) '터미널 여는 중'을 덮어 두어 검은 화면이 보이지 않게 한다.
+      // 그 동안(출력이 0.3초 멈출 때까지, 길어도 1초) '터미널 여는 중'을 덮어 두어 검은 화면이 보이지 않게 한다.
+      // Claude가 일하는 중이면 도는 표시가 계속 출력을 내서 멈추지 않으므로 오래 기다리지 않는다.
       lastOutput = Date.now()
       await claim()
       const started = Date.now()
-      while (alive && Date.now() - lastOutput < 300 && Date.now() - started < 3000) await new Promise((done) => setTimeout(done, 100))
+      while (alive && Date.now() - lastOutput < 300 && Date.now() - started < 1000) await new Promise((done) => setTimeout(done, 100))
       if (alive) setSettled(true)
     }).catch((err: Error) => alive && setError(err.message))
     const input = term.onData(send)

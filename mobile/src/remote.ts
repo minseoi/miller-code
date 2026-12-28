@@ -315,6 +315,8 @@ export const useConnected = (host: string) => useConnection(host).connected
 // 연결될 때, 호스트가 바뀌었다고 알릴 때, 그리고 5초마다 다시 읽는다.
 // 받은 값을 요청별로 기억해 둔다. 같은 요청을 쓰는 화면을 새로 열면(보드 → 카드, 돌아가기) 기억한 값으로 바로 그리고 뒤에서 새로 받는다.
 const remembered = new Map<string, unknown>()
+// 화면이 이미 받아 둔 값. 다른 화면이 같은 것을 다시 묻지 않고 바로 쓸 때.
+export const rememberedValue = <T>(host: string, method: string, ...params: unknown[]) => remembered.get(JSON.stringify([host, method, params])) as T | undefined
 
 export function useRemote<T>(host: string, method: string, ...params: unknown[]) {
   const key = JSON.stringify([host, method, params])

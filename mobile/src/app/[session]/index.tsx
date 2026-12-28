@@ -25,10 +25,10 @@ export default function SessionScreen() {
   // Claude가 첫 메시지를 받아 세션 ID가 생기면 주소를 그 ID로 바꿔 보드도 보이게 한다.
   const pending = session === 'new'
   // 세션을 열면 보드와 함께 터미널도 숨긴 채로 붙여 둔다. 둘 다 준비될 때까지 로딩 화면을 보이고,
-  // 그 뒤로는 숨기기만 해서 오갈 때 다시 붙거나 다시 받지 않는다. 터미널이 오래 걸리면(5초) 보드부터 보인다.
+  // 그 뒤로는 숨기기만 해서 오갈 때 다시 붙거나 다시 받지 않는다. 터미널이 오래 걸리면(3초) 보드부터 보인다.
   const [terminalReady, setTerminalReady] = useState(false)
   useEffect(() => {
-    const timer = setTimeout(() => setTerminalReady(true), 5000)
+    const timer = setTimeout(() => setTerminalReady(true), 3000)
     return () => clearTimeout(timer)
   }, [])
   useEffect(() => {
