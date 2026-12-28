@@ -39,7 +39,19 @@ core.events.on('web:open', (id, request) => send('web:open', id, request))
 // ── 원격 작업 공간 ── 다른 컴퓨터(호스트)의 공유한 작업 공간. 폴더는 'miller://호스트/폴더', 터미널은 'miller://호스트#번호'로 온다.
 // 다른 기기가 새로 연결되었다는 호스트의 알림은 OS 알림으로 띄운다.
 const hosts = createHosts((channel, ...args) => (channel === 'hosts:notice' ? notify(args[1]) : send(channel, ...args)), { dataDir: userData })
-const notify = (body) => { if (Notification.isSupported()) new Notification({ title: 'Miller Code', body }).show() }
+if (process.platform === 'win32') app.setAppUserModelId('Miller Code') // 없으면 윈도우가 알림을 보여 주지 않을 때가 있다
+const shown = new Set() // 보이는 동안 잡아 둔다. 놓치면 가비지 컬렉션에 사라져 클릭을 받지 못한다
+const notify = (body, title = 'Miller Code') => {
+  if (!Notification.isSupported()) return
+  const notification = new Notification({ title, body })
+  shown.add(notification)
+  const forget = () => shown.delete(notification)
+  notification.on('click', () => { forget(); if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } })
+  notification.on('close', forget)
+  notification.show()
+}
+// 카드가 완료·결정 필요로 바뀌면 OS 알림을 띄운다. 창을 보고 있으면 보드에서 바로 보이니 띄우지 않는다.
+core.events.on('card:status', ({ title, body }) => { if (!win?.isFocused()) notify(body, title) })
 
 // 작업 폴더를 첫 인자로 받는 요청과 터미널 번호를 첫 인자로 받는 요청. 원격이면 그 호스트로 보낸다.
 const SPACE_CHANNELS = new Set([

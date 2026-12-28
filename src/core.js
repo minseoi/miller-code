@@ -87,7 +87,7 @@ function lock(dataDir, owner = process.pid) {
 
 // dataDir: 카드·탭·에픽·세션 이름을 두는 곳. nodePath: 플러그인과 터미널 호스트를 돌릴 node(Electron이면 Electron 자신).
 function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } = {}) {
-  const events = new EventEmitter() // terminal:data, terminal:exit, terminal:created, terminal:resize, boards:changed, host:changed
+  const events = new EventEmitter() // terminal:data, terminal:exit, terminal:created, terminal:resize, boards:changed, card:status, host:changed
   let nextId = Date.now() // 다시 켜도 살아 있는 터미널의 번호와 겹치지 않게 한다
   const terminals = new Map() // 터미널 id -> { pid, meta }. 터미널 자체는 호스트(pty-host.js)가 들고 있다
   const resuming = new Map() // 터미널 id -> 이어 여는 중인 세션. Claude가 스스로 등록하기 전까지 쓴다.
@@ -542,10 +542,47 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   // 카드가 바뀌면 알린다(훅과 MCP 서버가 다른 프로세스에서 파일을 고친다).
   function watchBoards() {
     fs.mkdirSync(boardsDir, { recursive: true })
-    fs.watch(boardsDir, (_event, file) => {
+    for (const file of fs.readdirSync(boardsDir)) if (file.endsWith('.json')) statuses.set(file.slice(0, -5), statusesOf(file.slice(0, -5)))
+    return fs.watch(boardsDir, (_event, file) => {
       if (file?.endsWith('.webopen')) return takeWebOpen(path.join(boardsDir, file))
+      if (file?.endsWith('.json')) checkStatuses(file.slice(0, -5))
       events.emit('boards:changed')
     })
+  }
+
+  // ── 알림 ── 카드가 완료나 결정 필요로 바뀌면 card:status(알림 내용)를 낸다. 켤 때 있던 상태는 알리지 않는다.
+  const statuses = new Map() // 세션 -> Map(카드 id -> 상태)
+  const checking = new Map() // 세션 -> 타이머. 한 번 쓸 때 알림이 여러 번 와서 잠깐 모은다
+  const statusesOf = (session) => { try { return new Map(readCards(boardsDir, session).map((c) => [c.id, c.status])) } catch { return null } }
+  function checkStatuses(session) {
+    if (!/^[\w-]+$/.test(session)) return
+    clearTimeout(checking.get(session))
+    checking.set(session, setTimeout(() => {
+      checking.delete(session)
+      let cards
+      try { cards = readCards(boardsDir, session) } catch { return } // 쓰는 중이면 다음 알림에서 본다
+      const before = statuses.get(session) ?? new Map()
+      statuses.set(session, new Map(cards.map((c) => [c.id, c.status])))
+      for (const card of cards) {
+        if ((card.status === 'done' || card.status === 'needs_decision') && before.get(card.id) !== card.status) cardNotice(session, card).then((notice) => events.emit('card:status', notice), () => {})
+      }
+    }, 150))
+  }
+  // 세션이 돌고 있는 작업 공간. 탭에 없으면 Claude가 그 폴더에서 시작한 세션인지 본다.
+  const spaceOfSession = (session) => {
+    const id = terminalOf(session)
+    return terminals.get(id)?.meta?.space ?? hostSettings().shared.find((dir) => sessionStartedIn(dir, session)) ?? null
+  }
+  async function cardNotice(session, card) {
+    const space = spaceOfSession(session)
+    const title = titleOf(readNames(namesFile), session, space ? await findSession({ id: session, cwd: space }) : null) || '세션'
+    const deciding = card.status === 'needs_decision'
+    const detail = deciding ? cardQuestions(card).map((q) => q.question).filter(Boolean).join(' / ') : card.result ?? ''
+    return {
+      space, session, card: card.id, status: card.status,
+      title: `${deciding ? '결정 필요' : '완료'} · ${card.title}`,
+      body: `${title} ${cardNumber(card)}${detail ? `\n${detail.replace(/\s+/g, ' ').slice(0, 160)}` : ''}`,
+    }
   }
 
   // Claude가 웹 탭을 열어 달라고 한 요청(plugin/server.js의 open_web_tab). 읽고 지운 뒤 그 터미널을 보여 주는 화면에 알린다.

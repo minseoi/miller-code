@@ -89,5 +89,26 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith(caches.match(req).then((hit) => hit || fetch(req)))
 })
+
+// 컴퓨터(src/push.js)가 보낸 알림: 카드가 완료되거나 결정이 필요해졌다. iOS는 받은 푸시마다 알림을 띄워야 한다.
+self.addEventListener('push', (event) => {
+  let message = {}
+  try { message = event.data ? event.data.json() : {} } catch {}
+  event.waitUntil(self.registration.showNotification(message.title || 'Miller Code', {
+    body: message.body || '', tag: message.tag, data: message.data || {}, icon: BASE + '/icon-192.png',
+  }))
+})
+// 알림을 누르면 그 카드를 연다. 웹앱이 열려 있으면 그 창에서 연다.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const d = event.notification.data || {}
+  const url = d.session && d.card && d.host && d.space
+    ? BASE + '/' + encodeURIComponent(d.session) + '/' + encodeURIComponent(d.card) + '?' + new URLSearchParams({ host: d.host, space: d.space })
+    : BASE + '/'
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => new URL(c.url).pathname.startsWith(BASE + '/'))
+    return open ? open.navigate(url).then((c) => (c || open).focus()) : self.clients.openWindow(url)
+  }))
+})
 `)
 console.log(`PWA: ${files.length}개 파일, 기준 경로 '${base || '/'}', 버전 ${version}`)

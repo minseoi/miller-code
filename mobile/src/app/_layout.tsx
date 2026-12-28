@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { applySafeArea } from '../safe-area'
 import { useColors } from '../theme'
 import { applyUpdate, useUpdate } from '../update'
+import '../push' // 컴퓨터에 붙을 때마다 푸시 구독을 알린다
 
 export default function Layout() {
   const color = useColors()

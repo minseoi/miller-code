@@ -208,6 +208,7 @@ class Connection {
       this.retry = 0
       this.error = ''
       this.notify()
+      for (const fn of connectedListeners) fn(this.host)
     } catch (err) {
       this.error = (err as Error).message
       channel.close()
@@ -267,6 +268,12 @@ class Connection {
 }
 
 const connections = new Map<string, Connection>()
+// 호스트에 (다시) 붙을 때마다 불린다. 푸시 구독을 알릴 때 쓴다(push.web.ts).
+const connectedListeners = new Set<(host: string) => void>()
+export const onHostConnected = (fn: (host: string) => void) => {
+  connectedListeners.add(fn)
+  return () => { connectedListeners.delete(fn) }
+}
 export function connection(host: string) {
   let conn = connections.get(host)
   if (!conn) {

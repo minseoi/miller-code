@@ -4,6 +4,7 @@ const crypto = require('node:crypto')
 const os = require('node:os')
 const path = require('node:path')
 const { PORT, startRemote } = require('./remote')
+const { createPush } = require('./push')
 const { createRelayHost } = require('./relay-host')
 const sync = require('./sync')
 
@@ -78,6 +79,16 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
   // 만든 기기는 돌려받은 번호로 탭을 연다. 나머지 기기에 알린다.
   core.events.on('terminal:created', (id, meta, creator) => { if (core.isShared(meta.space)) push((c) => c.id !== creator, { event: 'created', terminal: id, meta }) })
   core.events.on('boards:changed', () => broadcast('changed'))
+  // 공유한 작업 공간의 카드가 완료·결정 필요로 바뀌면 휴대폰에 푸시하고, 붙은 컴퓨터에는 알림을 띄우게 한다.
+  const webPush = createPush(core.dataDir, { log })
+  core.events.on('card:status', (notice) => {
+    if (!core.isShared(notice.space)) return
+    const { title, body, space, session, card } = notice
+    push(() => true, { event: 'notice', message: `${title}\n${body}` })
+    // 연결을 해제한 릴레이 기기의 구독에는 보내지 않는다(Tailscale로 구독한 기기는 device가 없다).
+    const devices = new Set(relay.devices().map((d) => d.id))
+    webPush.send({ title, body, tag: `${session}:${card}`, data: { space, session, card } }, (s) => !s.device || devices.has(s.device))
+  })
   core.events.on('web:open', (id, request) => push((c) => c.subs.has(id), { event: 'web', terminal: id, ...request }))
   core.events.on('host:changed', () => broadcast('changed'))
 
@@ -111,6 +122,10 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     'sync:read': (_client, dir, file) => sync.read(needSpace(dir), file),
     'sync:watch': (client, dir) => watchers.add(needSpace(dir), client),
     'sync:unwatch': (client, dir) => { watchers.remove(dir, client) },
+    // 휴대폰 웹앱의 푸시 알림. host는 그 기기에서 이 컴퓨터를 가리키는 이름이다(알림을 누르면 열 주소에 쓴다).
+    'push:subscribe': (client, subscription, vapid, host) => { webPush.subscribe(subscription, vapid, { host, device: client.device?.id ?? null }) },
+    'push:unsubscribe': (_client, endpoint) => { webPush.unsubscribe(String(endpoint)) },
+    'push:status': (_client, endpoint) => webPush.has(String(endpoint)),
   }
 
   async function call(method, params, client) {
