@@ -149,7 +149,6 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
   // 떼면 양 끝에 손잡이가 생겨 끌어서 고칠 수 있고, 선택 바로 위(자리가 없으면 아래)에 복사 메뉴가 뜬다.
   const page = useRef<HTMLElement | null>(null)
   const [picked, setPicked] = useState<'none' | 'dragging' | 'done'>('none')
-  const [copied, setCopied] = useState(false)
   const anchor = useRef({ col: 0, row: 0, end: 0 }) // 처음 고른 낱말: 시작 칸, 줄, 끝 칸(포함)
   const sel = useRef<{ start: Cell; end: Cell } | null>(null)
   // 손잡이와 메뉴 자리(이 화면 기준 px). 스크롤하거나 다시 그려질 때마다 다시 잰다.
@@ -222,10 +221,8 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
   const endGrab = () => { grab.current = null; setPicked('done'); place() }
   const copyPicked = () => {
     const text = termRef.current?.getSelection() ?? ''
-    navigator.clipboard?.writeText(text).then(() => {
-      setCopied(true)
-      setTimeout(() => { setCopied(false); clear() }, 900)
-    }, () => {})
+    // 복사하면 알림 없이 바로 선택을 푼다
+    navigator.clipboard?.writeText(text).then(clear, () => {})
   }
   const selectAll = () => {
     const term = termRef.current
@@ -418,7 +415,7 @@ export function TerminalPane({ host, space, session, terminal: given, active = t
         const left = Math.max(8, Math.min(marks.width - MENU_W - 8, mid - MENU_W / 2))
         return (
           <View style={[styles.pickMenu, { top, left }]}>
-            <Pressable style={styles.pickItem} onPress={copyPicked}><Text style={styles.pickText}>{copied ? '복사했습니다' : '복사'}</Text></Pressable>
+            <Pressable style={styles.pickItem} onPress={copyPicked}><Text style={styles.pickText}>복사</Text></Pressable>
             <View style={styles.pickLine} />
             <Pressable style={styles.pickItem} onPress={selectAll}><Text style={styles.pickText}>모두 선택</Text></Pressable>
           </View>
