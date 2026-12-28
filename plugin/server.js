@@ -28,7 +28,7 @@ const TOOLS = [
   },
   {
     name: 'update_card',
-    description: 'Move a card or update it. "needs_decision" requires question and context; "done" requires result.',
+    description: 'Move a card or update it. "needs_decision" requires question and context; "done" requires result. Work that ends with choices for the user to pick (drafts, alternatives) is "needs_decision", not "done".',
     inputSchema: {
       type: 'object',
       properties: {
