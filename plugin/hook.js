@@ -28,7 +28,9 @@ function handle(input) {
     case 'UserPromptSubmit': {
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(terminalFile(dir, terminal), session)
-      saveReply(session, '') // 중단된 턴에서 끝낸 카드에 다음 응답이 적히지 않게 한다
+      // 중단된 턴(Esc)에서 끝낸 카드에 다음 턴의 응답이 적히지 않게 한다.
+      // 턴이 도는 중에 보낸 메시지(Claude Code가 턴 안에 넣어 준다)도 이 훅을 부르니, 그때는 두어야 턴 끝의 응답이 적힌다.
+      if (input.hook_event_name === 'SessionStart' || interrupted(input.transcript_path)) saveReply(session, '')
       const start = input.hook_event_name === 'SessionStart'
       const lead = start ? GUIDE : cardFor(session, input.prompt ?? '')
       const cards = open()
@@ -80,6 +82,29 @@ function handle(input) {
     }
   }
   return null
+}
+
+// 대화 기록의 마지막 메시지가 사용자의 중단(Esc)이면 앞 턴은 응답 없이 끝났다. 턴이 도는 중이면 마지막은 도구 호출이나 결과다.
+function interrupted(transcript) {
+  if (!transcript) return true // 모르면 예전처럼 비운다
+  try {
+    const fd = fs.openSync(transcript, 'r')
+    const size = fs.fstatSync(fd).size
+    const length = Math.min(size, 256 * 1024)
+    const buffer = Buffer.alloc(length)
+    fs.readSync(fd, buffer, 0, length, size - length)
+    fs.closeSync(fd)
+    const rows = buffer.toString('utf8').split('\n').slice(1).filter(Boolean)
+    for (let i = rows.length - 1; i >= 0; i--) {
+      let entry
+      try { entry = JSON.parse(rows[i]) } catch { continue }
+      if (entry.type !== 'user' && entry.type !== 'assistant') continue
+      return entry.type === 'user' && /\[Request interrupted by user/.test(JSON.stringify(entry.message?.content ?? ''))
+    }
+    return false
+  } catch {
+    return true
+  }
 }
 
 // 이번 턴에 끝낸 카드(replying)의 결과를 최종 응답 전문으로 바꾼다.

@@ -136,6 +136,24 @@ test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => 
   changeCards(dir, 's1', (cards) => { const c = cards.find((x) => x.id === 'c5'); c.status = 'done'; c.result = '요약' })
   stop('다섯의 응답')
   assert.equal(results()[4], '다섯의 응답')
+
+  // 턴이 도는 중에 보낸 메시지는 앞서 끝낸 카드의 표시를 지우지 않는다. Esc로 끊긴 뒤면 지운다
+  const transcript = path.join(dir, 't.jsonl')
+  const write = (...entries) => fs.writeFileSync(transcript, entries.map((e) => JSON.stringify(e)).join('\n') + '\n')
+  say('여섯')
+  done('c6')
+  write({ type: 'user', message: { content: '여섯' } }, { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash' }] } })
+  hook('UserPromptSubmit', { prompt: '일곱', transcript_path: transcript })
+  done('c7')
+  stop('여섯과 일곱의 응답')
+  assert.deepStrictEqual(results().slice(5, 7), ['여섯과 일곱의 응답', '여섯과 일곱의 응답'])
+  say('여덟')
+  done('c8')
+  write({ type: 'assistant', message: { content: [{ type: 'text', text: '하던 말' }] } }, { type: 'user', message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } })
+  hook('UserPromptSubmit', { prompt: '아홉', transcript_path: transcript })
+  done('c9')
+  stop('아홉의 응답')
+  assert.deepStrictEqual(results().slice(7, 9), ['요약', '아홉의 응답'])
 })
 
 test('에픽 안내 문서는 배정이나 문서가 바뀔 때만 전한다', (t) => {
