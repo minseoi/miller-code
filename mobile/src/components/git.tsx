@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { FlatList, Pressable, SectionList, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 import { COMMITS_STEP, stagePaths } from '../../../shared/git'
 import { type ChangedFile, type Commit, type GitFile, type GitState, call, refreshHosts, useRemote } from '../remote'
+import Svg, { Circle, G, Path } from 'react-native-svg'
 import { usePullRefresh } from './pull-refresh'
 import { Loading } from './loading'
 import { type Colors, useStyles } from '../theme'
@@ -179,6 +180,7 @@ export function Graph({ host, space }: { host: string; space: string }) {
   const { attach: pullAttach, indicator: pullIndicator, refreshControl: pullControl } = usePullRefresh(() => refreshHosts([host]))
   if (loaded && state === null) return <Text style={styles.notice}>Git 저장소가 아닙니다</Text>
   if (!state) return <Loading host={host} label="커밋 기록 불러오는 중" error={error} />
+  const lanes = Math.max(1, ...state.commits.map((c) => Math.max(c.column, ...c.top, ...c.pass, ...c.bottom, c.stub ?? 0) + 1))
 
   // ponytail: 가지 선은 그리지 않고 커밋을 시간순으로만 늘어놓는다. 휴대폰에서 가지를 봐야 하면 데스크톱의 레인 그리기를 옮길 것.
   return (
@@ -189,7 +191,7 @@ export function Graph({ host, space }: { host: string; space: string }) {
         refreshControl={pullControl}
         data={state.commits}
         keyExtractor={(c) => c.hash}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={styles.graphList}
         ListHeaderComponent={(
           <View style={styles.row}>
             <Text style={[styles.small, { flex: 1 }]}>모든 브랜치</Text>
@@ -200,24 +202,65 @@ export function Graph({ host, space }: { host: string; space: string }) {
         ListFooterComponent={state.more ? (
           <Pressable style={styles.button} onPress={() => setLimit(limit + COMMITS_STEP)}><Text style={[styles.buttonText, { textAlign: 'center' }]}>더 보기</Text></Pressable>
         ) : undefined}
-        renderItem={({ item }) => <CommitRow host={host} space={space} commit={item} open={open === item.hash} onPress={() => setOpen(open === item.hash ? null : item.hash)} />}
+        renderItem={({ item, index }) => <CommitRow host={host} space={space} commit={item} lanes={lanes} first={index === 0} open={open === item.hash} onPress={() => setOpen(open === item.hash ? null : item.hash)} />}
       />
     </View>
   )
 }
 
-function CommitRow({ host, space, commit, open, onPress }: { host: string; space: string; commit: Commit; open: boolean; onPress: () => void }) {
-  const styles = useStyles(makeStyles)
+// 브랜치 그래프(데스크톱 그래프 탭과 같은 레인 배치, 호스트의 layoutGraph가 정한다)
+const LANE = 12
+const LANE_COLORS = ['#eda65a', '#7cc08a', '#6ea8e0', '#c58be0', '#e07f7f', '#62c2c0']
+const laneX = (lane: number) => lane * LANE + LANE / 2
+const laneColor = (lane: number) => LANE_COLORS[lane % LANE_COLORS.length]
+const DOT_Y = 20 // 커밋 점의 높이: 제목 첫 줄 가운데
+
+// 줄마다 높이가 달라(제목 줄 수, 펼친 파일 목록) 그린 줄의 높이를 재서 선을 그 끝까지 잇는다.
+function Lanes({ commit, lanes, first, height }: { commit: Commit; lanes: number; first: boolean; height: number }) {
+  const line = (from: number, y1: number, to: number, y2: number, lane: number, key: string, dash = false) => (
+    <Path key={key} d={`M${laneX(from)} ${y1}C${laneX(from)} ${(y1 + y2) / 2} ${laneX(to)} ${(y1 + y2) / 2} ${laneX(to)} ${y2}`} stroke={laneColor(lane)} strokeWidth={1.5} strokeDasharray={dash ? '3 3' : undefined} fill="none" />
+  )
+  const dash = (lane: number) => commit.dashed && lane === 0
+  const end = Math.min(height, DOT_Y + 28) // 부모로 가는 곡선은 점 가까이에서 꺾고, 나머지는 곧게 내려간다
   return (
-    <View style={styles.commit}>
-      <Pressable onPress={onPress} style={{ gap: 4 }}>
-        <Text style={styles.name}>{commit.subject}</Text>
-        <View style={styles.meta}>
-          {commit.refs.map((ref) => <Text key={ref} style={styles.ref}>{ref}</Text>)}
-          <Text style={styles.small}>{commit.hash.slice(0, 7)} · {commit.author} · {time.format(commit.time)}</Text>
-        </View>
-      </Pressable>
-      {open && <CommitFiles host={host} space={space} hash={commit.hash} />}
+    <Svg width={lanes * LANE} height={height}>
+      {commit.pass.map((lane) => line(lane, first ? DOT_Y : 0, lane, height, lane, `p${lane}`, dash(lane)))}
+      {commit.top.map((lane) => line(lane, 0, commit.column, DOT_Y, lane, `t${lane}`, dash(lane)))}
+      {commit.bottom.map((lane) => (
+        <G key={`b${lane}`}>
+          {line(commit.column, DOT_Y, lane, end, lane, `bc${lane}`)}
+          {height > end && <Path d={`M${laneX(lane)} ${end}V${height}`} stroke={laneColor(lane)} strokeWidth={1.5} />}
+        </G>
+      ))}
+      {commit.stub !== null && (
+        <>
+          {line(commit.column, DOT_Y, commit.stub, 6, commit.stub, 'stub')}
+          <Circle cx={laneX(commit.stub)} cy={6} r={2.5} stroke={laneColor(commit.stub)} fill="none" />
+        </>
+      )}
+      <Circle cx={laneX(commit.column)} cy={DOT_Y} r={4} fill={laneColor(commit.column)} />
+    </Svg>
+  )
+}
+
+function CommitRow({ host, space, commit, lanes, first, open, onPress }: { host: string; space: string; commit: Commit; lanes: number; first: boolean; open: boolean; onPress: () => void }) {
+  const styles = useStyles(makeStyles)
+  const [height, setHeight] = useState(56)
+  return (
+    <View style={styles.commit} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))}>
+      <View style={[styles.lanes, { width: lanes * LANE }]}><Lanes commit={commit} lanes={lanes} first={first} height={height} /></View>
+      <View style={{ flex: 1, paddingVertical: 8 }}>
+        <Pressable onPress={onPress} style={{ gap: 4 }}>
+          <Text style={styles.name}>{commit.subject}</Text>
+          <View style={styles.meta}>
+            {commit.refs.map((ref) => (
+              <Text key={ref} style={[styles.ref, ref.startsWith('HEAD') && styles.refHead, ref.startsWith('tag: ') && styles.refTag]}>{ref.replace('HEAD -> ', '').replace('tag: ', '')}</Text>
+            ))}
+            <Text style={styles.small}>{commit.hash.slice(0, 7)} · {commit.author} · {time.format(commit.time)}</Text>
+          </View>
+        </Pressable>
+        {open && <CommitFiles host={host} space={space} hash={commit.hash} />}
+      </View>
     </View>
   )
 }
@@ -232,6 +275,7 @@ function CommitFiles({ host, space, hash }: { host: string; space: string; hash:
 
 const makeStyles = (color: Colors) => StyleSheet.create({
   list: { padding: 12, gap: 4, paddingBottom: 48 },
+  graphList: { padding: 12, paddingBottom: 48 },
   notice: { padding: 16, color: color.muted, textAlign: 'center' },
   branchRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   branch: { flex: 1, fontSize: 15, fontWeight: '600', color: color.text },
@@ -250,7 +294,10 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   small: { fontSize: 12, color: color.muted },
   state: { width: 16, fontSize: 13, fontWeight: '600', color: color.accentText, textAlign: 'center' },
   rowAction: { fontSize: 13, color: color.muted },
-  commit: { padding: 10, borderRadius: 8, backgroundColor: color.bar },
+  commit: { flexDirection: 'row', gap: 8, paddingHorizontal: 10, backgroundColor: color.bar }, // 줄 사이를 띄우지 않아야 선이 이어진다
+  lanes: { alignSelf: 'stretch' },
+  refHead: { color: color.onAccent, backgroundColor: color.accent },
+  refTag: { color: color.muted, borderColor: color.line },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   ref: { fontSize: 11, paddingHorizontal: 6, borderRadius: 8, overflow: 'hidden', color: color.accentText, borderWidth: 1, borderColor: color.accent },
 })
