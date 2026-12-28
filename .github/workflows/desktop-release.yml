@@ -18,10 +18,13 @@ jobs:
         include:
           - os: windows-latest
             target: --win
+            name: windows
           - os: macos-latest
             target: --mac
+            name: mac
           - os: ubuntu-latest
             target: --linux
+            name: linux
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +39,7 @@ jobs:
       - run: npx electron-builder ${{ matrix.target }} --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-${{ matrix.os }}
+          name: Miller-Code-${{ matrix.name }} # 실행 화면의 빌드 결과물도 OS별로
           path: |
             dist/*.exe
             dist/*.dmg

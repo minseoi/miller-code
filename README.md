@@ -176,9 +176,9 @@ git push --follow-tags       # 태그가 올라가면 빌드가 돈다
 
 | OS | 설치 파일 | 새 버전이 나오면 |
 |---|---|---|
-| Windows | `Miller-Code-Setup-<버전>.exe` | 뒤에서 받아 두고, 물음표 아이콘 › **설치하고 다시 켜기** |
-| Linux | `Miller-Code-<버전>-x86_64.AppImage` | 위와 같음 |
-| macOS | `Miller-Code-<버전>-arm64.dmg` (인텔은 `-x64`) | 알림만 뜨고, **내려받기**가 릴리스 페이지를 연다 |
+| Windows | `Miller-Code-windows-<버전>-setup.exe` | 뒤에서 받아 두고, 물음표 아이콘 › **설치하고 다시 켜기** |
+| Linux | `Miller-Code-linux-<버전>-x86_64.AppImage` | 위와 같음 |
+| macOS | `Miller-Code-mac-<버전>-arm64.dmg` (인텔은 `-x64`) | 알림만 뜨고, **내려받기**가 릴리스 페이지를 연다 |
 
 - 서명하지 않은 앱이라 처음 열 때 경고가 뜹니다. Windows는 SmartScreen에서 **추가 정보 › 실행**, macOS는 시스템 설정 › 개인정보 보호 및 보안에서 **그래도 열기**를 누릅니다. macOS 자동 업데이트에는 Apple 개발자 인증서가 필요해 지금은 알리기만 합니다.
 - 업데이트를 설치할 때는 실행 중인 터미널이 닫힙니다(Claude 세션은 다시 열면 이어집니다).

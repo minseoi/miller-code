@@ -27,7 +27,8 @@ win:
   target:
     - target: nsis
       arch: [x64]
-  artifactName: Miller-Code-Setup-${version}.${ext}
+  # 릴리스 첨부 파일은 폴더로 나눌 수 없어, 이름 앞에 OS를 붙여 OS끼리 모이게 한다
+  artifactName: Miller-Code-windows-${version}-setup.${ext}
 nsis:
   oneClick: true
   perMachine: false
@@ -40,11 +41,11 @@ mac:
       arch: [arm64, x64]
   category: public.app-category.developer-tools
   identity: "-" # Apple 개발자 인증서가 없어 임시 서명(ad-hoc)만 한다. Apple 실리콘은 서명이 없는 앱을 열지 않는다
-  artifactName: Miller-Code-${version}-${arch}.${ext}
+  artifactName: Miller-Code-mac-${version}-${arch}.${ext}
 
 linux:
   target:
     - target: AppImage
       arch: [x64]
   category: Development
-  artifactName: Miller-Code-${version}-${arch}.${ext}
+  artifactName: Miller-Code-linux-${version}-${arch}.${ext}
