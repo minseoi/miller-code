@@ -7,6 +7,7 @@ import { type StatusKind, StatusLabel } from '../../components/list'
 import { Loading } from '../../components/loading'
 import { Markdown } from '../../components/markdown'
 import { type Colors, useStyles } from '../../theme'
+import { bottomInset } from '../../safe-area'
 
 export default function CardDetail() {
   const styles = useStyles(makeStyles)
@@ -195,7 +196,7 @@ function AnswerForm({ questions, onSend }: { questions: Question[]; onSend: (pic
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  page: { padding: 16, gap: 14, paddingBottom: 48 },
+  page: { padding: 16, gap: 14, paddingBottom: bottomInset(48) },
   title: { fontSize: 24, lineHeight: 31, fontWeight: '800', letterSpacing: -0.4, color: color.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: -4 },
   section: { gap: 8, marginTop: 8 },

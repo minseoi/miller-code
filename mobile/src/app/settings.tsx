@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { type PushState, usePush } from '../push'
 import { addHost, hostLabel, isHome, isRelayHost, removeHost, useConnection, useHosts } from '../remote'
 import { type Colors, THEMES, setTheme, useStyles, useThemeSetting } from '../theme'
+import { bottomInset } from '../safe-area'
 
 export default function Settings() {
   const styles = useStyles(makeStyles)
@@ -124,7 +125,7 @@ function HostRow({ host }: { host: string }) {
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  page: { padding: 16, gap: 8 },
+  page: { padding: 16, gap: 8, paddingBottom: bottomInset(32) },
   heading: { marginTop: 8, paddingHorizontal: 4, fontSize: 13, fontWeight: '600', color: color.muted },
   group: { borderRadius: 10, overflow: 'hidden', backgroundColor: color.bar },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line },

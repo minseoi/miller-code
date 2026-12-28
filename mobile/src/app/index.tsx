@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Dot, FolderIcon, GearIcon, ListRow, ListSection, PlusIcon, RoundButton, StatusLabel, Tile } from '../components/list'
 import { type Space, hostLabel, useConnection, useHosts, useRemote } from '../remote'
 import { type Colors, useColors, useStyles } from '../theme'
+import { bottomInset } from '../safe-area'
 
 export default function Home() {
   const styles = useStyles(makeStyles)
@@ -77,7 +78,7 @@ function HostSpaces({ host }: { host: string }) {
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  list: { paddingTop: 16, paddingBottom: 32 },
+  list: { paddingTop: 16, paddingBottom: bottomInset(32) },
   where: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   whereText: { flexShrink: 1, fontSize: 13.5, lineHeight: 19, color: color.muted },
   labels: { flexDirection: 'row', gap: 4 },

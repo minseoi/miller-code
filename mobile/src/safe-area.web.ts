@@ -1,5 +1,6 @@
 // 웹앱은 Expo Router가 안전 영역 값을 0으로 고정해서, 아이폰 노치·홈 바에 화면이 가려진다.
-// 화면 전체(#root)를 안전 영역만큼 안쪽으로 밀고, 밀린 띠는 테마 색으로 칠한다.
+// 화면 전체(#root)를 위·옆 안전 영역만큼 안쪽으로 밀고, 밀린 띠는 테마 색으로 칠한다.
+// 아래(홈 바)는 비우지 않는다: 화면이 맨 아래까지 내려가 자기 색으로 채우고, 탭 막대와 스크롤 끝이 BOTTOM_INSET만큼 띄운다.
 // 위쪽 띠는 상단바와 같은 색이다. 라이트 테마의 상태 표시줄 글자색은 scripts/pwa.js가 정한다.
 // iOS(Safari·Chrome 모두 WebKit)는 맨 위에 고정된 불투명 요소가 없으면 상태 표시줄 밑을 흐리게 처리한다.
 // 그래서 상단바 색의 고정 막대(#miller-top-edge)를 맨 위에 깐다. 반투명·blur가 있으면 안 되고,
@@ -9,7 +10,7 @@
 // 화면 크기가 바뀔 때마다 스크롤을 맨 위로 되돌리고 안전 영역 스타일을 다시 붙여 env()를 새로 읽게 한다.
 import type { Colors } from './theme'
 
-const STYLE = `#root{position:fixed;top:0;right:0;bottom:0;left:0;height:auto;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--miller-edge)}
+const STYLE = `#root{position:fixed;top:0;right:0;bottom:0;left:0;height:auto;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);background:var(--miller-edge)}
 html,body{background:var(--miller-edge);overflow:hidden;overscroll-behavior:none}
 `
 
@@ -46,3 +47,6 @@ export function applySafeArea(color: Colors) {
   }
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color.bar)
 }
+
+// 홈 바 높이(없으면 min). 탭 막대 아래 여백이나 스크롤 끝 여백에 쓴다.
+export const bottomInset = (min: number) => `max(env(safe-area-inset-bottom), ${min}px)` as unknown as number

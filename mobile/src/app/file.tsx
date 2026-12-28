@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { call } from '../remote'
 import { type Colors, useStyles } from '../theme'
+import { bottomInset } from '../safe-area'
 
 type Read = { value?: string; file?: string; error?: string }
 type Saved = { conflict?: boolean; error?: string }
@@ -78,7 +79,7 @@ export default function File() {
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  page: { padding: 12, paddingBottom: 48 },
+  page: { padding: 12, paddingBottom: bottomInset(48) },
   headerButton: { paddingHorizontal: 12, fontSize: 15, color: color.accentText },
   notice: { padding: 16, color: color.muted, textAlign: 'center' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, backgroundColor: color.bar },
