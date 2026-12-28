@@ -110,12 +110,12 @@ function Board({ host, space, session }: { host: string; space: string; session:
             titleColor={section.status === 'needs_decision' ? color.accentText : undefined}
             right={section.status === 'done' && (
               <>
+                <Pressable style={({ pressed }) => [styles.chip, styles.chipButton, pressed && { opacity: 0.6 }, !unread && { opacity: 0.4 }]} disabled={!unread} accessibilityRole="button" onPress={() => call(host, 'board:read-all', space, session).then(reload, () => {})}>
+                  <Text style={[styles.chipText, styles.chipButtonText]}>모두 읽음</Text>
+                </Pressable>
                 <Pressable style={[styles.chip, styles.chipToggle]} onPress={toggleHideRead} accessibilityRole="switch" accessibilityState={{ checked: hideRead }}>
                   <Text style={styles.chipText}>읽은 카드 숨기기</Text>
                   <Toggle value={hideRead} small />
-                </Pressable>
-                <Pressable style={({ pressed }) => [styles.chip, styles.chipButton, pressed && { opacity: 0.6 }, !unread && { opacity: 0.4 }]} disabled={!unread} accessibilityRole="button" onPress={() => call(host, 'board:read-all', space, session).then(reload, () => {})}>
-                  <Text style={[styles.chipText, styles.chipButtonText]}>모두 읽음</Text>
                 </Pressable>
               </>
             )}
