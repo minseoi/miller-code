@@ -62,6 +62,7 @@ function handle(input) {
               if (Array.isArray(args.details)) c.details = args.details.map(String)
             }
             if (args.status === 'done') c.replying = true
+            c.touched = true // 이번 턴에 다룬 카드(최종 응답을 한 카드에만 옮길지 정할 때 쓴다)
           })
         }
         return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'Miller Code board' } }
@@ -175,9 +176,11 @@ function interrupted(transcript) {
 // left는 상태를 안 바꿔 돌려보내는 카드다. 다음 응답은 짧은 마무리일 수 있으니 지금 응답을 적어 두고 둘 중 긴 쪽을 쓴다.
 function saveReply(session, message, left = []) {
   const reply = message.trim()
-  if (!left.length && !readCards(dir, session).some((c) => c.replying || c.reply)) return
+  if (!left.length && !readCards(dir, session).some((c) => c.replying || c.reply || c.touched)) return
   changeCards(dir, session, (cards) => {
-    const single = cards.filter((c) => c.replying).length === 1
+    // 이번 턴에 다룬 카드가 끝낸 카드 하나뿐일 때만 최종 응답을 그 카드 결과로 옮긴다. 다른 카드를 결정 필요로
+    // 돌리거나 함께 다뤘으면 최종 응답에 그 카드 이야기도 섞여 있다(#133에 #132 내용이 들어갔던 것처럼).
+    const single = cards.filter((c) => c.replying).length === 1 && cards.filter((c) => c.replying || c.touched).length === 1
     for (const card of cards) {
       const best = reply.length > (card.reply?.length ?? 0) ? reply : card.reply
       if (left.length && (card.replying || left.includes(card.id))) {
@@ -188,6 +191,7 @@ function saveReply(session, message, left = []) {
       if (card.replying && reply && best && single && best.length > (card.result?.length ?? 0)) card.result = best
       delete card.replying
       delete card.reply
+      delete card.touched
     }
   })
 }

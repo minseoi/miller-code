@@ -161,6 +161,20 @@ test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => 
   stop('다섯의 응답')
   assert.equal(results()[4], '다섯의 응답')
 
+  // 한 턴에 카드 하나를 끝내고 다른 카드를 결정 필요로 돌렸으면, 두 카드 이야기가 섞인 최종 응답을 옮기지 않는다
+  {
+    const pre = (args) => hook('PreToolUse', { tool_name: 'mcp__plugin_miller-code_board__update_card', tool_input: args })
+    const n = readCards(dir, 's1').length
+    changeCards(dir, 's1', (cards) => { cards.push({ id: 'c90', status: 'working', title: '가', plan: 'p' }, { id: 'c91', status: 'working', title: '나', plan: 'p' }) })
+    pre({ id: 'c91', status: 'needs_decision', question: '어느 쪽?', context: '맥락' })
+    pre({ id: 'c90', status: 'done', result: '가 결과' })
+    changeCards(dir, 's1', (cards) => { Object.assign(cards.find((c) => c.id === 'c90'), { status: 'done', result: '가 결과' }); Object.assign(cards.find((c) => c.id === 'c91'), { status: 'needs_decision', question: '어느 쪽?' }) })
+    stop('#90은 끝났고, #91은 정해 주셔야 합니다. 아주 긴 두 카드 이야기')
+    assert.equal(readCards(dir, 's1').find((c) => c.id === 'c90').result, '가 결과')
+    assert.ok(readCards(dir, 's1').every((c) => !('touched' in c)))
+    changeCards(dir, 's1', (cards) => { cards.splice(n) })
+  }
+
   // 턴이 도는 중에 보낸 메시지는 앞서 끝낸 카드의 표시를 지우지 않는다. Esc로 끊긴 뒤면 지운다
   const transcript = path.join(dir, 't.jsonl')
   const write = (...entries) => fs.writeFileSync(transcript, entries.map((e) => JSON.stringify(e)).join('\n') + '\n')
