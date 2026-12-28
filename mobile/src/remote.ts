@@ -313,13 +313,16 @@ export function useConnection(host: string) {
 export const useConnected = (host: string) => useConnection(host).connected
 
 // 연결될 때, 호스트가 바뀌었다고 알릴 때, 그리고 5초마다 다시 읽는다.
+// 받은 값을 요청별로 기억해 둔다. 같은 요청을 쓰는 화면을 새로 열면(보드 → 카드, 돌아가기) 기억한 값으로 바로 그리고 뒤에서 새로 받는다.
+const remembered = new Map<string, unknown>()
+
 export function useRemote<T>(host: string, method: string, ...params: unknown[]) {
-  const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState('')
   const key = JSON.stringify([host, method, params])
+  const [data, setData] = useState<T | null>(() => (remembered.get(key) as T | undefined) ?? null)
+  const [error, setError] = useState('')
   const load = useCallback(() => {
     if (!connection(host).connected) return
-    call<T>(host, method, ...params).then((value) => { setData(value); setError('') }, (err: Error) => setError(err.message))
+    call<T>(host, method, ...params).then((value) => { remembered.set(key, value); setData(value); setError('') }, (err: Error) => setError(err.message))
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     load()
