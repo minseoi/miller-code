@@ -230,3 +230,23 @@ test('작업 취소는 카드를 지우고, 보충은 그 카드에 덧붙인다
   assert.match(hook('#1 보충: 더'), /follow-up to finished card c1/)
   assert.deepStrictEqual(readCards(dir, 's1')[0].followUps, ['c2'])
 })
+
+test('붙여넣기로 감싼 여러 줄 메시지도 추가 작업으로 알아본다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  const hook = (prompt) => {
+    const out = spawnSync(process.execPath, [path.join(__dirname, '../plugin/hook.js')], { input: `${JSON.stringify({ session_id: 's1', hook_event_name: 'UserPromptSubmit', prompt })}\n`, encoding: 'utf8', env: { ...process.env, MILLER_CODE_BOARDS: dir, MILLER_CODE_TERMINAL: 't1', MILLER_CODE_EPICS: '' } })
+    assert.equal(out.status, 0, out.stderr)
+    return JSON.parse(out.stdout).hookSpecificOutput.additionalContext
+  }
+  hook('하나')
+  changeCards(dir, 's1', (cards) => { cards[0].status = 'done' })
+  assert.match(hook('<pasted_content id="05bc">\n#1 추가 작업: 첫 줄\n둘째 줄\n</pasted_content id="05bc">'), /follow-up to finished card c1/)
+  const [parent, child] = readCards(dir, 's1')
+  assert.deepStrictEqual(parent.followUps, ['c2'])
+  assert.equal(child.body, '첫 줄\n둘째 줄')
+  // 사용자가 붙여 넣은 글에 말을 덧붙였으면 그대로 둔다
+  hook('<pasted_content id="aa">\n#1 추가 작업: x\n</pasted_content id="aa">\n\n이거 뭐야')
+  assert.equal(readCards(dir, 's1').length, 3)
+  assert.equal(readCards(dir, 's1')[2].parent, undefined)
+})

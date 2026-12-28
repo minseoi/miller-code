@@ -191,8 +191,16 @@ function followUpFrom(session, text) {
 const clip = (text, n) => (text.length > n ? `${text.slice(0, n)}…` : text)
 
 // 카드를 만들지 Claude가 판단하게 두면 빠뜨린다. 메시지가 오는 순간 여기서 만든다.
-function cardFor(session, prompt) {
-  if (/^\s*<task-notification>/.test(prompt)) return '' // 백그라운드 작업 알림은 사용자가 보낸 말이 아니다
+// Claude Code는 여러 줄을 붙여 넣은 메시지를 <pasted_content id="…">…</pasted_content id="…">로 감싸 넘긴다.
+// Miller Code가 보내는 추가 작업·답·보충·취소도 붙여넣기로 가니, 메시지 전체가 붙여넣기 하나면 벗겨서 읽는다.
+function unwrapPaste(text) {
+  const [, id, inner] = text.trim().match(/^<pasted_content id="([^"]*)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">$/) ?? []
+  return id === undefined ? text : inner
+}
+
+function cardFor(session, raw) {
+  if (/^\s*<task-notification>/.test(raw)) return '' // 백그라운드 작업 알림은 사용자가 보낸 말이 아니다
+  const prompt = unwrapPaste(raw)
   const cancelled = cancelFrom(session, prompt.trim())
   if (cancelled) return `Miller Code board: the user cancelled card ${cancelled} and removed it from the board. No card was made for this message. Stop any work on ${cancelled}: do not continue, redo or undo it unless asked, and do not call update_card on it. Reply in one short line.`
   const more = moreFrom(session, prompt.trim())
