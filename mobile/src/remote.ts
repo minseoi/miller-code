@@ -324,7 +324,7 @@ export function useRemote<T>(host: string, method: string, ...params: unknown[])
   const [error, setError] = useState('')
   const load = useCallback(() => {
     if (!connection(host).connected) return
-    call<T>(host, method, ...params).then((value) => { remembered.set(key, value); setData(value); setError('') }, (err: Error) => setError(err.message))
+    call<T>(host, method, ...params).then((value) => { remembered.set(key, value); setData(value); setError('') }, (err: Error) => { if (connection(host).connected) setError(err.message) }) // 끊겨서 실패한 것은 연결 상태로 보인다
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     load()

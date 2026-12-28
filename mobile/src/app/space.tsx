@@ -48,7 +48,8 @@ function SpaceTitle({ host, name }: { host: string; name: string }) {
       <Text style={styles.headName} numberOfLines={1}>{name}</Text>
       <View style={styles.headSub}>
         <Dot color={connected ? color.done : color.muted} size={6} />
-        <Text style={styles.headSubText} numberOfLines={1}>{pc || hostLabel(host)}</Text>
+        {/* 끊기면 여기서만 알린다(화면 안에 따로 띄우지 않는다) */}
+        <Text style={styles.headSubText} numberOfLines={1}>{pc || hostLabel(host)}{connected ? '' : ' · 다시 연결하는 중…'}</Text>
       </View>
     </View>
   )
@@ -123,8 +124,8 @@ function Sessions({ host, space }: { host: string; space: string }) {
   if (!data) return <Loading host={host} label="작업 공간 여는 중" error={error} />
   return (
     <>
-      {!connected && <Text style={styles.notice}>연결이 끊겨 다시 연결하는 중…</Text>}
-      {!!(error || failure) && <Text style={styles.notice}>{failure || error}</Text>}
+      {/* 끊긴 동안의 오류(연결이 끊겼습니다)는 제목 아래 상태와 같은 말이라 보이지 않는다. 요청 실패만 한 줄로 */}
+      {connected && !!(failure || error) && <Text style={styles.notice} numberOfLines={2}>{failure || error}</Text>}
       <ScrollView contentContainerStyle={styles.list}>
         <View style={styles.actions}>
           <Pill label="＋ 세션" onPress={() => newSession()} />
@@ -179,7 +180,7 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   body: { flex: 1 },
   list: { paddingTop: 12, paddingBottom: 32 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, marginBottom: 18 },
-  notice: { padding: 16, color: color.muted, textAlign: 'center' },
+  notice: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 13, color: color.error, textAlign: 'center' },
   closed: { opacity: 0.6 },
   count: { fontWeight: '400' },
   epicAction: { width: 28, height: 24, alignItems: 'center', justifyContent: 'center' },
