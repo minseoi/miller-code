@@ -74,7 +74,7 @@ export default function CardDetail() {
         </Pressable>
       )}
       {card.status === 'done' && !card.read && (
-        <Pressable style={styles.primary} onPress={() => run(call(host, 'board:read', space, session, card.id).then(() => router.back()))}>
+        <Pressable style={styles.primary} onPress={() => run(call(host, 'board:read', space, session, card.id))}>
           <Text style={styles.primaryText}>읽었어요</Text>
         </Pressable>
       )}
