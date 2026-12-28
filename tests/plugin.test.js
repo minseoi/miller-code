@@ -154,6 +154,13 @@ test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => 
   done('c9')
   stop('아홉의 응답')
   assert.deepStrictEqual(results().slice(7, 9), ['요약', '아홉의 응답'])
+
+  // 턴 중에 대화를 압축해도 끝낸 카드의 표시는 남는다
+  say('열')
+  done('c10')
+  hook('SessionStart', { source: 'compact' })
+  stop('열의 응답')
+  assert.equal(results()[9], '열의 응답')
 })
 
 test('에픽 안내 문서는 배정이나 문서가 바뀔 때만 전한다', (t) => {

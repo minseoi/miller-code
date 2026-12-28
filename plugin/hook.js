@@ -30,7 +30,9 @@ function handle(input) {
       fs.writeFileSync(terminalFile(dir, terminal), session)
       // 중단된 턴(Esc)에서 끝낸 카드에 다음 턴의 응답이 적히지 않게 한다.
       // 턴이 도는 중에 보낸 메시지(Claude Code가 턴 안에 넣어 준다)도 이 훅을 부르니, 그때는 두어야 턴 끝의 응답이 적힌다.
-      if (input.hook_event_name === 'SessionStart' || interrupted(input.transcript_path)) saveReply(session, '')
+      // 대화 압축(compact)도 SessionStart를 부르지만 턴은 이어지니 두어야 한다.
+      const fresh = input.hook_event_name === 'SessionStart' ? input.source !== 'compact' : interrupted(input.transcript_path)
+      if (fresh) saveReply(session, '')
       const start = input.hook_event_name === 'SessionStart'
       const lead = start ? GUIDE : cardFor(session, input.prompt ?? '')
       const cards = open()
