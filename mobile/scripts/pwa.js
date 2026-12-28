@@ -16,7 +16,7 @@ const files = walk(dist).map((f) => path.relative(dist, f).split(path.sep).join(
 
 fs.writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify({
   name: 'Miller Code',
-  short_name: 'Miller',
+  short_name: 'Miller Code',
   description: '내 컴퓨터의 Claude Code 작업 공간을 휴대폰에서',
   id: `${base}/`,
   start_url: `${base}/`,
@@ -49,7 +49,7 @@ html = html.replace(/<html lang="en">/, '<html lang="ko">').replace('</head>', `
   document.querySelector('meta[name="theme-color"]').content = dark ? '#1d1a17' : '#faf8f5'
 })()
 </script>
-<meta name="apple-mobile-web-app-title" content="Miller">
+<meta name="apple-mobile-web-app-title" content="Miller Code">
 <meta name="miller-version" content="${version}">
 <link rel="apple-touch-icon" href="${base}/apple-touch-icon.png">
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('${base}/sw.js', { scope: '${base}/' }).catch(() => {}))</script>
