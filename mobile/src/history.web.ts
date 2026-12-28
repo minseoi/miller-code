@@ -25,8 +25,9 @@ export function parentsOf(pathname: string, search: string): string[] {
   return ['/', spaceUrl(), at('/' + encodeURIComponent(parts[0]), { host, space })]
 }
 
-// 이 문서를 새로 열었을 때만(새로고침·앞뒤 이동은 아니다). 알림으로 열면 새로 연 것이다.
-const fresh = () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'navigate'
+// 앱을 깊은 화면으로 열었을 때(알림으로 꺼져 있던 앱을 열 때). 아이폰은 이때 문서를 여는 방식이 'navigate'로
+// 잡히지 않기도 해서 따로 가리지 않는다. 앞뒤 이동으로 다시 그린 문서만 건드리지 않는다.
+const fresh = () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type !== 'back_forward'
 let pending: string[] | null = typeof window !== 'undefined' && fresh()
   ? (() => {
       const parents = parentsOf(location.pathname, location.search)
@@ -51,5 +52,15 @@ export function useParentScreens() {
     }
     timer = setTimeout(next, 0)
     return () => clearTimeout(timer)
+  }, [])
+  // 앱이 떠 있을 때 알림을 누르면 서비스 워커가 알려 준다. 지금 화면 위에 카드를 연다(뒤로 가면 보던 화면으로).
+  useEffect(() => {
+    const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
+    if (!sw) return
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'miller-open' && typeof e.data.path === 'string') router.push(e.data.path as never)
+    }
+    sw.addEventListener('message', onMessage)
+    return () => sw.removeEventListener('message', onMessage)
   }, [])
 }

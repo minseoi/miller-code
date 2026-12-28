@@ -98,7 +98,8 @@ self.addEventListener('push', (event) => {
     body: message.body || '', tag: message.tag, data: message.data || {}, icon: BASE + '/icon-192.png',
   }))
 })
-// 알림을 누르면 그 카드를 연다. 웹앱이 열려 있으면 그 창에서 연다.
+// 알림을 누르면 그 카드를 연다. 웹앱이 떠 있으면 새로 열지 않고 그 앱 안에서 카드로 옮겨 가게 한다(앱이 router로 연다).
+// 새 문서로 열면 그 앞 기록이 앱 밖(빈 페이지)이 되어, 아이폰에서 밀어서 뒤로 가면 흰 화면에 사파리 화면이 뜬다.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const d = event.notification.data || {}
@@ -107,7 +108,9 @@ self.addEventListener('notificationclick', (event) => {
     : BASE + '/'
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     const open = list.find((c) => new URL(c.url).pathname.startsWith(BASE + '/'))
-    return open ? open.navigate(url).then((c) => (c || open).focus()) : self.clients.openWindow(url)
+    if (!open) return self.clients.openWindow(url)
+    open.postMessage({ type: 'miller-open', path: url.slice(BASE.length) || '/' })
+    return open.focus().catch(() => {})
   }))
 })
 `)
