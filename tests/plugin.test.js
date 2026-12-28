@@ -32,6 +32,11 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
   // 새 카드는 대기로 생기고, Claude가 계획과 함께 작업 중으로 옮긴다
   assert.match(say('1+x가 뭔지 대답해\nx는 물어봐'), /card c1, "waiting"/)
   assert.deepStrictEqual(readCards(dir, 's1'), [{ id: 'c1', status: 'waiting', title: '1+x가 뭔지 대답해', body: '1+x가 뭔지 대답해\nx는 물어봐' }])
+  // 훅이 계획을 적고, 계획 없이 작업 중으로 옮기려 하면 막는다(옛 MCP 서버가 plan을 몰라도)
+  const pre = (args) => hook('PreToolUse', { tool_name: 'mcp__plugin_miller-code_board__update_card', tool_input: args }).hookSpecificOutput
+  assert.equal(pre({ id: 'c1', status: 'working' }).permissionDecision, 'deny')
+  assert.equal(pre({ id: '#1', status: 'working', plan: '물어본다' }).permissionDecision, 'allow')
+  assert.equal(readCards(dir, 's1')[0].plan, '물어본다')
   tool('update_card', { id: 'c1', status: 'working', plan: '물어본다' })
   assert.equal(hook('PreToolUse', { tool_name: 'Edit' }), null)
   assert.equal(hook('Stop').decision, 'block')

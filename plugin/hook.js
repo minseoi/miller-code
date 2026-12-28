@@ -44,10 +44,24 @@ function handle(input) {
       if (input.tool_name.startsWith('mcp__plugin_miller-code_board__')) {
         // 완료로 바꾸는 카드에 표시를 해 둔다. 턴이 끝나면 최종 응답 전문이 결과가 된다(saveReply).
         // 서버(server.js)도 같은 표시를 하지만, MCP 서버는 세션을 다시 켤 때까지 옛 코드로 돌 수 있어 훅에서도 한다.
+        // 계획(plan)과 결정 정보(context, details)도 여기서 적는다. 옛 서버는 이 칸을 몰라 버린다.
         const args = input.tool_input ?? {}
-        if (input.tool_name.endsWith('__update_card') && args.status === 'done' && args.id !== undefined) {
+        if (input.tool_name.endsWith('__update_card') && args.id !== undefined) {
           const id = String(args.id).replace(/^#?(?=\d)/, 'c')
-          changeCards(dir, session, (cards) => { const card = cards.find((c) => c.id === id); if (card) card.replying = true })
+          const card = readCards(dir, session).find((c) => c.id === id)
+          if (card && args.status === 'working' && !card.plan && !String(args.plan ?? '').trim()) {
+            return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'plan is required when a card is working: call update_card again with plan, a few short lines on what you will do' } }
+          }
+          changeCards(dir, session, (cards) => {
+            const c = cards.find((x) => x.id === id)
+            if (!c) return
+            if (String(args.plan ?? '').trim()) c.plan = String(args.plan)
+            if (args.status === 'needs_decision') {
+              if (args.context) c.context = String(args.context)
+              if (Array.isArray(args.details)) c.details = args.details.map(String)
+            }
+            if (args.status === 'done') c.replying = true
+          })
         }
         return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'Miller Code board' } }
       }
