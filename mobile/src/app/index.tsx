@@ -1,9 +1,10 @@
 // 첫 화면: 붙은 컴퓨터(호스트)마다 묶어 작업 공간을 늘어놓는다. 묶음 머리에 컴퓨터 이름과 연결 상태가 보인다.
 // 누르면 그 공간의 세션 목록으로 간다.
 import { Link, Stack } from 'expo-router'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { Dot, FolderIcon, GearIcon, ListRow, ListSection, PlusIcon, RoundButton, StatusLabel, Tile } from '../components/list'
-import { type Space, hostLabel, useConnection, useHosts, useRemote } from '../remote'
+import { type Space, hostLabel, useConnection, useHosts, useRemote, refreshHosts } from '../remote'
+import { PullRefresh } from '../components/pull-refresh'
 import { type Colors, useColors, useStyles } from '../theme'
 import { bottomInset } from '../safe-area'
 
@@ -23,7 +24,7 @@ export default function Home() {
           ),
         }}
       />
-      <ScrollView contentContainerStyle={styles.list}>
+      <PullRefresh onRefresh={() => refreshHosts(hosts)} contentContainerStyle={styles.list}>
         {hosts.map((host) => <HostSpaces key={host} host={host} />)}
         {!hosts.length && (
           <ListSection>
@@ -36,7 +37,7 @@ export default function Home() {
             </Link>
           </ListSection>
         )}
-      </ScrollView>
+      </PullRefresh>
     </>
   )
 }

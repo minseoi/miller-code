@@ -262,6 +262,12 @@ class Connection {
     this.send('ping').then(() => clearTimeout(timer), () => {})
   }
 
+  // 당겨서 새로고침: 연결을 확인하고(죽었으면 다시 붙는다) 이 호스트를 보는 화면들이 다시 읽게 한다.
+  refresh() {
+    this.wake()
+    this.notify()
+  }
+
   close() {
     this.closed = true
     this.attempt++
@@ -295,6 +301,12 @@ AppState.addEventListener('change', (state) => {
 setInterval(() => {
   for (const conn of connections.values()) if (conn.connected && Date.now() - conn.heard > 20000) conn.wake()
 }, 10000)
+
+// 당겨서 새로고침. 스피너가 너무 빨리 사라지지 않게 잠깐 기다렸다 끝낸다.
+export const refreshHosts = (hosts: string[]) => {
+  for (const host of hosts) connection(host).refresh()
+  return new Promise((done) => setTimeout(done, 700))
+}
 
 export const call = <T>(host: string, method: string, ...params: unknown[]) => connection(host).call<T>(method, ...params)
 

@@ -1,14 +1,15 @@
 // 세션 화면: 작업보드와 터미널을 아래 탭 막대로 오간다. 보드는 상태별로 카드를 세로로 늘어놓는다.
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Dot, ListRow, ListSection } from '../../components/list'
 import { Loading } from '../../components/loading'
 import { Prompt, type PromptRequest } from '../../components/sheet'
 import { type Tab, TabBar } from '../../components/tab-bar'
 import { BoardIcon, TerminalIcon } from '../../components/tab-icons'
 import { TerminalPane } from '../../components/terminal-pane'
-import { type Card, STATUSES, type State, call, cardMatches, cardNumber, useRemote } from '../../remote'
+import { type Card, STATUSES, type State, call, cardMatches, cardNumber, useRemote, refreshHosts } from '../../remote'
+import { PullRefresh } from '../../components/pull-refresh'
 import { type Colors, useStyles } from '../../theme'
 
 type Mode = 'board' | 'terminal'
@@ -82,7 +83,7 @@ function Board({ host, space, session }: { host: string; space: string; session:
   if (!data) return <Loading host={host} label="세션 여는 중" error={error} />
   return (
     <>
-      <ScrollView contentContainerStyle={styles.list}>
+      <PullRefresh onRefresh={() => refreshHosts([host])} contentContainerStyle={styles.list}>
         <View style={styles.tools}>
           <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder="카드 검색" placeholderTextColor={color.muted} autoCorrect={false} autoCapitalize="none" />
           <Pressable style={styles.add} onPress={addTask} accessibilityRole="button"><Text style={styles.addText}>＋ 작업</Text></Pressable>
@@ -108,7 +109,7 @@ function Board({ host, space, session }: { host: string; space: string; session:
             {!section.data.length && <ListRow title="없음" dim chevron={false} />}
           </ListSection>
         ))}
-      </ScrollView>
+      </PullRefresh>
       <Prompt request={prompt} onClose={() => setPrompt(null)} />
     </>
   )

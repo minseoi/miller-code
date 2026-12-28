@@ -1,8 +1,9 @@
 // 카드 상세: 결정에 답하기, 추가 작업·요청 보충 보내기, 작업 취소, 읽음 표시. 상태는 Claude만 바꾼다.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { type Card, type Question, STATUSES, call, cardNumber, cardQuestions, useRemote } from '../../remote'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { type Card, type Question, STATUSES, call, cardNumber, cardQuestions, useRemote, refreshHosts } from '../../remote'
+import { PullRefresh } from '../../components/pull-refresh'
 import { type StatusKind, StatusLabel } from '../../components/list'
 import { Loading } from '../../components/loading'
 import { Markdown } from '../../components/markdown'
@@ -30,7 +31,7 @@ export default function CardDetail() {
   const open = (target: string) => router.push({ pathname: '/[session]/[card]', params: { host, space, session, card: target } })
 
   return (
-    <ScrollView contentContainerStyle={[styles.page, keyboard > 0 && { paddingBottom: keyboard + 48 }]}>
+    <PullRefresh onRefresh={() => refreshHosts([host])} contentContainerStyle={[styles.page, keyboard > 0 && { paddingBottom: keyboard + 48 }]}>
       <Stack.Screen options={{ title: cardNumber(card) }} />
       <Text style={styles.title}>{card.title}</Text>
       {/* 상태는 Claude만 바꾼다. 여기서는 보여 주기만 한다. */}
@@ -97,7 +98,7 @@ export default function CardDetail() {
           <Text style={styles.primaryText}>읽었어요</Text>
         </Pressable>
       )}
-    </ScrollView>
+    </PullRefresh>
   )
 }
 

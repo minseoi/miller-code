@@ -2,7 +2,7 @@
 // 세션은 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
 import { Stack, router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Files } from '../components/files'
 import { Changes, Graph } from '../components/git'
 import { Loading } from '../components/loading'
@@ -10,7 +10,8 @@ import { Dot, ListRow, ListSection, MoreIcon, Pill, PlusIcon, StatusLabel } from
 import { Menu, type MenuItem, Prompt, type PromptRequest } from '../components/sheet'
 import { type Tab, TabBar } from '../components/tab-bar'
 import { ChangesIcon, FilesIcon, GraphIcon, SessionsIcon } from '../components/tab-icons'
-import { type Epic, type Session, type State, call, hostLabel, useConnected, useConnection, useRemote } from '../remote'
+import { type Epic, type Session, type State, call, hostLabel, useConnected, useConnection, useRemote, refreshHosts } from '../remote'
+import { PullRefresh } from '../components/pull-refresh'
 import { type Colors, useColors, useStyles } from '../theme'
 
 type View_ = 'sessions' | 'files' | 'changes' | 'graph'
@@ -126,7 +127,7 @@ function Sessions({ host, space }: { host: string; space: string }) {
     <>
       {/* 끊긴 동안의 오류(연결이 끊겼습니다)는 제목 아래 상태와 같은 말이라 보이지 않는다. 요청 실패만 한 줄로 */}
       {connected && !!(failure || error) && <Text style={styles.notice} numberOfLines={2}>{failure || error}</Text>}
-      <ScrollView contentContainerStyle={styles.list}>
+      <PullRefresh onRefresh={() => refreshHosts([host])} contentContainerStyle={styles.list}>
         <View style={styles.actions}>
           <Pill label="＋ 세션" onPress={() => newSession()} />
           <Pill label="＋ 에픽" onPress={() => ask('새 에픽 이름', '', '추가', (title) => call(host, 'epics:add', space, title))} />
@@ -146,7 +147,7 @@ function Sessions({ host, space }: { host: string; space: string }) {
             {!own.length && <ListRow title="세션 없음" dim chevron={false} />}
           </ListSection>
         ))}
-      </ScrollView>
+      </PullRefresh>
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
       <Prompt request={prompt} onClose={() => setPrompt(null)} />
     </>
