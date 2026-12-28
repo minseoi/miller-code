@@ -249,7 +249,10 @@ function CommitRow({ host, space, commit, lanes, first, open, onPress }: { host:
   const [height, setHeight] = useState(56)
   return (
     <View style={styles.commit} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))}>
-      <View style={[styles.lanes, { width: lanes * LANE }]}><Lanes commit={commit} lanes={lanes} first={first} height={height} /></View>
+      {/* 선 그림은 줄 높이에 끼지 않게 띄워 둔다. 끼면 펼쳤다 접어도 그림 높이 때문에 줄이 줄어들지 않는다 */}
+      <View style={[styles.lanes, { width: lanes * LANE }]}>
+        <View style={StyleSheet.absoluteFill}><Lanes commit={commit} lanes={lanes} first={first} height={height} /></View>
+      </View>
       <View style={{ flex: 1, paddingVertical: 8 }}>
         <Pressable onPress={onPress} style={{ gap: 4 }}>
           <Text style={styles.name}>{commit.subject}</Text>
@@ -296,7 +299,7 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   state: { width: 16, fontSize: 13, fontWeight: '600', color: color.accentText, textAlign: 'center' },
   rowAction: { fontSize: 13, color: color.muted },
   commit: { flexDirection: 'row', gap: 8, paddingHorizontal: 10, backgroundColor: color.bar }, // 줄 사이를 띄우지 않아야 선이 이어진다
-  lanes: { alignSelf: 'stretch' },
+  lanes: { alignSelf: 'stretch', overflow: 'hidden' },
   refHead: { color: color.onAccent, backgroundColor: color.accent },
   refTag: { color: color.muted, borderColor: color.line },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
