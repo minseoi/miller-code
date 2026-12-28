@@ -1,7 +1,7 @@
 // 화면 가운데에 뜨는 메뉴와 입력 창. 시스템 창(Alert·confirm) 대신 직접 그린다.
 import { useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { useKeyboardCover } from './keyboard'
+import { useVisibleArea } from './keyboard'
 import { type Colors, useStyles } from '../theme'
 
 // 창이 사라지는 동안(fade) 내용이 먼저 비면 빈 틀만 잠깐 보인다. 닫히는 동안은 마지막 내용을 그대로 그린다.
@@ -87,9 +87,9 @@ function PromptBody({ request, onClose }: { request: PromptRequest; onClose: () 
       setBusy(false)
     }
   }
-  const keyboard = useKeyboardCover()
+  const area = useVisibleArea()
   return (
-    <Pressable style={[styles.backdrop, { paddingBottom: keyboard }]} onPress={onClose}>
+    <Pressable style={[styles.backdrop, { paddingTop: 20 + area.top, paddingBottom: 20 + area.bottom }]} onPress={onClose}>
       <Pressable style={styles.sheet} onPress={() => {}}>
         <Text style={styles.title}>{request.title}</Text>
         {request.multiline
