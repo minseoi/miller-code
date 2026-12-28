@@ -115,11 +115,6 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
     'epics:add': (_space: string, title: string) => { state.epics.push({ id: `e${state.nextEpic++}`, title }) },
     'epics:rename': (_space: string, id: string, title: string) => { const epic = state.epics.find((e) => e.id === id); if (epic) epic.title = title },
     'board:load': (_space: string, session: string) => sessionOf(session).cards,
-    'board:move': (_space: string, session: string, id: string, status: Card['status']) => {
-      const card = cardOf(session, id)
-      card.status = status
-      delete card.read
-    },
     'board:read': (_space: string, session: string, id: string) => { cardOf(session, id).read = true },
     'board:answer': (_space: string, session: string, id: string, picks: number[][], texts: string[]) => {
       const card = cardOf(session, id)

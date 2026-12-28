@@ -428,21 +428,8 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     },
     ...Object.fromEntries(Object.entries(epicActions).map(([name, fn]) => [`epics:${name}`, fn])),
 
-    // ── 칸반보드 ── Claude를 켤 때 붙이는 플러그인이 카드를 만들고 옮긴다.
+    // ── 칸반보드 ── Claude를 켤 때 붙이는 플러그인이 카드를 만들고 옮긴다. 사용자는 상태를 바꾸지 않는다(읽음, 답, 추가 작업만).
     'board:load': (_dir, session) => readCards(boardsDir, session),
-    'board:move': (_dir, session, id, status, beforeId) => {
-      if (!Object.hasOwn(STATUSES, status)) throw new Error('알 수 없는 상태입니다')
-      changeCards(boardsDir, session, (cards) => {
-        const from = cards.findIndex((c) => c.id === id)
-        if (from < 0) return
-        const [card] = cards.splice(from, 1)
-        if (card.status !== status) card.read = status === 'done' // 사용자가 직접 완료로 옮긴 카드는 이미 아는 것이다
-        card.status = status
-        card.parked = status === 'waiting' // 사용자가 미뤄 둔 카드는 Claude에게 끝내라고 재촉하지 않는다
-        const before = cards.findIndex((c) => c.id === beforeId)
-        cards.splice(before < 0 ? cards.length : before, 0, card)
-      })
-    },
     'board:read': (_dir, session, id) => changeCards(boardsDir, session, (cards) => {
       const card = cards.find((c) => c.id === id)
       if (card?.status === 'done') card.read = true

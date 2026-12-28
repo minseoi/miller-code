@@ -24,7 +24,6 @@ contextBridge.exposeInMainWorld('millerCode', {
   kill: (id) => ipcRenderer.send('terminal:kill', id),
   claimTerminal: (id) => ipcRenderer.invoke('terminal:claim', id), // 내 화면 크기로 복원
   loadBoard: (dir, session) => ipcRenderer.invoke('board:load', dir, session),
-  moveCard: (dir, ...args) => ipcRenderer.invoke('board:move', dir, ...args),
   markRead: (dir, session, id) => ipcRenderer.invoke('board:read', dir, session, id),
   answer: (dir, session, cardId, picks, texts) => ipcRenderer.invoke('board:answer', dir, session, cardId, picks, texts),
   followUp: (dir, session, cardId, text) => ipcRenderer.invoke('board:follow-up', dir, session, cardId, text),

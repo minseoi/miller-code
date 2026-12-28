@@ -1,4 +1,4 @@
-// 카드 상세: 상태 옮기기, 결정에 답하기, 추가 작업 보내기, 읽음 표시
+// 카드 상세: 결정에 답하기, 추가 작업 보내기, 읽음 표시. 상태는 Claude만 바꾼다.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
@@ -25,12 +25,11 @@ export default function CardDetail() {
     <ScrollView contentContainerStyle={styles.page}>
       <Stack.Screen options={{ title: cardNumber(card) }} />
       <Text style={styles.title}>{card.title}</Text>
+      {/* 상태는 Claude만 바꾼다. 여기서는 보여 주기만 한다. */}
       <View style={styles.chips}>
-        {STATUSES.map(([status, label]) => (
-          <Pressable key={status} style={[styles.chip, card.status === status && styles.chipOn]} onPress={() => run(call(host, 'board:move', space, session, card.id, status, null))}>
-            <Text style={[styles.chipText, card.status === status && { color: color.onAccent }]}>{label}</Text>
-          </Pressable>
-        ))}
+        <View style={[styles.chip, styles.chipOn]}>
+          <Text style={[styles.chipText, { color: color.onAccent }]}>{STATUSES.find(([status]) => status === card.status)?.[1]}</Text>
+        </View>
       </View>
       {!!error && <Text style={styles.error}>{error}</Text>}
 

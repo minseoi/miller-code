@@ -31,24 +31,20 @@ api.onBoardsChanged(() => {
 })
 
 let lastSearch = { session: '', query: '' } // 같은 보드로 돌아오면 검색어를 남겨 둔다
-type Drag = { id: string; status: Status; before: string | null }
 
 export function Board({ board }: { board: { id: string; title: string } }) {
   const { sessions } = useStore()
   const title = sessions.find((s) => s.id === board.id)?.title ?? board.title
   const [cards, setCards] = useState<Card[]>([]) // 배열은 오래된 것부터, 칸에는 거꾸로 보여 최근 카드가 위
   const [query, setQuery] = useState(lastSearch.session === board.id ? lastSearch.query : '')
-  const [drag, setDrag] = useState<Drag | null>(null)
-  const [dragging, setDragging] = useState(false)
   const [detail, setDetail] = useState<string | null>(null)
-  const latest = useRef({ cards, drag })
-  latest.current = { cards, drag }
+  const latest = useRef(cards)
+  latest.current = cards
   lastSearch = { session: board.id, query }
 
   const load = async () => {
     const loaded = await api.loadBoard(board.id)
-    // 끄는 중에 다시 그리면 드래그가 끊긴다. 놓을 때 다시 읽는다.
-    if (getState().board?.id !== board.id || latest.current.drag || JSON.stringify(loaded) === JSON.stringify(latest.current.cards)) return
+    if (getState().board?.id !== board.id || JSON.stringify(loaded) === JSON.stringify(latest.current)) return
     const focused = (document.activeElement as HTMLElement | null)?.dataset.card ?? null
     flushSync(() => setCards(loaded))
     focusCard(focused)
@@ -59,43 +55,8 @@ export function Board({ board }: { board: { id: string; title: string } }) {
     return () => { reload = () => {} }
   }, [])
 
-  const moveCard = (id: string, status: Status, beforeId?: string | null) => {
-    const next = [...cards]
-    const [card] = next.splice(next.findIndex((c) => c.id === id), 1)
-    const moved = { ...card, status, read: card.status !== status ? status === 'done' : card.read }
-    next.splice(beforeId ? next.findIndex((c) => c.id === beforeId) : next.length, 0, moved)
-    setCards(next)
-    api.moveCard(board.id, id, status, beforeId).catch(console.error).then(load)
-  }
-
-  // 끄는 동안에는 끌고 있는 카드를 놓일 자리에 미리 보여 준다.
-  const columnCards = (status: Status) => {
-    const own = cards.filter((c) => c.status === status && c.id !== drag?.id && cardMatches(c, query.trim().toLowerCase())).reverse()
-    const card = drag && cards.find((c) => c.id === drag.id)
-    if (!drag || !card || drag.status !== status) return own
-    const at = drag.before ? own.findIndex((c) => c.id === drag.before) : -1
-    own.splice(at < 0 ? own.length : at, 0, card)
-    return own
-  }
-  const dragOver = (e: React.DragEvent, status: Status, list: HTMLElement) => {
-    if (!drag) return
-    e.preventDefault()
-    const next = [...list.children].find((c) => {
-      const { top, height } = c.getBoundingClientRect()
-      return (c as HTMLElement).dataset.card !== drag.id && e.clientY < top + height / 2
-    }) as HTMLElement | undefined
-    const before = next?.dataset.card ?? null
-    if (drag.status !== status || drag.before !== before) setDrag({ ...drag, status, before })
-  }
-  const dragStart = (e: React.DragEvent<HTMLButtonElement>, card: Card) => {
-    e.dataTransfer.effectAllowed = 'move'
-    e.dataTransfer.setData('text/plain', card.title)
-    const own = cards.filter((c) => c.status === card.status).reverse()
-    setDrag({ id: card.id, status: card.status, before: own[own.indexOf(card) + 1]?.id ?? null })
-    requestAnimationFrame(() => setDragging(true)) // 드래그 이미지가 만들어진 다음에 원본을 흐리게 한다
-    // 다른 칸으로 옮기면 React가 카드를 새로 그려서, 원래 노드에 직접 건다. 취소하면 원래 자리로 돌아간다.
-    e.currentTarget.addEventListener('dragend', () => { setDrag(null); setDragging(false); load() }, { once: true })
-  }
+  // 카드 상태는 Claude만 바꾼다. 화면은 읽기 전용이다.
+  const columnCards = (status: Status) => cards.filter((c) => c.status === status && cardMatches(c, query.trim().toLowerCase())).reverse()
 
   return (
     <section id="board-view">
@@ -108,20 +69,8 @@ export function Board({ board }: { board: { id: string; title: string } }) {
         {STATUSES.map(([status, label]) => {
           const own = columnCards(status)
           return (
-            <section
-              key={status}
-              className="column"
-              data-status={status}
-              onDragOver={(e) => dragOver(e, status, e.currentTarget.querySelector('.cards')!)}
-              onDrop={(e) => {
-                if (!drag) return
-                e.preventDefault()
-                // 화면에서 바로 위에 보이는 카드가 배열에서는 바로 뒤에 온다
-                const list = columnCards(status)
-                moveCard(drag.id, status, list[list.findIndex((c) => c.id === drag.id) - 1]?.id ?? null)
-              }}
-            >
-              <h3>{label}<span className="count">{cards.filter((c) => c.status === status && cardMatches(c, query.trim().toLowerCase())).length}</span></h3>
+            <section key={status} className="column" data-status={status}>
+              <h3>{label}<span className="count">{own.length}</span></h3>
               <div className="cards">
                 {own.map((card) => {
                   const steps = card.steps ?? []
@@ -129,11 +78,9 @@ export function Board({ board }: { board: { id: string; title: string } }) {
                   return (
                     <button
                       key={card.id}
-                      className={['card', card.status === 'done' && !card.read && 'unread', dragging && drag?.id === card.id && 'dragging'].filter(Boolean).join(' ')}
+                      className={['card', card.status === 'done' && !card.read && 'unread'].filter(Boolean).join(' ')}
                       data-card={card.id}
-                      draggable
                       onClick={() => setDetail(card.id)}
-                      onDragStart={(e) => dragStart(e, card)}
                     >
                       <span className="card-number">{cardNumber(card)}</span>{card.title}
                       {note && <small>{note}</small>}
@@ -150,7 +97,6 @@ export function Board({ board }: { board: { id: string; title: string } }) {
           card={cards.find((c) => c.id === detail) ?? null}
           open={detail !== null}
           session={board.id}
-          onMove={(status) => moveCard(detail!, status)}
           onRead={async () => { await api.markRead(board.id, detail!); await load() }}
           onClose={() => { focusCard(detail); setDetail(null) }}
           onOpen={setDetail}
@@ -170,11 +116,10 @@ function Markdown({ text }: { text: string }) {
   return <div className="rich result" ref={box} />
 }
 
-function Detail({ card, open, session, onMove, onRead, onClose, onOpen, cards }: {
+function Detail({ card, open, session, onRead, onClose, onOpen, cards }: {
   card: Card | null
   open: boolean
   session: string
-  onMove: (status: Status) => void
   onRead: () => Promise<void>
   onClose: () => void
   onOpen: (id: string) => void
@@ -194,10 +139,8 @@ function Detail({ card, open, session, onMove, onRead, onClose, onOpen, cards }:
         <article>
           <h1 id="detail-title"><span className="card-number">{cardNumber(card)}</span>{card.title}</h1>
           <div className="property">
-            <label htmlFor="detail-status">상태</label>
-            <select id="detail-status" value={card.status} onChange={(e) => onMove(e.target.value as Status)}>
-              {STATUSES.map(([status, label]) => <option key={status} value={status}>{label}</option>)}
-            </select>
+            <span className="property-name">상태</span>
+            <span id="detail-status" className="status-label" data-status={card.status}>{STATUSES.find(([status]) => status === card.status)?.[1]}</span>
           </div>
           <hr />
           <div id="detail-body">
