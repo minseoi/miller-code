@@ -470,6 +470,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
       }
       return total
     })),
+    'claude:account': () => require('./claude-account').claudeAccount(),
     'sessions:list': sessionList,
     'sessions:open': openSession,
     'sessions:new': (dir, epic, client = LOCAL) => createTerminal(dir, { command: claudeCommand(), epic: epic || undefined, kind: 'Claude' }, client),

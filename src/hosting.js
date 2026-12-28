@@ -126,6 +126,8 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     'push:subscribe': (client, subscription, vapid, host) => { webPush.subscribe(subscription, vapid, { host, device: client.device?.id ?? null }) },
     'push:unsubscribe': (_client, endpoint) => { webPush.unsubscribe(String(endpoint)) },
     'push:status': (_client, endpoint) => webPush.has(String(endpoint)),
+    // 이 컴퓨터의 Claude 계정과 사용 한도. 토큰은 내보내지 않는다.
+    'claude:account': () => core.handlers['claude:account'](),
   }
 
   async function call(method, params, client) {

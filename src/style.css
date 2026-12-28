@@ -395,6 +395,15 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 #settings [role="tabpanel"] { padding: 20px 24px; }
 #settings [role="tabpanel"] label:first-child { margin-top: 0; }
 #settings form > .actions { margin: 0; padding: 0 20px 20px; }
+.claude-account dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 18px; }
+.claude-account dt { color: var(--muted); }
+.claude-account dd { margin: 0; user-select: text; }
+.claude-account .limit { margin-top: 14px; }
+.claude-account .limit-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.claude-account .limit-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.claude-account .limit-bar span { display: block; height: 100%; background: var(--accent); }
+.claude-account .limit-bar span[data-high] { background: var(--error, #c4382e); }
+.claude-account small { display: block; margin-top: 4px; }
 #settings .switch { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 0; }
 .switch input { appearance: none; flex: none; width: 34px; height: 20px; margin: 0; padding: 2px; border-radius: 10px; background: var(--line); }
 .switch input::before { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--text); transition: transform .12s; }

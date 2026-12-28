@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { api, apiIn, errorText, hostPath, isRemote, type Device, type Peer, type RelayInfo, type Space } from './api'
+import { LIMIT_NAMES, resetText, type ClaudeAccount } from '../../shared/claude'
 import { enableFloat, floatEnabled, focusTerminal, openFolder, spaces, wasSaved, type Tab } from './workspace'
 
 // 열 때 상태를 먼저 그려 놓고 띄운다.
@@ -61,7 +62,7 @@ const remoteText = (status: RemoteStatus) =>
 let hostPort = 443 // host.json의 httpsPort. 설정 창을 열 때 다시 읽는다
 const validPort = (text: string) => /^\d+$/.test(text.trim()) && +text >= 1 && +text <= 65535
 
-const PAGES = [['agent', '에이전트'], ['look', '화면'], ['remote', '원격'], ['lab', '실험실']] as const
+const PAGES = [['agent', '에이전트'], ['claude', 'Claude 계정'], ['look', '화면'], ['remote', '원격'], ['lab', '실험실']] as const
 type Values = { program: string; float: boolean; theme: string; remote: boolean; httpsPort: string }
 const current = (): Values => ({
   program: localStorage.getItem('claudeProgram') || 'claude',
@@ -129,6 +130,9 @@ function Settings() {
         <div id="agent" role="tabpanel" aria-labelledby="agent-tab" hidden={page !== 'agent'}>
           <label htmlFor="claude-program">Claude 프로그램</label>
           <input id="claude-program" placeholder="claude" spellCheck={false} autoComplete="off" autoFocus value={values.program} onChange={(e) => set({ program: e.target.value })} />
+        </div>
+        <div id="claude" role="tabpanel" aria-labelledby="claude-tab" hidden={page !== 'claude'}>
+          <ClaudeAccountView visible={page === 'claude'} />
         </div>
         <div id="look" role="tabpanel" aria-labelledby="look-tab" hidden={page !== 'look'}>
           <label htmlFor="theme">테마</label>
@@ -223,6 +227,42 @@ function Save() {
 // 설정 창의 저장과 따로, 누르는 즉시 적용한다(비밀값과 연결 상태가 걸려 있다).
 const time = (t: number) => new Date(t).toLocaleString('ko', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const RELAY_STATUS = { off: '꺼짐', connecting: '연결하는 중…', connected: '연결됨', disconnected: '연결 안 됨' }
+
+// 이 컴퓨터의 Claude Code 계정과 남은 사용 한도. 볼 때마다 새로 읽는다(호스트가 1분 동안 기억한다).
+function ClaudeAccountView({ visible }: { visible: boolean }) {
+  const [info, setInfo] = useState<ClaudeAccount | null>(null)
+  useEffect(() => {
+    if (!visible) return
+    let live = true
+    api.claudeAccount().then((next: ClaudeAccount) => { if (live) setInfo(next) }, (err: Error) => { if (live) setInfo({ account: null, usage: null, error: err.message }) })
+    return () => { live = false }
+  }, [visible])
+  if (!info) return <p className="muted">읽는 중…</p>
+  const { account, usage, error } = info
+  return (
+    <div className="claude-account">
+      {account && (
+        <dl>
+          <dt>계정</dt><dd>{account.email ?? account.name}</dd>
+          {account.plan && <><dt>요금제</dt><dd>{account.plan}</dd></>}
+          {account.organization && <><dt>조직</dt><dd>{account.organization}</dd></>}
+        </dl>
+      )}
+      {usage && LIMIT_NAMES.map(([key, label]) => {
+        const limit = usage[key]
+        if (!limit) return null
+        return (
+          <div key={key} className="limit">
+            <div className="limit-head"><span>{label}</span><span>{100 - limit.used}% 남음</span></div>
+            <div className="limit-bar" role="meter" aria-label={label} aria-valuenow={limit.used} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${limit.used}%` }} data-high={limit.used >= 80 || undefined} /></div>
+            <small className="muted">{limit.used}% 사용 · {resetText(limit.resetsAt)}</small>
+          </div>
+        )
+      })}
+      {error && <p className="muted">{error}</p>}
+    </div>
+  )
+}
 
 function RelaySettings({ visible }: { visible: boolean }) {
   const [info, setInfo] = useState<RelayInfo | null>(null)

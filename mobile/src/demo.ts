@@ -101,6 +101,7 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       return [{ path: SPACE, name: 'miller-code (데모)', decisions: all.reduce((n, s) => n + s.decisions, 0), unread: all.reduce((n, s) => n + s.unread, 0) }]
     },
     'sessions:list': () => ({ folder: SPACE, sessions: state.sessions.map(summary).sort((a, b) => b.updatedAt - a.updatedAt), epics: state.epics, tabs: tabs() }),
+    'claude:account': () => ({ account: { email: 'demo@example.com', name: '데모', organization: null, plan: 'Max 5x' }, usage: { session: { used: 34, resetsAt: new Date(Date.now() + 2.2 * 3600e3).toISOString() }, week: { used: 86, resetsAt: new Date(Date.now() + 3 * 86400e3).toISOString() }, weekOpus: null, weekSonnet: null }, error: '' }),
     'sessions:close': (_space: string, id: string) => { state.sessions = state.sessions.filter((s) => s.id !== id) },
     'sessions:new': (_space: string, epic: string | null) => {
       const terminal = state.nextTerminal++
@@ -169,7 +170,7 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       if (!handler) throw new Error(`데모에서는 아직 안 되는 요청입니다: ${method}`)
       const result = handler(...(params ?? []))
       push({ id, result: result ?? null })
-      if (!['hello', 'ping', 'spaces', 'sessions:list', 'board:load', 'files:list', 'files:read', 'git', 'terminal:subscribe'].includes(method)) changed()
+      if (!['hello', 'ping', 'spaces', 'sessions:list', 'board:load', 'files:list', 'files:read', 'git', 'terminal:subscribe', 'claude:account'].includes(method)) changed()
     } catch (err) {
       push({ id, error: (err as Error).message })
     }
