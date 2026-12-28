@@ -1,7 +1,7 @@
 // 목록 화면의 공통 부품(Orca 모바일 앱의 목록 짜임을 따랐다).
 // grouped 바탕 위에 모서리 16의 card 묶음을 얹고, 묶음 제목은 바깥 위에 작은 회색 글씨로 단다.
 // 줄은 [아이콘 칸] 제목·부제 [오른쪽] [›] 순서이고 높이는 44 이상이다.
-import { type ReactNode, forwardRef, useEffect, useState } from 'react'
+import { type ComponentRef, type ReactNode, forwardRef, useEffect, useState } from 'react'
 import { Animated, Platform, Pressable, type PressableProps, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { type Colors, useColors, useStyles } from '../theme'
@@ -38,7 +38,7 @@ type RowProps = Omit<PressableProps, 'style' | 'children'> & {
 }
 
 // Link asChild 안에서도 쓰도록 ref와 남는 속성(onPress 등)을 Pressable로 넘긴다.
-export const ListRow = forwardRef<View, RowProps>(function ListRow({ title, subtitle, left, right, chevron = true, dim, titleLines = 2, subtitleLines = 2, children, ...press }, ref) {
+export const ListRow = forwardRef<ComponentRef<typeof Pressable>, RowProps>(function ListRow({ title, subtitle, left, right, chevron = true, dim, titleLines = 2, subtitleLines = 2, children, ...press }, ref) {
   const styles = useStyles(makeStyles)
   const color = useColors()
   const pressable = !!(press.onPress || press.onLongPress || (press as { href?: string }).href)
@@ -75,7 +75,7 @@ export function Tile({ children, tint }: { children: ReactNode; tint?: string })
 }
 
 // 머리의 둥근 아이콘 버튼.
-export const RoundButton = forwardRef<View, Omit<PressableProps, 'style'> & { label: string; children: ReactNode }>(function RoundButton({ label, children, ...press }, ref) {
+export const RoundButton = forwardRef<ComponentRef<typeof Pressable>, Omit<PressableProps, 'style'> & { label: string; children: ReactNode }>(function RoundButton({ label, children, ...press }, ref) {
   const styles = useStyles(makeStyles)
   return (
     <Pressable ref={ref} {...press} hitSlop={6} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.round, pressed && { opacity: 0.6 }]}>
