@@ -12,9 +12,29 @@ function useLast<T>(value: T | null): T | null {
 
 export type MenuItem = { label: string; onPress: () => unknown; danger?: boolean; hidden?: boolean }
 
-export function Menu({ title, items, onClose }: { title?: string; items: MenuItem[] | null; onClose: () => void }) {
+// 제목(묻는 말)과 고를 것이 하나뿐이면 확인 창으로 보고, 묻는 말 아래에 [취소 | 동작]을 좌우로 놓는다.
+export function Menu({ title, items, onClose, cancelLabel = '취소' }: { title?: string; items: MenuItem[] | null; onClose: () => void; cancelLabel?: string }) {
   const styles = useStyles(makeStyles)
   const shown = { items: useLast(items), title: useLast(items ? title ?? '' : null) }
+  const visible = shown.items?.filter((item) => !item.hidden) ?? []
+  if (shown.title && visible.length === 1) {
+    const [action] = visible
+    return (
+      <Modal visible={!!items} transparent animationType="fade" onRequestClose={onClose}>
+        <Pressable style={styles.backdrop} onPress={onClose}>
+          <Pressable style={styles.sheet} onPress={() => {}}>
+            <Text style={styles.message}>{shown.title}</Text>
+            <View style={styles.buttons}>
+              <Pressable style={[styles.button, styles.secondary]} onPress={onClose}><Text style={styles.secondaryText}>{cancelLabel}</Text></Pressable>
+              <Pressable style={[styles.button, action.danger ? styles.dangerButton : styles.primary]} onPress={() => { onClose(); action.onPress() }}>
+                <Text style={action.danger ? styles.dangerText : styles.primaryText}>{action.label}</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    )
+  }
   return (
     <Modal visible={!!items} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
@@ -25,7 +45,7 @@ export function Menu({ title, items, onClose }: { title?: string; items: MenuIte
               <Text style={[styles.itemText, item.danger && styles.danger]}>{item.label}</Text>
             </Pressable>
           ))}
-          <Pressable style={styles.item} onPress={onClose}><Text style={styles.cancel}>취소</Text></Pressable>
+          <Pressable style={styles.item} onPress={onClose}><Text style={styles.cancel}>{cancelLabel}</Text></Pressable>
         </View>
       </Pressable>
     </Modal>
@@ -147,4 +167,9 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   button: { flex: 1, alignItems: 'center', padding: 12, borderRadius: 8 },
   primary: { backgroundColor: color.accent },
   primaryText: { fontSize: 15, fontWeight: '600', color: color.onAccent },
+  message: { paddingHorizontal: 12, paddingTop: 14, paddingBottom: 8, fontSize: 16, lineHeight: 23, color: color.text },
+  secondary: { backgroundColor: color.fill },
+  secondaryText: { fontSize: 15, fontWeight: '600', color: color.text },
+  dangerButton: { backgroundColor: color.error },
+  dangerText: { fontSize: 15, fontWeight: '600', color: '#fff' },
 })

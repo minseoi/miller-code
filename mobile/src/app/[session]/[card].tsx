@@ -65,7 +65,7 @@ export default function CardDetail() {
         <Pressable
           style={[styles.cancel, cancelling && { opacity: 0.5 }]}
           disabled={cancelling}
-          // 시스템 확인창 대신 앱의 아래 메뉴로 묻는다.
+          // 시스템 확인창 대신 앱의 확인 창으로 묻는다.
           onPress={() => setAsking(true)}
         >
           <Text style={styles.cancelText}>{cancelling ? '취소하는 중…' : '작업 취소'}</Text>
@@ -78,6 +78,7 @@ export default function CardDetail() {
           call(host, 'board:cancel', space, session, card.id).then(() => router.back(), (err: Error) => { setCancelling(false); setError(err.message) })
         } }] : null}
         onClose={() => setAsking(false)}
+        cancelLabel="계속하기"
       />
       {card.status === 'done' && !card.read && (
         <Pressable style={styles.primary} onPress={() => run(call(host, 'board:read', space, session, card.id))}>
