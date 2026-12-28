@@ -206,8 +206,8 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   title: { fontSize: 24, lineHeight: 31, fontWeight: '800', letterSpacing: -0.4, color: color.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: -4 },
   section: { gap: 8, marginTop: 8 },
-  // 요청·결과 같은 칸 제목은 본문과 확실히 갈리게: 굵게, 왼쪽에 강조색 막대
-  heading: { fontSize: 15, fontWeight: '700', color: color.text, paddingLeft: 9, borderLeftWidth: 3, borderLeftColor: color.accent, lineHeight: 20 },
+  // 칸 제목은 굵기와 크기로만 본문과 가른다
+  heading: { fontSize: 16, fontWeight: '700', color: color.text, lineHeight: 22 },
   box: { gap: 8, padding: 14, borderRadius: 16, backgroundColor: color.card },
   text: { fontSize: 15.5, lineHeight: 23, color: color.text },
   muted: { fontSize: 14, color: color.muted },
