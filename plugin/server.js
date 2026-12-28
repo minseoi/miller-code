@@ -91,12 +91,15 @@ function callTool(name, args) {
     if (args.status === 'working' && !card.plan) throw new Error('plan is required when a card is working: say in a few short lines what you will do')
     if (args.answer) card.answer = String(args.answer)
     if (args.status) {
-      if (card.status !== args.status) toTop(cards, card)
+      const changed = card.status !== args.status
+      if (changed) toTop(cards, card)
       card.status = args.status
       if (args.status === 'done') card.replying = true // 턴이 끝나면 훅이 최종 응답을 결과로 적는다
       else delete card.replying
       delete card.parked
-      delete card.read // 새로 끝낸 결과는 다시 읽어야 한다
+      // 새로 끝낸 결과는 다시 읽어야 한다. 이미 끝난 카드를 같은 '완료'로 다시 적을 때(결과 다듬기)는 읽음을 그대로 둔다.
+      // 지우면 사용자가 읽은 뒤 Claude가 결과를 한 번 더 적을 때 '완료 1'이 다시 붙는다.
+      if (changed) delete card.read
     }
     return `${card.id} is ${card.status}.`
   })

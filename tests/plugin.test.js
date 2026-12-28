@@ -80,8 +80,11 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
   assert.deepStrictEqual(status(), ['working'])
   tool('update_card', { id: 'c1', title: '1+x 계산', status: 'done', result: '3' })
   assert.equal(readCards(dir, 's1')[0].title, '1+x 계산')
-  changeCards(dir, 's1', (cards) => { cards[0].read = true }) // 읽은 카드도 다시 끝내면 읽지 않은 것이 된다
-  tool('update_card', { id: 'c1', status: 'done', result: '4' })
+  changeCards(dir, 's1', (cards) => { cards[0].read = true })
+  tool('update_card', { id: 'c1', status: 'done', result: '4' }) // 끝난 카드의 결과만 다시 적으면 읽음은 그대로
+  assert.equal(readCards(dir, 's1')[0].read, true)
+  tool('update_card', { id: 'c1', status: 'working', plan: '다시 본다' })
+  tool('update_card', { id: 'c1', status: 'done', result: '5' }) // 다시 일했다가 끝내면 읽지 않은 것이 된다
   assert.equal(readCards(dir, 's1')[0].read, undefined)
   assert.equal(hook('Stop'), null)
 
