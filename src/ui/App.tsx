@@ -29,14 +29,25 @@ addEventListener('load', async () => {
 
 const gigabytes = (bytes: number) => (bytes / 1024 ** 3).toFixed(1)
 
+function updateTitle(code: boolean, release: { ready: boolean; manual: boolean } | null) {
+  if (release?.manual) return '릴리스 페이지에서 새 버전을 받아 설치하세요'
+  if (release) return release.ready ? '설치하고 다시 켭니다. 실행 중인 터미널은 닫힙니다' : '새 버전을 받고 있습니다'
+  return code ? '실행 중인 작업은 중단됩니다' : '지금이 최신 버전입니다'
+}
+
 function Footer() {
   const [usage, setUsage] = useState<{ cpu: number; memoryUsed: number; memoryTotal: number } | null>(null)
-  const [update, setUpdate] = useState(false)
+  // 소스에서 돌릴 때는 코드가 바뀌면(code), 설치판은 GitHub Releases에 새 버전이 나오면(release) 알린다.
+  const [code, setCode] = useState(false)
+  const [release, setRelease] = useState<{ version: string; ready: boolean; manual: boolean } | null>(null)
+  const update = code || !!release
   useEffect(() => {
     const load = async () => setUsage(await api.usage())
     load()
     const timer = setInterval(load, 2000)
-    api.onCodeChanged(() => setUpdate(true))
+    api.onCodeChanged(() => setCode(true))
+    api.getUpdate().then(setRelease)
+    api.onUpdate(setRelease)
     return () => clearInterval(timer)
   }, [])
   return (
@@ -50,7 +61,9 @@ function Footer() {
         </button>
       </div>
       <div id="help-menu" className="menu" popover="auto">
-        <button id="apply-update" title={update ? '실행 중인 작업은 중단됩니다' : '지금이 최신 버전입니다'} disabled={!update} onClick={() => api.relaunch()}>새 버전으로 업데이트</button>
+        <button id="apply-update" title={updateTitle(code, release)} disabled={!code && !(release && (release.ready || release.manual))} onClick={() => api.relaunch()}>
+          {release ? (release.manual ? `v${release.version} 내려받기` : release.ready ? `v${release.version} 설치하고 다시 켜기` : `v${release.version} 받는 중…`) : '새 버전으로 업데이트'}
+        </button>
       </div>
       <span id="usage-cpu">{usage && `CPU ${Math.round(usage.cpu * 100)}%`}</span>
       <span id="usage-memory">{usage && `RAM ${gigabytes(usage.memoryUsed)} / ${gigabytes(usage.memoryTotal)} GB`}</span>

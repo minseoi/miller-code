@@ -78,4 +78,6 @@ contextBridge.exposeInMainWorld('millerCode', {
   onCommand: on('command'),
   onCodeChanged: on('code:changed'),
   relaunch: () => ipcRenderer.send('app:relaunch'),
+  getUpdate: () => ipcRenderer.invoke('update:get'), // 설치판의 새 버전: null | { version, ready, manual }
+  onUpdate: on('update:status'),
 })

@@ -6,6 +6,7 @@ const { createHosting } = require('./hosting')
 const { createHosts, isRemote, spaceKey, terminalKey, parseSpace, parseTerminal } = require('./hosts')
 const { peers } = require('./remote')
 const { createMirrors } = require('./mirror')
+const { createUpdater } = require('./updater')
 
 // 예전 이름(Miller) 때 쓰던 데이터 폴더가 있으면 새 이름 폴더로 옮겨 최근 폴더·탭·카드를 잇는다.
 const oldData = path.join(app.getPath('appData'), 'miller')
@@ -375,7 +376,9 @@ app.whenReady().then(async () => {
   hosting.configureRelay()
   createWindow()
   mirrors.init()
-  for (const dir of [__dirname, core.pluginDir]) {
+  // 설치판은 GitHub Releases에서 새 버전을 찾고, 소스에서 돌릴 때는 코드가 바뀌면 알린다.
+  if (updater) updater.start()
+  else for (const dir of [__dirname, core.pluginDir]) {
     fs.watch(dir, { recursive: true }, (_e, file) => { if (/\.(js|ts|tsx|css|html|json)$/.test(file ?? '')) send('code:changed') })
   }
 })
@@ -419,7 +422,17 @@ handle('remote:set', async (enabled) => {
   }
 })
 app.on('window-all-closed', () => app.quit())
+// ── 업데이트 ── 설치판만. 상태는 { version, ready, manual }(src/updater.js)
+const updater = app.isPackaged ? createUpdater({ shell, send: (state) => send('update:status', state) }) : null
+handle('update:get', () => updater?.state ?? null)
 ipcMain.on('app:relaunch', async () => {
+  if (updater) {
+    if (updater.state?.manual) return updater.apply() // macOS: 릴리스 페이지를 연다
+    if (!updater.state?.ready) return
+    // 설치 파일이 앱 파일을 바꿔야 하므로 터미널(과 그 호스트 프로세스)을 먼저 끈다. Windows는 도는 프로그램의 파일을 바꾸지 못한다.
+    await core.killAllAndWait()
+    return updater.apply()
+  }
   // 다시 켜기만 하면 메인 프로세스만 새 코드가 되고 화면(build/ui.js)은 예전 것이 남는다. 먼저 다시 묶는다.
   try {
     await require('../scripts/build').build()

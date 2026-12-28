@@ -1,0 +1,60 @@
+# 데스크톱 앱 설치 파일을 OS마다 빌드해 GitHub Releases에 올린다.
+# 버전 태그를 올리면 돈다: npm version patch && git push --follow-tags
+# 설치된 앱은 릴리스의 latest*.yml을 보고 새 버전을 알린다(src/updater.js).
+name: 데스크톱 앱 릴리스
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+          - os: macos-latest
+            target: --mac
+          - os: ubuntu-latest
+            target: --linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: 태그와 package.json 버전이 같은지 본다
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - run: npm ci # postinstall이 화면 코드(build/)도 묶는다. Linux는 node-pty를 여기서 빌드한다
+      - run: npx electron-builder ${{ matrix.target }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
+            dist/*.AppImage
+            dist/*.blockmap
+            dist/latest*.yml
+          if-no-files-found: error
+
+  # 세 OS의 빌드가 모두 끝나면 릴리스를 한 번에 만든다(따로 올리면 서로 다른 릴리스를 만들 수 있다).
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Miller Code $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

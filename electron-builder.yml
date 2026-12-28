@@ -1,0 +1,50 @@
+# 데스크톱 앱 설치 파일. 태그(v*)를 올리면 .github/workflows/desktop-release.yml이 OS마다 이것으로 빌드한다.
+# 설치된 앱은 GitHub Releases의 latest*.yml을 보고 새 버전을 알린다(src/updater.js).
+appId: com.minseoi.millercode
+productName: Miller Code
+directories:
+  output: dist
+# asar로 묶지 않는다. Claude가 --plugin-dir로 plugin/을 직접 읽고,
+# 터미널 호스트와 플러그인 훅을 Electron을 node로 띄워 실행하므로 보통 파일로 두는 게 안전하다.
+asar: false
+# node-pty는 N-API 모듈이라 Electron용으로 다시 빌드하지 않아도 된다(macOS·Windows는 패키지에 든 빌드본을 쓴다).
+npmRebuild: false
+files:
+  - package.json
+  - src/**/*
+  - "!src/ui/**/*"
+  - build/**/*
+  - plugin/**/*
+  - shared/**/*
+  - assets/**/*
+icon: assets/icon.png
+publish:
+  provider: github
+  owner: minseoi
+  repo: miller-code
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: Miller-Code-Setup-${version}.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip # 업데이트 정보(latest-mac.yml)는 zip으로 만든다
+      arch: [arm64, x64]
+  category: public.app-category.developer-tools
+  identity: "-" # Apple 개발자 인증서가 없어 임시 서명(ad-hoc)만 한다. Apple 실리콘은 서명이 없는 앱을 열지 않는다
+  artifactName: Miller-Code-${version}-${arch}.${ext}
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  category: Development
+  artifactName: Miller-Code-${version}-${arch}.${ext}

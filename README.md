@@ -137,6 +137,7 @@ src/        Electron 앱 (main.js: 메인 프로세스, ui/: React 화면, edito
   hosts.js    다른 컴퓨터의 작업 공간에 붙는 쪽
   sync.js     복사본 모드의 호스트 쪽(파일 목록, 내용, 변경 알림)
   mirror.js   복사본 모드의 이 컴퓨터 쪽(받아 두고 따라 맞춘다)
+  updater.js  설치판의 새 버전 확인(GitHub Releases)
   server.js   헤드리스 서버 (miller-server)
   relay-host.js  릴레이에 붙어 기기 연결을 받는 쪽(연결 코드, 기기 목록)
 relay/      릴레이 서버 (VPS에 Docker로 띄운다. 이미지는 Actions가 ghcr.io에 올린다)
@@ -162,7 +163,27 @@ npm run build   # src/editor.js를 build/editor.js로 묶는다 (npm start 때 �
 
 휴대폰 웹앱 화면은 `cd mobile && npm run web`으로 띄워 브라우저에서 봅니다. 개발 서버에서만 호스트 목록에 **데모**가 생기고, 열면 가짜 작업 공간·세션·카드로 모든 화면을 볼 수 있습니다(`mobile/src/demo.ts`, 바꾼 내용은 새로고침하면 처음으로 돌아갑니다). 릴리스 빌드에는 들어가지 않습니다.
 
-앱 안의 물음표 아이콘 → **새 버전으로 업데이트**를 누르면 고친 코드로 다시 켜집니다. `plugin/hook.js`는 이벤트마다 새로 읽히므로 바로 반영되고, `plugin/server.js`는 Claude를 다시 시작해야 반영됩니다.
+소스로 실행한 앱(`npm start`)은 물음표 아이콘 → **새 버전으로 업데이트**를 누르면 고친 코드로 다시 켜집니다. `plugin/hook.js`는 이벤트마다 새로 읽히므로 바로 반영되고, `plugin/server.js`는 Claude를 다시 시작해야 반영됩니다.
+
+## 설치판 릴리스
+
+버전 태그를 올리면 GitHub Actions(`.github/workflows/desktop-release.yml`)가 Windows·macOS·Linux 설치 파일을 빌드해 [Releases](https://github.com/minseoi/miller-code/releases)에 올립니다.
+
+```sh
+npm version patch            # package.json 버전을 올리고 v0.1.1 같은 태그를 만든다
+git push --follow-tags       # 태그가 올라가면 빌드가 돈다
+```
+
+| OS | 설치 파일 | 새 버전이 나오면 |
+|---|---|---|
+| Windows | `Miller-Code-Setup-<버전>.exe` | 뒤에서 받아 두고, 물음표 아이콘 › **설치하고 다시 켜기** |
+| Linux | `Miller-Code-<버전>-x86_64.AppImage` | 위와 같음 |
+| macOS | `Miller-Code-<버전>-arm64.dmg` (인텔은 `-x64`) | 알림만 뜨고, **내려받기**가 릴리스 페이지를 연다 |
+
+- 서명하지 않은 앱이라 처음 열 때 경고가 뜹니다. Windows는 SmartScreen에서 **추가 정보 › 실행**, macOS는 시스템 설정 › 개인정보 보호 및 보안에서 **그래도 열기**를 누릅니다. macOS 자동 업데이트에는 Apple 개발자 인증서가 필요해 지금은 알리기만 합니다.
+- 업데이트를 설치할 때는 실행 중인 터미널이 닫힙니다(Claude 세션은 다시 열면 이어집니다).
+- 설치판은 휴대폰 웹앱을 내려주지 않습니다. 휴대폰은 [웹앱](https://minseoi.github.io/miller-code)을 씁니다.
+- 이 컴퓨터에서 확인할 때: `npx electron-builder --linux --publish never` → `dist/`
 
 ## 라이선스
 
