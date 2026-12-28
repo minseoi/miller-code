@@ -1,4 +1,4 @@
-// 한 작업 공간: 세션, 파일, 변경, 그래프를 위쪽 탭으로 오간다.
+// 한 작업 공간: 세션, 파일, 변경, 그래프를 아래 탭 막대로 오간다.
 // 세션은 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
@@ -6,11 +6,18 @@ import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native'
 import { Files } from '../components/files'
 import { Changes, Graph } from '../components/git'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from '../components/sheet'
+import { type Tab, TabBar } from '../components/tab-bar'
+import { ChangesIcon, FilesIcon, GraphIcon, SessionsIcon } from '../components/tab-icons'
 import { type Epic, type Session, type State, call, useConnected, useRemote } from '../remote'
 import { type Colors, useStyles } from '../theme'
 
-const VIEWS = [['sessions', '세션'], ['files', '파일'], ['changes', '변경'], ['graph', '그래프']] as const
-type View_ = (typeof VIEWS)[number][0]
+type View_ = 'sessions' | 'files' | 'changes' | 'graph'
+const VIEWS: Tab<View_>[] = [
+  { value: 'sessions', label: '세션', icon: SessionsIcon },
+  { value: 'files', label: '파일', icon: FilesIcon },
+  { value: 'changes', label: '변경', icon: ChangesIcon },
+  { value: 'graph', label: '그래프', icon: GraphIcon },
+]
 
 export default function Space() {
   const styles = useStyles(makeStyles)
@@ -18,20 +25,13 @@ export default function Space() {
   return (
     <>
       <Stack.Screen options={{ title: name ?? '' }} />
-      <View style={styles.modes} accessibilityRole="tablist">
-        {VIEWS.map(([value, label]) => {
-          const on = value === view
-          return (
-            <Pressable key={value} style={[styles.mode, on && styles.modeOn]} onPress={() => router.setParams({ view: value })} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              <Text style={[styles.modeText, on && styles.modeTextOn]}>{label}</Text>
-            </Pressable>
-          )
-        })}
+      <View style={styles.body}>
+        {view === 'files' ? <Files host={host} space={path} />
+          : view === 'changes' ? <Changes host={host} space={path} />
+            : view === 'graph' ? <Graph host={host} space={path} />
+              : <Sessions host={host} space={path} />}
       </View>
-      {view === 'files' ? <Files host={host} space={path} />
-        : view === 'changes' ? <Changes host={host} space={path} />
-          : view === 'graph' ? <Graph host={host} space={path} />
-            : <Sessions host={host} space={path} />}
+      <TabBar tabs={VIEWS} value={view} onChange={(value) => router.setParams({ view: value })} />
     </>
   )
 }
@@ -154,11 +154,7 @@ function SessionRow({ session, host, space, onMenu }: { session: Session; host: 
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  modes: { flexDirection: 'row', margin: 12, marginBottom: 0, padding: 3, borderRadius: 9, backgroundColor: color.bar },
-  mode: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 7 },
-  modeOn: { backgroundColor: color.raised },
-  modeText: { fontSize: 14, color: color.muted },
-  modeTextOn: { color: color.text, fontWeight: '600' },
+  body: { flex: 1 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   action: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: color.bar },
   actionText: { fontSize: 14, color: color.text },

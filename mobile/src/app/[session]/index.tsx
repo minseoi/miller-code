@@ -1,10 +1,18 @@
-// 세션 화면: 작업보드와 터미널을 위쪽 탭으로 오간다. 보드는 상태별로 카드를 세로로 늘어놓는다.
+// 세션 화면: 작업보드와 터미널을 아래 탭 막대로 오간다. 보드는 상태별로 카드를 세로로 늘어놓는다.
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native'
+import { type Tab, TabBar } from '../../components/tab-bar'
+import { BoardIcon, TerminalIcon } from '../../components/tab-icons'
 import { TerminalPane } from '../../components/terminal-pane'
 import { type Card, STATUSES, type State, call, cardMatches, cardNumber, useRemote } from '../../remote'
 import { type Colors, useStyles } from '../../theme'
+
+type Mode = 'board' | 'terminal'
+const MODES: Tab<Mode>[] = [
+  { value: 'board', label: '보드', icon: BoardIcon },
+  { value: 'terminal', label: '터미널', icon: TerminalIcon },
+]
 
 export default function SessionScreen() {
   const styles = useStyles(makeStyles)
@@ -25,21 +33,14 @@ export default function SessionScreen() {
   return (
     <>
       <Stack.Screen options={{ title: title ?? '세션' }} />
-      <View style={styles.modes} accessibilityRole="tablist">
-        {([['board', '보드'], ['terminal', '터미널']] as const).map(([value, label]) => {
-          const on = (value === 'terminal') === terminal
-          return (
-            <Pressable key={value} style={[styles.mode, on && styles.modeOn]} onPress={() => router.setParams({ mode: value })} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              <Text style={[styles.modeText, on && styles.modeTextOn]}>{label}</Text>
-            </Pressable>
-          )
-        })}
+      <View style={styles.body}>
+        {terminal
+          // 번호로 연 터미널은 세션 ID가 생겨도 다시 붙지 않도록 번호로만 계속 본다.
+          ? (started !== undefined ? <TerminalPane host={host} space={space} terminal={Number(started)} /> : <TerminalPane host={host} space={space} session={session} />)
+          : pending ? <Text style={[styles.muted, { padding: 24, textAlign: 'center' }]}>터미널에서 첫 메시지를 보내면 보드가 생깁니다.</Text>
+            : <Board host={host} space={space} session={session} />}
       </View>
-      {terminal
-        // 번호로 연 터미널은 세션 ID가 생겨도 다시 붙지 않도록 번호로만 계속 본다.
-        ? (started !== undefined ? <TerminalPane host={host} space={space} terminal={Number(started)} /> : <TerminalPane host={host} space={space} session={session} />)
-        : pending ? <Text style={[styles.muted, { padding: 24, textAlign: 'center' }]}>터미널에서 첫 메시지를 보내면 보드가 생깁니다.</Text>
-          : <Board host={host} space={space} session={session} />}
+      <TabBar tabs={MODES} value={terminal ? 'terminal' : 'board'} onChange={(value) => router.setParams({ mode: value })} />
     </>
   )
 }
@@ -94,11 +95,7 @@ function CardRow({ host, space, session, card }: { host: string; space: string; 
 
 const makeStyles = (color: Colors) => StyleSheet.create({
   list: { padding: 12, gap: 6 },
-  modes: { flexDirection: 'row', gap: 4, margin: 12, marginBottom: 0, padding: 3, borderRadius: 9, backgroundColor: color.bar },
-  mode: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 7 },
-  modeOn: { backgroundColor: color.raised },
-  modeText: { fontSize: 14, color: color.muted },
-  modeTextOn: { color: color.text, fontWeight: '600' },
+  body: { flex: 1 },
   search: { height: 38, marginBottom: 4, paddingHorizontal: 10, fontSize: 15, color: color.text, backgroundColor: color.bar, borderWidth: 1, borderColor: color.line, borderRadius: 8 },
   heading: { marginTop: 14, marginBottom: 2, fontSize: 14, fontWeight: '600', color: color.text },
   count: { fontWeight: '400', color: color.muted },
