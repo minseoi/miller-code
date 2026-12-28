@@ -27,55 +27,81 @@ export function parentsOf(pathname: string, search: string): string[] {
 }
 
 // 아이폰에서 알림을 누르면(진단 기록으로 확인):
-// - 앱이 백그라운드에 있어도 서비스 워커에게는 창이 없다고 나와 늘 새로 연다. 이때 첫 화면('/') 문서가 먼저 하나 생기고
-//   그다음 카드 주소 문서가 열리기도 한다.
-// - 손대지 않고 코드로 쌓은 기록(router.push)은 밀어서 뒤로가기에서 건너뛴다.
-// 그래서 위 단계를 여럿 쌓지 않고, 처음 기록을 그 세션 보드로 바꾼 뒤 카드 하나만 연다(뒤로 가면 보드).
-// 쌓은 카드가 건너뛰어져 먼저 생긴 첫 화면 문서로 돌아오면, 거기서 방금 연 보드로 바꿔 보인다(아래 BOARD_KEY).
+// - 앱이 백그라운드에 있어도 서비스 워커에게는 창이 없다고 나와 늘 새로 연다. 첫 화면('/') 문서가 먼저 하나 생기기도 한다.
+// - 사용자가 손대지 않은 동안 코드로 쌓은 기록은 밀어서 뒤로가기에서 건너뛴다(사파리의 뒤로가기 가로채기 막기).
+//   손댄 순간(누르기·스크롤의 손 뗌) 안에서 쌓은 기록은 건너뛰지 않는다.
+// 그래서 1) 열 때 첫 화면 → 작업 공간 → 보드 → 카드를 쌓아 두고(라우터가 이 순서를 안다),
+// 2) 사용자가 카드 화면을 처음 만지는 순간 같은 기록들을 그 손길 안에서 한 번 더 쌓는다. 이제 뒤로가기는 보드, 작업 공간,
+//    첫 화면 순서로 간다. 같은 화면 id를 다시 쓰므로 라우터도 어느 화면인지 안다.
+// 3) 만지기 전에 뒤로 가서 건너뛰어 첫 화면에 닿으면, 열 때 기억해 둔 보드로 바꿔 보인다.
 const fresh = () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type !== 'back_forward'
 const here = () => (location.pathname.startsWith(base) ? location.pathname.slice(base.length) : location.pathname) || '/'
 let pending: string[] | null = typeof window !== 'undefined' && fresh()
   ? (() => {
       const parents = parentsOf(location.pathname, location.search)
-      if (!parents.length) return null
-      // 카드면 [보드, 카드], 그 밖의 깊은 화면은 [바로 위 화면, 그 화면]
-      return [parents.at(-1)!, here() + location.search]
+      return parents.length ? [...parents, here() + location.search] : null
     })()
   : null
 
-// 알림으로 카드를 열며 기억해 두는 보드. 뒤로 가서 첫 화면 문서가 다시 열리면 이 보드로 바꾼다.
+// 알림으로 카드를 열며 기억해 두는 보드. 만지기 전에 뒤로 가 첫 화면에 닿으면 이 보드로 바꾼다.
 const BOARD_KEY = 'miller-back-to'
 const BACK_TO_FOR = 10 * 60_000
 function rememberBack(path: string) {
   try { localStorage.setItem(BOARD_KEY, JSON.stringify({ path, at: Date.now() })) } catch {}
 }
-// 첫 화면 문서가 뒤로가기로 다시 열렸을 때(새로 그려졌든 저장해 둔 화면이 되살아났든) 기억한 보드로 바꾼다.
+const forgetBack = () => { try { localStorage.removeItem(BOARD_KEY) } catch {} }
 function backToRemembered() {
   if (here() !== '/') return
   let saved: { path: string; at: number } | null = null
   try { saved = JSON.parse(localStorage.getItem(BOARD_KEY) ?? 'null') } catch {}
-  localStorage.removeItem(BOARD_KEY)
+  forgetBack()
   if (!saved || Date.now() - saved.at > BACK_TO_FOR) return
   diag('기억한 보드로', saved)
   router.replace(saved.path as never)
 }
 
+type Entry = { state: unknown; url: string }
+const entryNow = (): Entry => ({ state: history.state, url: location.href })
+
 // 화면들을 차례로 연다. 한꺼번에 열면 기록에 하나로 합쳐질 수 있어 넉넉히 띄운다. replaceFirst: 첫 화면은 지금 기록을 바꿔 연다.
+// done: 다 연 뒤 각 화면의 기록(라우터 id와 주소)을 넘긴다.
 const GAP = 150
-function openInOrder(chain: string[], replaceFirst: boolean) {
+function openInOrder(chain: string[], replaceFirst: boolean, done?: (entries: Entry[]) => void) {
   let i = 0
   let timer: ReturnType<typeof setTimeout>
+  const entries: Entry[] = []
   const next = () => {
+    if (i > 0) entries.push(entryNow())
+    if (i === chain.length) return done?.(entries)
     if (i === 0 && replaceFirst) router.replace(chain[0] as never)
     else router.push(chain[i] as never)
-    if (++i < chain.length) timer = setTimeout(next, GAP)
+    i++
+    timer = setTimeout(next, GAP)
   }
   timer = setTimeout(next, 0)
   return () => clearTimeout(timer)
 }
 
+// 사용자가 맨 위 화면(카드)을 처음 만질 때, 그 손길 안에서 아래 화면들의 기록을 다시 쌓는다(건너뛰지 않는 기록).
+function refillOnTouch(entries: Entry[]) {
+  const top = entries.at(-1)
+  if (!top || entries.length < 2) return () => {}
+  const events = ['touchend', 'pointerup', 'keydown', 'click'] as const
+  const stop = () => events.forEach((e) => window.removeEventListener(e, onTouch, true))
+  function onTouch() {
+    stop()
+    const now = history.state as { id?: unknown } | null
+    if (now?.id !== (top!.state as { id?: unknown } | null)?.id) return // 이미 다른 화면으로 갔다
+    history.replaceState(entries[0].state, '', entries[0].url)
+    for (const e of entries.slice(1)) history.pushState(e.state, '', e.url)
+    forgetBack()
+    diag('손길 안에서 기록 다시 쌓음', { historyLength: history.length })
+  }
+  events.forEach((e) => window.addEventListener(e, onTouch, true))
+  return stop
+}
+
 // 맨 바깥 레이아웃에서 한 번 부른다. 라우터가 처음 화면을 그린 뒤에 첫 화면으로 바꾸고 차례로 연다.
-// 한꺼번에 열면 기록에 하나로 합쳐질 수 있어 조금씩 띄운다.
 export function useParentScreens() {
   useEffect(() => {
     const chain = pending
@@ -88,8 +114,14 @@ export function useParentScreens() {
       window.addEventListener('pageshow', restored)
       return () => window.removeEventListener('pageshow', restored)
     }
-    if (chain[0] !== '/') rememberBack(chain[0])
-    return openInOrder(chain, true)
+    const board = chain.at(-2)
+    if (chain.length > 2 && board) rememberBack(board)
+    let stopTouch = () => {}
+    // 만지기 전에 뒤로가기로 이 문서의 첫 화면에 닿아도 기억한 보드로 바꾼다
+    const onPop = () => setTimeout(backToRemembered, 0)
+    window.addEventListener('popstate', onPop)
+    const stopOpen = openInOrder(chain, true, (entries) => { stopTouch = refillOnTouch(entries) })
+    return () => { stopOpen(); stopTouch(); window.removeEventListener('popstate', onPop) }
   }, [])
   // 앱이 떠 있을 때 알림을 누르면 서비스 워커가 알려 준다. 지금 화면 위에 그 세션 보드와 카드를 연다
   // (뒤로 가면 보드, 한 번 더 가면 보던 화면). 이미 그 보드를 보고 있으면 카드만 연다.
