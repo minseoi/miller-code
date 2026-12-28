@@ -96,7 +96,7 @@ function SavedAccounts({ host }: { host: string }) {
   }
   const label = (a: SavedClaudeAccount) => a.email ?? a.name ?? a.id
   return (
-    <ListSection title="저장한 계정" footer={error || SWITCH_NOTE}>
+    <ListSection title="바꿔 쓸 계정" footer={error || SWITCH_NOTE}>
       {data.accounts.map((a) => (
         <ListRow
           key={a.id}
@@ -108,7 +108,7 @@ function SavedAccounts({ host }: { host: string }) {
           onLongPress={a.current ? undefined : () => setMenu({ title: `${label(a)}을(를) 목록에서 지울까요?`, items: [{ label: '지우기', danger: true, onPress: () => run('remove', a.id) }] })}
         />
       ))}
-      {!data.accounts.length && <ListRow title="아직 저장한 계정이 없습니다" dim chevron={false} />}
+      {!data.accounts.length && <ListRow title="아직 넣은 계정이 없습니다. 계정 추가로 넣으세요" dim chevron={false} />}
       {data.loggedIn && !data.currentSaved && <ListRow title={<Text style={{ color: color.accentText }}>{busy ? '저장하는 중…' : '지금 계정 저장'}</Text>} chevron={false} onPress={busy ? undefined : () => run('save')} />}
       <ListRow title={<Text style={{ color: color.accentText }}>{busy && !prompt ? '여는 중…' : '계정 추가'}</Text>} chevron={false} onPress={busy ? undefined : addAccount} />
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />

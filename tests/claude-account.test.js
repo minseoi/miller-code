@@ -44,7 +44,7 @@ test('계정을 저장해 두고 바꾸면 로그인 파일과 계정 정보가 
 
     accounts.remove('a')
     assert.deepStrictEqual(accounts.list().accounts.map((a) => a.email), ['b@example.com'])
-    assert.throws(() => accounts.use('a'), /저장한 계정이 없습니다/)
+    assert.throws(() => accounts.use('a'), /목록에 없는 계정입니다/)
   } finally {
     process.env.HOME = oldHome
     if (oldDir !== undefined) process.env.CLAUDE_CONFIG_DIR = oldDir

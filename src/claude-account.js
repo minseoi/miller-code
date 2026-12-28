@@ -118,7 +118,7 @@ function claudeAccounts(dataDir) {
     const creds = readJson(path.join(login.dir, '.credentials.json'))
     const account = readJson(path.join(login.dir, '.claude.json'))?.oauthAccount
     const id = idOf(account)
-    if (!creds?.claudeAiOauth?.accessToken || !id) throw new Error(process.platform === 'darwin' ? '맥에서는 아직 여기서 계정을 추가할 수 없습니다. Claude에서 /login 한 뒤 지금 계정 저장을 눌러 주세요.' : '로그인 정보를 찾지 못했습니다')
+    if (!creds?.claudeAiOauth?.accessToken || !id) throw new Error(process.platform === 'darwin' ? '맥에서는 아직 여기서 계정을 추가할 수 없습니다. Claude에서 /login 한 뒤 "지금 계정도 목록에 넣기"를 눌러 주세요.' : '로그인 정보를 찾지 못했습니다')
     writeSecret(fileOf(id), JSON.stringify({ id, account, credentials: creds, savedAt: Date.now() }))
   }
   const drop = (id) => {
@@ -178,7 +178,7 @@ function claudeAccounts(dataDir) {
     save() { store(); return list() },
     use(id) {
       const target = saved().find((p) => p.id === id)
-      if (!target) throw new Error('저장한 계정이 없습니다')
+      if (!target) throw new Error('목록에 없는 계정입니다')
       const now = current()
       if (now.id === id) return list()
       if (now.id && now.credentials) store() // 지금 계정의 최신 토큰을 먼저 남긴다

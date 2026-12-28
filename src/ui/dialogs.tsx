@@ -319,7 +319,7 @@ function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: 
   if (!list) return error ? <p className="muted">{error}</p> : null
   return (
     <div className="claude-accounts">
-      <h3>저장한 계정</h3>
+      <h3>바꿔 쓸 계정</h3>
       <ul>
         {list.accounts.map((a) => (
           <li key={a.id}>
@@ -332,7 +332,7 @@ function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: 
                 </>}
           </li>
         ))}
-        {!list.accounts.length && <li className="muted">아직 저장한 계정이 없습니다</li>}
+        {!list.accounts.length && <li className="muted">아직 넣은 계정이 없습니다. 계정 추가로 넣으세요</li>}
       </ul>
       {login ? (
         <div className="claude-login">
@@ -346,7 +346,7 @@ function AccountSwitcher({ visible, onChanged }: { visible: boolean; onChanged: 
       ) : (
         <div className="claude-accounts-actions">
           <button type="button" disabled={!!busy} onClick={startLogin}>{busy === 'login' ? '여는 중…' : '계정 추가'}</button>
-          {list.loggedIn && !list.currentSaved && <button type="button" disabled={!!busy} onClick={() => run('save')}>지금 계정 저장</button>}
+          {list.loggedIn && !list.currentSaved && <button type="button" disabled={!!busy} onClick={() => run('save')}>지금 계정도 목록에 넣기</button>}
         </div>
       )}
       <small className="muted">{SWITCH_NOTE}</small>
