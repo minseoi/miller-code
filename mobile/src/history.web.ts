@@ -37,6 +37,20 @@ let pending: string[] | null = typeof window !== 'undefined' && fresh()
     })()
   : null
 
+// 화면들을 차례로 연다. 한꺼번에 열면 기록에 하나로 합쳐질 수 있어 넉넉히 띄운다. replaceFirst: 첫 화면은 지금 기록을 바꿔 연다.
+const GAP = 150
+function openInOrder(chain: string[], replaceFirst: boolean) {
+  let i = 0
+  let timer: ReturnType<typeof setTimeout>
+  const next = () => {
+    if (i === 0 && replaceFirst) router.replace(chain[0] as never)
+    else router.push(chain[i] as never)
+    if (++i < chain.length) timer = setTimeout(next, GAP)
+  }
+  timer = setTimeout(next, 0)
+  return () => clearTimeout(timer)
+}
+
 // 맨 바깥 레이아웃에서 한 번 부른다. 라우터가 처음 화면을 그린 뒤에 첫 화면으로 바꾸고 차례로 연다.
 // 한꺼번에 열면 기록에 하나로 합쳐질 수 있어 조금씩 띄운다.
 export function useParentScreens() {
@@ -45,24 +59,23 @@ export function useParentScreens() {
     pending = null
     diag('위 단계 쌓기', { chain })
     if (!chain) return
-    let i = 0
-    let timer: ReturnType<typeof setTimeout>
-    const next = () => {
-      if (i === 0) router.replace(chain[0] as never)
-      else router.push(chain[i] as never)
-      if (++i < chain.length) timer = setTimeout(next, 60)
-    }
-    timer = setTimeout(next, 0)
-    return () => clearTimeout(timer)
+    return openInOrder(chain, true)
   }, [])
-  // 앱이 떠 있을 때 알림을 누르면 서비스 워커가 알려 준다. 지금 화면 위에 카드를 연다(뒤로 가면 보던 화면으로).
+  // 앱이 떠 있을 때 알림을 누르면 서비스 워커가 알려 준다. 지금 화면 위에 그 세션 보드와 카드를 연다
+  // (뒤로 가면 보드, 한 번 더 가면 보던 화면). 이미 그 보드를 보고 있으면 카드만 연다.
   useEffect(() => {
     const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
     if (!sw) return
     const onMessage = (e: MessageEvent) => {
       if (e.data?.type !== 'miller-open' || typeof e.data.path !== 'string') return
-      diag('알림 메시지 받음', { path: e.data.path, historyLength: history.length })
-      router.push(e.data.path as never)
+      const path: string = e.data.path
+      const [pathname, search = ''] = path.split('?')
+      const board = parentsOf(base + pathname, '?' + search).at(-1)
+      const here = location.pathname.slice(base.length) // 보드 주소에는 제목 같은 덧붙은 값이 있어 경로(세션)만 견준다
+      const onBoard = board?.split('?')[0] === here
+      const chain = board && board !== '/' && !onBoard && pathname.split('/').filter(Boolean).length === 2 ? [board, path] : [path]
+      diag('알림 메시지 받음', { path, here, chain, historyLength: history.length })
+      openInOrder(chain, false)
     }
     sw.addEventListener('message', onMessage)
     return () => sw.removeEventListener('message', onMessage)
