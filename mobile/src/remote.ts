@@ -129,6 +129,7 @@ class Connection {
   private retry = 0
   private attempt = 0
   private retryTimer: ReturnType<typeof setTimeout> | undefined
+  heard = 0 // 마지막으로 호스트에게서 무언가 받은 때
   private closed = false
   private started = false
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>()
@@ -205,6 +206,7 @@ class Connection {
       this.name = hello.name
       this.via = via
       this.connected = true
+      this.heard = Date.now()
       this.retry = 0
       this.error = ''
       this.notify()
@@ -216,6 +218,7 @@ class Connection {
   }
 
   private receive(text: string) {
+    this.heard = Date.now()
     let message
     try { message = JSON.parse(text) } catch { return }
     if (message.event === 'changed' || message.event === 'notice') return this.notify()
@@ -287,6 +290,11 @@ export function connection(host: string) {
 AppState.addEventListener('change', (state) => {
   if (state === 'active') for (const conn of connections.values()) conn.wake()
 })
+// 앱을 켜 둔 채로도 연결이 소리 없이 죽을 수 있다(와이파이↔LTE 전환, 릴레이 끊김). 그러면 요청이 답 없이 걸려
+// 화면이 옛 값에 멈춘 채 '연결됨'으로 보인다. 20초 넘게 아무것도 못 받았으면 ping으로 확인하고, 답이 없으면 다시 붙는다.
+setInterval(() => {
+  for (const conn of connections.values()) if (conn.connected && Date.now() - conn.heard > 20000) conn.wake()
+}, 10000)
 
 export const call = <T>(host: string, method: string, ...params: unknown[]) => connection(host).call<T>(method, ...params)
 
