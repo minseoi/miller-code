@@ -116,7 +116,8 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       return { accounts: demoAccounts, currentSaved: true, loggedIn: true }
     },
     'claude:account': () => ({ account: { email: 'demo@example.com', name: '데모', organization: null, plan: 'Max 5x' }, usage: { session: { used: 34, resetsAt: new Date(Date.now() + 2.2 * 3600e3).toISOString() }, week: { used: 86, resetsAt: new Date(Date.now() + 3 * 86400e3).toISOString() }, weekOpus: null, weekSonnet: null }, error: '' }),
-    'sessions:close': (_space: string, id: string) => { state.sessions = state.sessions.filter((s) => s.id !== id) },
+    // 실제 호스트처럼 터미널이 끝날 때까지 잠깐 걸린다
+    'sessions:close': async (_space: string, id: string) => { await new Promise((r) => setTimeout(r, 1500)); state.sessions = state.sessions.filter((s) => s.id !== id) },
     'sessions:new': (_space: string, epic: string | null) => {
       const terminal = state.nextTerminal++
       state.sessions.push({ id: `demo-new-${terminal}`, title: '새 세션', updatedAt: Date.now(), epic: epic ?? null, cards: [], terminal })
@@ -177,12 +178,12 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
     'terminal:write': (terminal: number, data: string) => { push({ event: 'output', terminal, data: data === '\r' ? '\r\n> ' : data }) },
   }
 
-  function receive(text: string) {
+  async function receive(text: string) {
     const { id, method, params } = JSON.parse(text)
     const handler = handlers[method]
     try {
       if (!handler) throw new Error(`데모에서는 아직 안 되는 요청입니다: ${method}`)
-      const result = handler(...(params ?? []))
+      const result = await handler(...(params ?? [])) // 시간이 걸리는 요청(닫기 등)도 흉내 낸다
       push({ id, result: result ?? null })
       if (!['hello', 'ping', 'spaces', 'sessions:list', 'board:load', 'files:list', 'files:read', 'git', 'terminal:subscribe', 'claude:account', 'claude:accounts'].includes(method)) changed()
     } catch (err) {

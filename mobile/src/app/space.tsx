@@ -1,7 +1,7 @@
 // 한 작업 공간: 세션, 파일, 변경, 그래프를 아래 탭 막대로 오간다.
 // 세션은 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
 import { Stack, router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Files } from '../components/files'
 import { Changes, Graph } from '../components/git'
@@ -63,15 +63,21 @@ function Sessions({ host, space }: { host: string; space: string }) {
   const color = useColors()
   const connected = useConnected(host)
   const { data, error, reload } = useRemote<State>(host, 'sessions:list', space)
+  const latest = useRef(data)
+  useEffect(() => { latest.current = data }, [data])
   const [showClosed, setShowClosed] = useState(false)
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null)
   const [prompt, setPrompt] = useState<PromptRequest | null>(null)
   const [failure, setFailure] = useState('')
+  // 닫기를 누른 세션은 호스트가 터미널을 끝낼 때까지(길면 몇 초) 기다리지 않고 바로 목록에서 뺀다. 실패하면 되돌린다.
+  // 닫기가 끝난 뒤에는 그때 들고 있던 목록(after)이 새로 바뀔 때까지만 숨긴다. 그다음은 호스트 목록을 그대로 따른다.
+  const [closing, setClosing] = useState<{ id: string; after?: State | null }[]>([])
+  const hidden = (id: string) => closing.some((c) => c.id === id && (c.after === undefined || c.after === data))
 
   const allEpics = data?.epics ?? []
   const epics = allEpics.filter((e) => showClosed || !e.closed)
   const known = new Set(allEpics.map((e) => e.id))
-  const sessions = data?.sessions ?? []
+  const sessions = (data?.sessions ?? []).filter((s) => !hidden(s.id))
   const sections = [...epics, { id: '', title: '에픽 없음' } as Epic]
     .map((epic) => ({ epic, data: sessions.filter((s) => (s.epic && known.has(s.epic) ? s.epic : '') === epic.id) }))
 
@@ -82,6 +88,18 @@ function Sessions({ host, space }: { host: string; space: string }) {
       await call(host, method, ...params)
     } catch (err) {
       setFailure((err as Error).message)
+    }
+    reload()
+  }
+  const closeSession = async (id: string) => {
+    setFailure('')
+    setClosing((list) => [...list.filter((c) => c.id !== id), { id }])
+    try {
+      await call(host, 'sessions:close', space, id)
+      setClosing((list) => list.map((c) => (c.id === id ? { id, after: latest.current } : c)))
+    } catch (err) {
+      setFailure((err as Error).message)
+      setClosing((list) => list.filter((c) => c.id !== id))
     }
     reload()
   }
@@ -120,7 +138,7 @@ function Sessions({ host, space }: { host: string; space: string }) {
           onPress: () => run('epics:assign', space, session.id, epic.id || null),
         })),
       }) },
-      { label: '닫기', danger: true, onPress: () => confirm(`‘${session.title}’ 탭을 닫을까요? 실행 중인 작업이 종료됩니다.`, '닫기', () => run('sessions:close', space, session.id)) },
+      { label: '닫기', danger: true, onPress: () => confirm(`‘${session.title}’ 탭을 닫을까요? 실행 중인 작업이 종료됩니다.`, '닫기', () => closeSession(session.id)) },
     ],
   })
 
