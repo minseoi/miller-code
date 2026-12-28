@@ -294,7 +294,7 @@ export function connection(host: string) {
 }
 
 AppState.addEventListener('change', (state) => {
-  if (state === 'active') for (const conn of connections.values()) conn.wake()
+  if (state === 'active') for (const conn of connections.values()) conn.refresh() // 내려가 있던 동안 바뀐 것을 다시 읽는다
 })
 // 앱을 켜 둔 채로도 연결이 소리 없이 죽을 수 있다(와이파이↔LTE 전환, 릴레이 끊김). 그러면 요청이 답 없이 걸려
 // 화면이 옛 값에 멈춘 채 '연결됨'으로 보인다. 20초 넘게 아무것도 못 받았으면 ping으로 확인하고, 답이 없으면 다시 붙는다.
@@ -346,11 +346,11 @@ export function useRemote<T>(host: string, method: string, ...params: unknown[])
     if (!connection(host).connected) return
     call<T>(host, method, ...params).then((value) => { remembered.set(key, value); setData(value); setError('') }, (err: Error) => { if (connection(host).connected) setError(err.message) }) // 끊겨서 실패한 것은 연결 상태로 보인다
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 주기적으로 묻지 않는다. 다시 읽는 때: 화면에 들어올 때, 호스트가 바뀌었다고 알릴 때(카드·요청·터미널),
+  // 다시 연결됐을 때, 앱으로 돌아왔을 때, 당겨서 새로고침할 때.
   useEffect(() => {
     load()
-    const off = subscribe(host, load)
-    const timer = setInterval(load, 5000)
-    return () => { off(); clearInterval(timer) }
+    return subscribe(host, load)
   }, [load, host])
   return { data, error, reload: load }
 }

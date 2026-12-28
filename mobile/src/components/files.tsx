@@ -2,7 +2,8 @@
 import { Link } from 'expo-router'
 import { useState } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
-import { type Entry, call, useRemote } from '../remote'
+import { type Entry, call, refreshHosts, useRemote } from '../remote'
+import { usePullRefresh } from './pull-refresh'
 import { Loading } from './loading'
 import { type Colors, useStyles } from '../theme'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from './sheet'
@@ -13,6 +14,7 @@ export function Files({ host, space }: { host: string; space: string }) {
   const styles = useStyles(makeStyles)
   const [dir, setDir] = useState('')
   const { data, error, reload } = useRemote<Record<string, Entry[]>>(host, 'files:list', space, [dir])
+  const { attach: pullAttach, indicator: pullIndicator, refreshControl: pullControl } = usePullRefresh(() => refreshHosts([host]))
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null)
   const [prompt, setPrompt] = useState<PromptRequest | null>(null)
   const [failure, setFailure] = useState('')
@@ -43,47 +45,52 @@ export function Files({ host, space }: { host: string; space: string }) {
   if (!data) return <Loading host={host} label="파일 불러오는 중" error={error} />
   return (
     <>
-      <FlatList
-        data={entries ?? []}
-        keyExtractor={(e) => e.name}
-        contentContainerStyle={styles.list}
-        ListHeaderComponent={
-          <View style={{ gap: 8, paddingBottom: 8 }}>
-            <View style={styles.actions}>
-              <Pressable style={styles.action} onPress={() => ask('새 파일 이름', '', '만들기', (name) => request('files:create', dir, name, false))}><Text style={styles.actionText}>＋ 파일</Text></Pressable>
-              <Pressable style={styles.action} onPress={() => ask('새 폴더 이름', '', '만들기', (name) => request('files:create', dir, name, true))}><Text style={styles.actionText}>＋ 폴더</Text></Pressable>
-            </View>
-            <View style={styles.crumbs}>
-              <Pressable onPress={() => setDir('')}><Text style={[styles.crumb, !dir && styles.here]}>작업 공간</Text></Pressable>
-              {parts.map((part, i) => (
-                <Pressable key={i} onPress={() => setDir(parts.slice(0, i + 1).join('/'))}>
-                  <Text style={[styles.crumb, i === parts.length - 1 && styles.here]}>/ {part}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {!!failure && <Text style={styles.error}>{failure}</Text>}
-          </View>
-        }
-        ListEmptyComponent={entries ? <Text style={styles.muted}>비어 있습니다</Text> : <Loading host={host} label="폴더 여는 중" error={error} inline />}
-        renderItem={({ item }) => (
-          <View style={styles.row}>
-            {item.dir
-              ? (
-                  <Pressable style={styles.body} onPress={() => setDir(join(item.name))} onLongPress={() => entryMenu(item)}>
-                    <Text style={styles.icon}>▸</Text><Text style={styles.name} numberOfLines={1}>{item.name}</Text>
+      <View style={{ flex: 1 }}>
+        {pullIndicator}
+        <FlatList
+          ref={pullAttach}
+          refreshControl={pullControl}
+          data={entries ?? []}
+          keyExtractor={(e) => e.name}
+          contentContainerStyle={styles.list}
+          ListHeaderComponent={
+            <View style={{ gap: 8, paddingBottom: 8 }}>
+              <View style={styles.actions}>
+                <Pressable style={styles.action} onPress={() => ask('새 파일 이름', '', '만들기', (name) => request('files:create', dir, name, false))}><Text style={styles.actionText}>＋ 파일</Text></Pressable>
+                <Pressable style={styles.action} onPress={() => ask('새 폴더 이름', '', '만들기', (name) => request('files:create', dir, name, true))}><Text style={styles.actionText}>＋ 폴더</Text></Pressable>
+              </View>
+              <View style={styles.crumbs}>
+                <Pressable onPress={() => setDir('')}><Text style={[styles.crumb, !dir && styles.here]}>작업 공간</Text></Pressable>
+                {parts.map((part, i) => (
+                  <Pressable key={i} onPress={() => setDir(parts.slice(0, i + 1).join('/'))}>
+                    <Text style={[styles.crumb, i === parts.length - 1 && styles.here]}>/ {part}</Text>
                   </Pressable>
-                )
-              : (
-                  <Link href={{ pathname: '/file', params: { host, space, path: join(item.name) } }} asChild>
-                    <Pressable style={styles.body} onLongPress={() => entryMenu(item)}>
-                      <Text style={styles.icon}> </Text><Text style={styles.name} numberOfLines={1}>{item.name}</Text>
+                ))}
+              </View>
+              {!!failure && <Text style={styles.error}>{failure}</Text>}
+            </View>
+          }
+          ListEmptyComponent={entries ? <Text style={styles.muted}>비어 있습니다</Text> : <Loading host={host} label="폴더 여는 중" error={error} inline />}
+          renderItem={({ item }) => (
+            <View style={styles.row}>
+              {item.dir
+                ? (
+                    <Pressable style={styles.body} onPress={() => setDir(join(item.name))} onLongPress={() => entryMenu(item)}>
+                      <Text style={styles.icon}>▸</Text><Text style={styles.name} numberOfLines={1}>{item.name}</Text>
                     </Pressable>
-                  </Link>
-                )}
-            <Pressable style={styles.more} onPress={() => entryMenu(item)} hitSlop={6} accessibilityLabel="파일 메뉴"><Text style={styles.moreText}>⋯</Text></Pressable>
-          </View>
-        )}
-      />
+                  )
+                : (
+                    <Link href={{ pathname: '/file', params: { host, space, path: join(item.name) } }} asChild>
+                      <Pressable style={styles.body} onLongPress={() => entryMenu(item)}>
+                        <Text style={styles.icon}> </Text><Text style={styles.name} numberOfLines={1}>{item.name}</Text>
+                      </Pressable>
+                    </Link>
+                  )}
+              <Pressable style={styles.more} onPress={() => entryMenu(item)} hitSlop={6} accessibilityLabel="파일 메뉴"><Text style={styles.moreText}>⋯</Text></Pressable>
+            </View>
+          )}
+        />
+      </View>
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
       <Prompt request={prompt} onClose={() => setPrompt(null)} />
     </>

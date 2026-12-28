@@ -77,7 +77,11 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     broadcast('changed') // 터미널 목록을 다시 읽게 한다
   })
   // 만든 기기는 돌려받은 번호로 탭을 연다. 나머지 기기에 알린다.
-  core.events.on('terminal:created', (id, meta, creator) => { if (core.isShared(meta.space)) push((c) => c.id !== creator, { event: 'created', terminal: id, meta }) })
+  core.events.on('terminal:created', (id, meta, creator) => {
+    if (!core.isShared(meta.space)) return
+    push((c) => c.id !== creator, { event: 'created', terminal: id, meta })
+    broadcast('changed') // 세션 목록에 새 세션이 생긴다
+  })
   core.events.on('boards:changed', () => broadcast('changed'))
   // 공유한 작업 공간의 카드가 완료·결정 필요로 바뀌면 휴대폰에 푸시하고, 붙은 컴퓨터에는 알림을 띄우게 한다.
   const webPush = createPush(core.dataDir, { log })

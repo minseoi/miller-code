@@ -3,7 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState } from 'react'
 import { FlatList, Pressable, SectionList, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 import { COMMITS_STEP, stagePaths } from '../../../shared/git'
-import { type ChangedFile, type Commit, type GitFile, type GitState, call, useRemote } from '../remote'
+import { type ChangedFile, type Commit, type GitFile, type GitState, call, refreshHosts, useRemote } from '../remote'
+import { usePullRefresh } from './pull-refresh'
 import { Loading } from './loading'
 import { type Colors, useStyles } from '../theme'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from './sheet'
@@ -58,6 +59,7 @@ export function Changes({ host, space }: { host: string; space: string }) {
   const [message, setMessage] = useState('')
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null)
   const [prompt, setPrompt] = useState<PromptRequest | null>(null)
+  const { attach: pullAttach, indicator: pullIndicator, refreshControl: pullControl } = usePullRefresh(() => refreshHosts([host]))
   if (loaded && state === null) return <Text style={styles.notice}>Git 저장소가 아닙니다</Text>
   if (!state) return <Loading host={host} label="변경 사항 불러오는 중" error={error} />
 
@@ -98,49 +100,54 @@ export function Changes({ host, space }: { host: string; space: string }) {
 
   return (
     <>
-      <SectionList
-        sections={sections}
-        keyExtractor={(f) => f.path}
-        contentContainerStyle={styles.list}
-        stickySectionHeadersEnabled={false}
-        ListHeaderComponent={
-          <View style={{ gap: 10 }}>
-            <View style={styles.branchRow}>
-              <Text style={styles.branch} numberOfLines={1}>{state.branch}</Text>
-              <Pressable style={styles.button} disabled={!!busy} onPress={() => run('sync')}>
-                <Text style={styles.buttonText}>{busy === 'sync' ? '동기화 중…' : `동기화${state.behind ? ` ↓${state.behind}` : ''}${state.ahead ? ` ↑${state.ahead}` : ''}`}</Text>
+      <View style={{ flex: 1 }}>
+        {pullIndicator}
+        <SectionList
+          ref={pullAttach}
+          refreshControl={pullControl}
+          sections={sections}
+          keyExtractor={(f) => f.path}
+          contentContainerStyle={styles.list}
+          stickySectionHeadersEnabled={false}
+          ListHeaderComponent={
+            <View style={{ gap: 10 }}>
+              <View style={styles.branchRow}>
+                <Text style={styles.branch} numberOfLines={1}>{state.branch}</Text>
+                <Pressable style={styles.button} disabled={!!busy} onPress={() => run('sync')}>
+                  <Text style={styles.buttonText}>{busy === 'sync' ? '동기화 중…' : `동기화${state.behind ? ` ↓${state.behind}` : ''}${state.ahead ? ` ↑${state.ahead}` : ''}`}</Text>
+                </Pressable>
+                <Pressable style={styles.button} disabled={!!busy} onPress={() => setMenu(moreMenu())}><Text style={styles.buttonText}>⋯</Text></Pressable>
+              </View>
+              <TextInput style={styles.input} value={message} onChangeText={setMessage} placeholder="커밋 메시지" placeholderTextColor={color.muted} multiline />
+              <Pressable style={[styles.primary, (!message.trim() || !count || !!busy) && { opacity: 0.4 }]} disabled={!message.trim() || !count || !!busy} onPress={commit}>
+                <Text style={styles.primaryText}>{busy === 'commit' ? '커밋하는 중…' : `커밋 ${count}`}</Text>
               </Pressable>
-              <Pressable style={styles.button} disabled={!!busy} onPress={() => setMenu(moreMenu())}><Text style={styles.buttonText}>⋯</Text></Pressable>
+              {!!error && <Text style={styles.error}>{error}</Text>}
             </View>
-            <TextInput style={styles.input} value={message} onChangeText={setMessage} placeholder="커밋 메시지" placeholderTextColor={color.muted} multiline />
-            <Pressable style={[styles.primary, (!message.trim() || !count || !!busy) && { opacity: 0.4 }]} disabled={!message.trim() || !count || !!busy} onPress={commit}>
-              <Text style={styles.primaryText}>{busy === 'commit' ? '커밋하는 중…' : `커밋 ${count}`}</Text>
-            </Pressable>
-            {!!error && <Text style={styles.error}>{error}</Text>}
-          </View>
-        }
-        renderSectionHeader={({ section }) => (
-          <View style={styles.headingRow}>
-            <Text style={styles.heading}>{section.title} <Text style={styles.count}>{section.data.length}</Text></Text>
-            {section.data.length > 0 && (
-              <Pressable disabled={!!busy} onPress={() => run(section.staged ? 'unstage' : 'stage', section.staged ? stagePaths(section.data) : section.data.map((f) => f.path))}>
-                <Text style={styles.link}>{section.staged ? '모두 빼기' : '모두 넣기'}</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-        renderSectionFooter={({ section }) => (section.data.length ? null : <Text style={styles.small}>변경 없음</Text>)}
-        renderItem={({ item, section }) => (
-          <FileRow
-            file={item}
-            state={section.staged ? item.index : item.work}
-            action={section.staged ? '빼기' : '넣기'}
-            disabled={!!busy}
-            onPress={() => run(section.staged ? 'unstage' : 'stage', section.staged ? stagePaths([item as GitFile]) : [item.path])}
-            onLongPress={section.staged ? undefined : () => discard([item.path], fileName(item.path))}
-          />
-        )}
-      />
+          }
+          renderSectionHeader={({ section }) => (
+            <View style={styles.headingRow}>
+              <Text style={styles.heading}>{section.title} <Text style={styles.count}>{section.data.length}</Text></Text>
+              {section.data.length > 0 && (
+                <Pressable disabled={!!busy} onPress={() => run(section.staged ? 'unstage' : 'stage', section.staged ? stagePaths(section.data) : section.data.map((f) => f.path))}>
+                  <Text style={styles.link}>{section.staged ? '모두 빼기' : '모두 넣기'}</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+          renderSectionFooter={({ section }) => (section.data.length ? null : <Text style={styles.small}>변경 없음</Text>)}
+          renderItem={({ item, section }) => (
+            <FileRow
+              file={item}
+              state={section.staged ? item.index : item.work}
+              action={section.staged ? '빼기' : '넣기'}
+              disabled={!!busy}
+              onPress={() => run(section.staged ? 'unstage' : 'stage', section.staged ? stagePaths([item as GitFile]) : [item.path])}
+              onLongPress={section.staged ? undefined : () => discard([item.path], fileName(item.path))}
+            />
+          )}
+        />
+      </View>
       <Menu title={menu?.title} items={menu?.items ?? null} onClose={() => setMenu(null)} />
       <Prompt request={prompt} onClose={() => setPrompt(null)} />
     </>
@@ -169,27 +176,33 @@ export function Graph({ host, space }: { host: string; space: string }) {
   const [all, setAll] = useGraphAll()
   const { state, loaded, error } = useGit(host, space, limit, all)
   const [open, setOpen] = useState<string | null>(null)
+  const { attach: pullAttach, indicator: pullIndicator, refreshControl: pullControl } = usePullRefresh(() => refreshHosts([host]))
   if (loaded && state === null) return <Text style={styles.notice}>Git 저장소가 아닙니다</Text>
   if (!state) return <Loading host={host} label="커밋 기록 불러오는 중" error={error} />
 
   // ponytail: 가지 선은 그리지 않고 커밋을 시간순으로만 늘어놓는다. 휴대폰에서 가지를 봐야 하면 데스크톱의 레인 그리기를 옮길 것.
   return (
-    <FlatList
-      data={state.commits}
-      keyExtractor={(c) => c.hash}
-      contentContainerStyle={styles.list}
-      ListHeaderComponent={(
-        <View style={styles.row}>
-          <Text style={[styles.small, { flex: 1 }]}>모든 브랜치</Text>
-          <Switch value={all} onValueChange={setAll} />
-        </View>
-      )}
-      ListEmptyComponent={<Text style={styles.notice}>커밋이 없습니다</Text>}
-      ListFooterComponent={state.more ? (
-        <Pressable style={styles.button} onPress={() => setLimit(limit + COMMITS_STEP)}><Text style={[styles.buttonText, { textAlign: 'center' }]}>더 보기</Text></Pressable>
-      ) : undefined}
-      renderItem={({ item }) => <CommitRow host={host} space={space} commit={item} open={open === item.hash} onPress={() => setOpen(open === item.hash ? null : item.hash)} />}
-    />
+    <View style={{ flex: 1 }}>
+      {pullIndicator}
+      <FlatList
+        ref={pullAttach}
+        refreshControl={pullControl}
+        data={state.commits}
+        keyExtractor={(c) => c.hash}
+        contentContainerStyle={styles.list}
+        ListHeaderComponent={(
+          <View style={styles.row}>
+            <Text style={[styles.small, { flex: 1 }]}>모든 브랜치</Text>
+            <Switch value={all} onValueChange={setAll} />
+          </View>
+        )}
+        ListEmptyComponent={<Text style={styles.notice}>커밋이 없습니다</Text>}
+        ListFooterComponent={state.more ? (
+          <Pressable style={styles.button} onPress={() => setLimit(limit + COMMITS_STEP)}><Text style={[styles.buttonText, { textAlign: 'center' }]}>더 보기</Text></Pressable>
+        ) : undefined}
+        renderItem={({ item }) => <CommitRow host={host} space={space} commit={item} open={open === item.hash} onPress={() => setOpen(open === item.hash ? null : item.hash)} />}
+      />
+    </View>
   )
 }
 
