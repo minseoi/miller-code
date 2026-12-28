@@ -169,8 +169,12 @@ test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => 
     pre({ id: 'c91', status: 'needs_decision', question: '어느 쪽?', context: '맥락' })
     pre({ id: 'c90', status: 'done', result: '가 결과' })
     changeCards(dir, 's1', (cards) => { Object.assign(cards.find((c) => c.id === 'c90'), { status: 'done', result: '가 결과' }); Object.assign(cards.find((c) => c.id === 'c91'), { status: 'needs_decision', question: '어느 쪽?' }) })
-    stop('#90은 끝났고, #91은 정해 주셔야 합니다. 아주 긴 두 카드 이야기')
-    assert.equal(readCards(dir, 's1').find((c) => c.id === 'c90').result, '가 결과')
+    // 끝낸 카드 결과가 짧으면 한 번 돌려보내 그 카드 결과만 온전히 다시 적게 한다
+    assert.match(stop('#90은 끝났고, #91은 정해 주셔야 합니다. 아주 긴 두 카드 이야기'), /c90[\s\S]*full result for that card alone/)
+    const full = '가 결과를 온전히 적은 글 '.repeat(20)
+    changeCards(dir, 's1', (cards) => { cards.find((c) => c.id === 'c90').result = full })
+    assert.equal(stop('다시 적었습니다', { stop_hook_active: true }), '')
+    assert.equal(readCards(dir, 's1').find((c) => c.id === 'c90').result, full)
     assert.ok(readCards(dir, 's1').every((c) => !('touched' in c)))
     changeCards(dir, 's1', (cards) => { cards.splice(n) })
   }
