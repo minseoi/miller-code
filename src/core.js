@@ -140,7 +140,9 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   // ── 터미널 호스트 ──
   // 터미널을 이 프로세스 밖의 호스트가 들고 있어, 다시 켜도 안에서 돌던 Claude가 이어서 돈다.
   let host = null // 호스트 연결(Promise)
-  const hostSocket = path.join(os.tmpdir(), `miller-code-${require('node:crypto').createHash('sha256').update(dataDir).digest('hex').slice(0, 12)}.sock`)
+  // 윈도우는 유닉스 소켓 파일을 임시 폴더에 만들 수 없다(권한 오류). 이름 있는 파이프를 쓴다.
+  const hostId = `miller-code-${require('node:crypto').createHash('sha256').update(dataDir).digest('hex').slice(0, 12)}`
+  const hostSocket = process.platform === 'win32' ? `\\\\.\\pipe\\${hostId}` : path.join(os.tmpdir(), `${hostId}.sock`)
 
   function terminalExited(id) {
     terminals.delete(id)

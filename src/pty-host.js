@@ -7,6 +7,8 @@ const net = require('node:net')
 const pty = require('node-pty')
 
 const socketPath = process.argv[2]
+const pipe = socketPath.startsWith('\\\\')
+const removeSocket = () => { if (!pipe) fs.rmSync(socketPath, { force: true }) }
 const BUFFER = 1024 * 1024 // 다시 붙을 때 화면을 되살릴 최근 출력
 const terminals = new Map() // id -> { pty, buffer, meta }
 const clients = new Set()
@@ -19,7 +21,7 @@ const sendAll = (message) => {
 function quitIfIdle() {
   if (terminals.size || clients.size) return
   server.close()
-  fs.rmSync(socketPath, { force: true })
+  removeSocket()
   process.exit(0)
 }
 
@@ -81,6 +83,7 @@ const server = net.createServer((client) => {
   client.on('error', drop)
 })
 
-fs.rmSync(socketPath, { force: true }) // 앱이 연결에 실패해야 호스트를 띄우므로 남은 파일은 죽은 호스트의 것이다
-server.listen(socketPath, () => fs.chmodSync(socketPath, 0o600))
+removeSocket() // 앱이 연결에 실패해야 호스트를 띄우므로 남은 파일은 죽은 호스트의 것이다
+// 윈도우의 이름 있는 파이프(\\.\pipe\…)는 파일이 아니라 지우거나 권한을 바꿀 것이 없다. 파이프는 만든 사용자만 기본으로 쓸 수 있다.
+server.listen(socketPath, () => { if (!pipe) fs.chmodSync(socketPath, 0o600) })
 setTimeout(quitIfIdle, 10000) // 띄운 앱이 붙지 못하고 죽었으면 혼자 남지 않는다
