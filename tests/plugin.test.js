@@ -372,3 +372,17 @@ for (let i = 0; i < 40; i++) changeCards(process.argv[1], 'race', (cards) => { a
   assert.equal(new Set(cards.map((c) => c.id)).size, 120)
   assert.ok(!fs.existsSync(path.join(dir, 'race.json.lock')))
 })
+
+test('여러 프로세스가 에픽 배정을 동시에 바꿔도 한쪽이 사라지지 않는다', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miller-code-'))
+  t.after(() => fs.rmSync(dir, { recursive: true }))
+  const { spawn } = require('node:child_process')
+  const script = `const { changeEpics } = require(${JSON.stringify(path.join(__dirname, '../plugin/epics'))})
+for (let i = 0; i < 30; i++) changeEpics(process.argv[1], (data) => { data.sessions[process.argv[2] + i] = 'e1'; const t = Date.now(); while (Date.now() - t < 1); })`
+  await Promise.all(['a', 'b', 'c', 'd'].map((who) => new Promise((resolve, reject) => {
+    spawn(process.execPath, ['-e', script, dir, who], { stdio: 'inherit' }).on('exit', (code) => (code ? reject(new Error(`exit ${code}`)) : resolve()))
+  })))
+  const { readEpics } = require('../plugin/epics')
+  assert.equal(Object.keys(readEpics(dir).sessions).length, 120)
+  assert.ok(!fs.existsSync(path.join(dir, 'epics.json.lock')))
+})

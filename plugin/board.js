@@ -18,7 +18,7 @@ function readCards(dir, session) {
   }
 }
 
-// 화면(core), 훅, MCP 서버가 같은 파일을 읽고 바꿔 쓴다. 겹치면 한쪽이 쓴 것이 사라지므로 잠금 파일로 차례를 정한다.
+// 화면(core), 훅, MCP 서버가 같은 파일을 읽고 바꿔 쓴다(에픽 파일도 이 잠금을 쓴다). 겹치면 한쪽이 쓴 것이 사라지므로 잠금 파일로 차례를 정한다.
 // 잠금은 O_EXCL로 만든 '<파일>.lock'이다. 잡혀 있으면 잠깐씩 기다리고, STALE_LOCK보다 오래된 잠금은
 // 죽은 프로세스가 남긴 것으로 보고 치운다. 모두 동기라 훅처럼 짧게 도는 프로세스에서도 그대로 쓴다.
 const STALE_LOCK = 2000
@@ -69,4 +69,4 @@ function toTop(cards, card) {
 // MCP 서버는 세션 ID를 받지 못하므로, 훅이 이 터미널의 현재 세션을 적어 두고 서버가 읽는다.
 const terminalFile = (dir, terminal) => path.join(dir, `terminal-${terminal}`)
 
-module.exports = { STATUSES, readCards, changeCards, addCard, toTop, terminalFile }
+module.exports = { STATUSES, lock, readCards, changeCards, addCard, toTop, terminalFile }
