@@ -5,7 +5,8 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { type Entry, call, refreshHosts, useRemote } from '../remote'
 import { usePullRefresh } from './pull-refresh'
 import { Loading } from './loading'
-import { type Colors, useStyles } from '../theme'
+import { type Colors, useColors, useStyles } from '../theme'
+import { FileIcon, fileKind } from './file-icons'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from './sheet'
 
 type Result = { error?: string } | undefined | null
@@ -17,6 +18,7 @@ const opened = new Map<string, string[]>()
 export function Files({ host, space }: { host: string; space: string }) {
   const styles = useStyles(makeStyles)
   const router = useRouter()
+  const color = useColors()
   const remember = `${host}\n${space}`
   const [open, setOpen] = useState<string[]>(() => opened.get(remember) ?? [])
   const { data: fresh, error, reload } = useRemote<Record<string, Entry[]>>(host, 'files:list', space, ['', ...open])
@@ -103,12 +105,12 @@ export function Files({ host, space }: { host: string; space: string }) {
                   {entry.dir
                     ? (
                         <Pressable style={[styles.body, indent]} onPress={() => toggle(path)} onLongPress={() => entryMenu(entry, path)}>
-                          <Text style={styles.icon}>{open.includes(path) ? '▾' : '▸'}</Text><Text style={styles.name} numberOfLines={1}>{entry.name}</Text>
+                          <Text style={styles.icon}>{open.includes(path) ? '▾' : '▸'}</Text><FileIcon kind={fileKind(entry.name, true, open.includes(path))} color={color.muted} /><Text style={styles.name} numberOfLines={1}>{entry.name}</Text>
                         </Pressable>
                       )
                     : (
                         <Pressable style={[styles.body, indent]} onPress={() => router.push({ pathname: '/file', params: { host, space, path } })} onLongPress={() => entryMenu(entry, path)}>
-                          <Text style={styles.icon}> </Text><Text style={styles.name} numberOfLines={1}>{entry.name}</Text>
+                          <Text style={styles.icon}> </Text><FileIcon kind={fileKind(entry.name, false)} color={color.muted} /><Text style={styles.name} numberOfLines={1}>{entry.name}</Text>
                         </Pressable>
                       )}
                   <Pressable style={styles.more} onPress={() => entryMenu(entry, path)} hitSlop={6} accessibilityLabel="파일 메뉴"><Text style={styles.moreText}>⋯</Text></Pressable>
@@ -135,7 +137,7 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   first: { borderTopLeftRadius: 12, borderTopRightRadius: 12, paddingTop: 4 },
   last: { borderBottomLeftRadius: 12, borderBottomRightRadius: 12, paddingBottom: 4 },
   body: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 10 },
-  icon: { width: 12, fontSize: 13, color: color.muted },
+  icon: { width: 10, fontSize: 11, color: color.muted, marginRight: -2 },
   name: { flex: 1, fontSize: 15, color: color.text },
   more: { alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 12 },
   moreText: { fontSize: 16, color: color.muted },

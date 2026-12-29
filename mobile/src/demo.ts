@@ -44,7 +44,7 @@ function initial() {
 }
 
 const FILES: Record<string, { name: string; dir: boolean }[]> = {
-  '': [{ name: 'mobile', dir: true }, { name: 'src', dir: true }, { name: 'README.md', dir: false }, { name: 'package.json', dir: false }],
+  '': [{ name: 'mobile', dir: true }, { name: 'src', dir: true }, { name: '.gitignore', dir: false }, { name: 'README.md', dir: false }, { name: 'icon.png', dir: false }, { name: 'package.json', dir: false }, { name: 'release.zip', dir: false }],
   mobile: [{ name: 'src', dir: true }, { name: 'package.json', dir: false }],
   'mobile/src': [{ name: 'demo.ts', dir: false }, { name: 'remote.ts', dir: false }, { name: 'theme.ts', dir: false }],
   src: [{ name: 'main.js', dir: false }, { name: 'core.js', dir: false }],
