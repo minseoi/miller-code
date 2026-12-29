@@ -8,10 +8,14 @@
 // 가로로 돌렸다 세로로 돌아오면 iOS가 문서를 스크롤된 채로 두거나 env() 값을 늦게 고쳐서,
 // 상단바가 고정 막대 밑으로 밀려 안 보였다. 그래서 #root를 화면에 고정하고(문서가 스크롤돼도 따라가지 않게),
 // 화면 크기가 바뀔 때마다 스크롤을 맨 위로 되돌리고 안전 영역 스타일을 다시 붙여 env()를 새로 읽게 한다.
+// 웹이라 버튼·제목을 길게 누르면 글자가 선택되고 복사 메뉴가 떴다. 앱처럼 전체 선택을 막고,
+// 입력칸과 selectable을 준 Text(카드 본문, 파일, 기록 — react-native-web이 user-select:text를 붙인다)만 선택되게 둔다.
 import type { Colors } from './theme'
 
 const STYLE = `#root{position:fixed;top:0;right:0;bottom:0;left:0;height:auto;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);background:var(--miller-edge)}
 html,body{background:var(--miller-edge);overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 `
 
 function refresh() {
