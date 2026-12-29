@@ -341,6 +341,7 @@ export const useConnected = (host: string) => useConnection(host).connected
 // 연결될 때, 호스트가 바뀌었다고 알릴 때 다시 읽는다(아래 useEffect 참고).
 // 받은 값을 요청별로 기억해 둔다. 같은 요청을 쓰는 화면을 새로 열면(보드 → 카드, 돌아가기) 기억한 값으로 바로 그리고 뒤에서 새로 받는다.
 const remembered = new Map<string, unknown>()
+const sameKey = new Map<string, Set<(value: unknown) => void>>()
 // 화면이 이미 받아 둔 값. 다른 화면이 같은 것을 다시 묻지 않고 바로 쓸 때.
 export const rememberedValue = <T>(host: string, method: string, ...params: unknown[]) => remembered.get(JSON.stringify([host, method, params])) as T | undefined
 
@@ -350,6 +351,11 @@ export function useRemote<T>(host: string, method: string, ...params: unknown[])
   const key = JSON.stringify([host, method, params])
   const [data, setData] = useState<T | null>(() => (remembered.get(key) as T | undefined) ?? null)
   const [error, setError] = useState('')
+  useEffect(() => {
+    const listeners = sameKey.get(key) ?? new Set()
+    sameKey.set(key, listeners.add(setData as (value: unknown) => void))
+    return () => { listeners.delete(setData as (value: unknown) => void) }
+  }, [key])
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const load = useCallback(function run() {
     const conn = connection(host)
@@ -360,7 +366,7 @@ export function useRemote<T>(host: string, method: string, ...params: unknown[])
     // 답이 늦으면 연결을 확인한다: 죽었으면 끊고 다시 붙고, 다시 붙으면 이 화면이 다시 읽는다.
     const slow = setTimeout(() => { if (!settled) conn.wake() }, SLOW_ANSWER)
     call<T>(host, method, ...params).then((value) => {
-      remembered.set(key, value); setData(value); setError('')
+      remembered.set(key, value); sameKey.get(key)?.forEach((set) => set(value)); setError('')
     }, (err: Error) => {
       if (!connection(host).connected) return // 끊겨서 실패한 것은 연결 상태로 보이고, 다시 붙으면 읽는다
       setError(err.message)
@@ -374,7 +380,16 @@ export function useRemote<T>(host: string, method: string, ...params: unknown[])
     const off = subscribe(host, load)
     return () => { off(); clearTimeout(retry.current) }
   }, [load, host])
-  return { data, error, reload: load }
+  // 호스트의 답을 기다리지 않고 화면에 먼저 반영한다. 같은 것을 읽는 다른 화면(목록·상세)도 함께 바뀐다.
+  // 호스트가 바뀜을 알리면 다시 읽어 실제 값으로 맞춰진다.
+  const change = useCallback((update: (value: T) => T) => {
+    const current = remembered.get(key) as T | undefined
+    if (current == null) return
+    const next = update(current)
+    remembered.set(key, next)
+    sameKey.get(key)?.forEach((set) => set(next))
+  }, [key])
+  return { data, error, reload: load, change }
 }
 
 // ── 호스트 목록 ──

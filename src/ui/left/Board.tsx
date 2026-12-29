@@ -108,7 +108,12 @@ export function Board({ board }: { board: { id: string; title: string } }) {
           card={cards.find((c) => c.id === detail) ?? null}
           open={detail !== null}
           session={board.id}
-          onRead={async () => { await api.markRead(board.id, detail!); await load() }}
+          onRead={() => {
+            // 누르자마자 읽음으로 보이게 하고 창을 닫는다. 파일에 적는 것은 뒤에서 한다.
+            const id = detail!
+            setCards((list) => list.map((c) => (c.id === id ? { ...c, read: true } : c)))
+            api.markRead(board.id, id).finally(load)
+          }}
           onClose={() => { focusCard(detail); setDetail(null) }}
           onOpen={setDetail}
           cards={cards}
@@ -131,7 +136,7 @@ function Detail({ card, open, session, onRead, onClose, onOpen, cards }: {
   card: Card | null
   open: boolean
   session: string
-  onRead: () => Promise<void>
+  onRead: () => void
   onClose: () => void
   onOpen: (id: string) => void
   cards: Card[]
@@ -184,7 +189,7 @@ function Detail({ card, open, session, onRead, onClose, onOpen, cards }: {
             {(card.status === 'waiting' || card.status === 'working') && <SendBox key={`more/${session}/${card.id}`} id={`more/${session}/${card.id}`} title="요청 보충" placeholder="이 작업에 더할 내용" label="보충하기" send={(text) => api.addRequest(session, card.id, text)} />}
             {card.status !== 'done' && <Cancel session={session} card={card} onDone={() => dialog.current!.close()} />}
           </div>
-          <button id="mark-read" className="primary" hidden={card.status !== 'done' || !!card.read} onClick={async () => { await onRead(); dialog.current!.close() }}>읽었어요</button>
+          <button id="mark-read" className="primary" hidden={card.status !== 'done' || !!card.read} onClick={() => { onRead(); dialog.current!.close() }}>읽었어요</button>
         </article>
       )}
     </dialog>

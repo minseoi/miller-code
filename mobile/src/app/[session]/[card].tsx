@@ -18,7 +18,7 @@ export default function CardDetail() {
   const { host, space, session, card: id } = useLocalSearchParams<{ host: string; space: string; session: string; card: string }>()
   const up = useUpOptions({ pathname: '/[session]', params: { host, space, session } })
   const router = useRouter()
-  const { data, error: loadError, reload } = useRemote<Card[]>(host, 'board:load', space, session)
+  const { data, error: loadError, reload, change } = useRemote<Card[]>(host, 'board:load', space, session)
   const [error, setError] = useState('')
   const [cancelling, setCancelling] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -27,7 +27,6 @@ export default function CardDetail() {
   if (!data) return <><Stack.Screen options={{ title: '', ...up }} /><Loading host={host} label="카드 여는 중" quiet error={loadError} /></>
   if (!card) return <><Stack.Screen options={{ title: '', ...up }} /><Text style={[styles.text, { padding: 24, textAlign: 'center' }]}>카드가 없습니다. 취소됐을 수 있습니다.</Text></>
 
-  const run = (promise: Promise<unknown>) => promise.then(() => { setError(''); reload() }, (err: Error) => setError(err.message))
   const questions = cardQuestions(card)
   const deciding = card.status === 'needs_decision' && !!card.question
   const open = (target: string) => router.push({ pathname: '/[session]/[card]', params: { host, space, session, card: target } })
@@ -96,7 +95,11 @@ export default function CardDetail() {
         cancelLabel="계속하기"
       />
       {card.status === 'done' && !card.read && (
-        <Pressable style={styles.primary} onPress={() => run(call(host, 'board:read', space, session, card.id))}>
+        <Pressable style={styles.primary} onPress={() => {
+          // 누르자마자 읽음으로 보이게 한다. 실패하면 다시 읽어 되돌린다.
+          change((cards) => cards.map((c) => (c.id === card.id ? { ...c, read: true } : c)))
+          call(host, 'board:read', space, session, card.id).then(() => setError(''), (err: Error) => { setError(err.message); reload() })
+        }}>
           <Text style={styles.primaryText}>읽었어요</Text>
         </Pressable>
       )}
