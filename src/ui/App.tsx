@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api, hostOf, isRemote } from './api'
 import { Dialogs, openSettings } from './dialogs'
 import { Sidebar } from './left/Sidebar'
+import { useStore } from './left/store'
 import { RightSidebar, ToggleRight } from './right/RightSidebar'
 import { Float, OpenFloat, Panes, TabBar, TabMenu, TextBars, WebBars } from './Tabs'
 import {
@@ -50,6 +51,9 @@ function Footer() {
   const [usage, setUsage] = useState<Usage | null>(null)
   // 원격 작업 공간을 보는 동안은 그 호스트의 값도 앞에 붙인다. 끊겼으면 보이지 않는다.
   const [remote, setRemote] = useState<{ host: string; usage: Usage } | null>(null)
+  // 호스트 주소(relay:… 나 tailnet 주소) 말고 사이드바와 같은 기기 이름으로 보인다.
+  const { spaces, hosts } = useStore()
+  const hostName = (host: string) => spaces.find((s) => s.host && isRemote(s.path) && hostOf(s.path) === host)?.host ?? hosts[host]?.name ?? host.split('.')[0]
   // 소스에서 돌릴 때는 코드가 바뀌면(code), 설치판은 GitHub Releases에 새 버전이 나오면(release) 알린다.
   const [code, setCode] = useState(false)
   const [release, setRelease] = useState<{ version: string; ready: boolean; manual: boolean } | null>(null)
@@ -84,7 +88,7 @@ function Footer() {
           {release ? (release.manual ? `v${release.version} 내려받기` : release.ready ? `v${release.version} 설치하고 다시 켜기` : `v${release.version} 받는 중…`) : '새 버전으로 업데이트'}
         </button>
       </div>
-      {remote && <UsageText id="usage-remote" label={remote.host.split('.')[0]} usage={remote.usage} title={`${remote.host}의 CPU·메모리`} />}
+      {remote && <UsageText id="usage-remote" label={hostName(remote.host)} usage={remote.usage} title={`${hostName(remote.host)}의 CPU·메모리`} />}
       {usage && <UsageText id="usage-local" label={remote ? '이 컴퓨터' : ''} usage={usage} title="이 컴퓨터의 CPU·메모리" />}
     </footer>
   )
