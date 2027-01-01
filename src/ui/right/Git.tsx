@@ -92,7 +92,7 @@ export function Changes({ git, shown }: { git: Git; shown: boolean }) {
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5" /><circle cx="4.5" cy="12.5" r="1.5" /><circle cx="11.5" cy="5.5" r="1.5" /><path d="M4.5 5v6M11.5 7c0 3-7 2-7 4" /></svg>
                 <span id="git-branch-name">{data.branch === '(detached)' ? '브랜치 없음' : data.branch}</span>
               </button>
-              <SyncButton upstream={data.upstream} ahead={data.ahead} behind={data.behind} disabled={busy} onClick={() => run('sync')} />
+              <SyncButton upstream={data.upstream} ahead={data.ahead} behind={data.behind} disabled={busy} onRun={run} />
               <button id="git-actions" className="icon" popoverTarget="git-menu" aria-label="원격 작업" title="원격 작업" disabled={busy}>
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="13" cy="8" r="1.3" /></svg>
               </button>
@@ -144,12 +144,16 @@ export function Changes({ git, shown }: { git: Git; shown: boolean }) {
   )
 }
 
-function SyncButton({ upstream, ahead, behind, disabled, onClick }: { upstream: string | null; ahead: number; behind: number; disabled: boolean; onClick: () => void }) {
-  if (!upstream) return <button id="git-sync" title="이 브랜치를 원격 저장소에 올립니다" aria-label="이 브랜치를 원격 저장소에 올립니다" disabled={disabled} onClick={onClick}>올리기</button>
-  const title = behind || ahead ? `${upstream}와 동기화` : `${upstream}에서 새 커밋 확인`
+// 누르면 무엇을 하는지 이름에 그대로 적는다(점 세 개 메뉴의 페치·풀·푸시와 같은 말). 받을 것 ↓, 보낼 것 ↑.
+function SyncButton({ upstream, ahead, behind, disabled, onRun }: { upstream: string | null; ahead: number; behind: number; disabled: boolean; onRun: (action: string) => void }) {
+  const [action, label, title] = !upstream ? ['push', '푸시', '이 브랜치를 원격 저장소에 새로 만들어 올립니다 (git push -u)']
+    : behind && ahead ? ['sync', '풀·푸시', `${upstream}에서 커밋 ${behind}개를 받고, 내 커밋 ${ahead}개를 올립니다 (git pull 후 git push)`]
+    : behind ? ['pull', '풀', `${upstream}에서 커밋 ${behind}개를 받습니다 (git pull)`]
+    : ahead ? ['push', '푸시', `내 커밋 ${ahead}개를 ${upstream}에 올립니다 (git push)`]
+    : ['fetch', '페치', `${upstream}에 새 커밋이 있는지 확인만 합니다. 받거나 올리지 않습니다 (git fetch)`]
   return (
-    <button id="git-sync" title={title} aria-label={title} disabled={disabled} onClick={onClick}>
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 4.5M3 9.5a5 5 0 0 0 9.4 2" /><path d="M3.5 2v2.7h2.7M12.5 14v-2.7H9.8" /></svg>
+    <button id="git-sync" data-action={action} title={title} aria-label={title} disabled={disabled} onClick={() => onRun(action)}>
+      {label}
       {!!behind && <span>↓{behind}</span>}
       {!!ahead && <span>↑{ahead}</span>}
     </button>
