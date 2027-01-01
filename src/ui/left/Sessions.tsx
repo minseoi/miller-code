@@ -1,8 +1,8 @@
 // 세션 목록을 에픽별로 묶어 보여 준다. 검색, 필터, 에픽 추가·배정.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { api, type Epic, type Session } from '../api'
-import { ask } from '../dialogs'
+import { api, isRemote, type Epic, type Session } from '../api'
+import { ask, openRunners } from '../dialogs'
 import { activate, confirmClose, folder as currentFolder, newClaude, newText, retitle, tabs } from '../workspace'
 import { showBoard } from './Board'
 import { Icon, showMenu } from './Sidebar'
@@ -217,6 +217,12 @@ export function Sessions({ hidden }: { hidden: boolean }) {
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><path d="M2 3h12l-4.5 5.5V13l-3 1.5v-6z" /></svg>
         </button>
         <button id="add-epic" className="icon" aria-label="에픽 추가" title="에픽 추가" onClick={() => startDraft({ kind: 'new' })}>+</button>
+        {/* 실행 위치: 서버의 작업 공간 세션을 다른 컴퓨터에서 돌린다 */}
+        {folder && isRemote(folder) && (
+          <button id="runners-open" className="icon" aria-label="실행 위치" title="실행 위치 (세션을 돌릴 다른 컴퓨터)" onClick={() => openRunners(folder)}>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.2" /><path d="M5.5 14h5M8 11v3" /></svg>
+          </button>
+        )}
       </div>
       <div id="epic-filter-menu" className="menu" popover="auto">
         {[...epics, NO_EPIC_ITEM].map((epic) => (

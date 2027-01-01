@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { TERMINAL_THEME } from '../../shared/board'
 import { api, apiIn, isRemote, setCurrentSpace } from './api'
-import { ask, openSave } from './dialogs'
+import { ask, choose, openRunners, openSave } from './dialogs'
 import { refreshSessions, showSessions, refreshSpaces } from './left/store'
 import { refreshFiles, refreshGit } from './right/RightSidebar'
 
@@ -85,8 +85,8 @@ function addTab(id: TabId, options: Omit<Tab, 'pane' | 'session' | 'sessionTitle
 // attach는 앱을 다시 켜기 전부터 터미널 호스트에서 돌고 있는 터미널이다. 끝났으면 나머지 내용대로 새로 연다.
 // background면 탭만 붙이고 지금 보던 탭은 그대로 둔다(다른 기기가 연 터미널).
 // claude면 Claude 세션이다. 원격 공간에서는 호스트의 Claude 프로그램으로 켠다(command 대신).
-type NewTab = { area?: Area; kind?: string; command?: string; folder?: string; name?: string; content?: string; cols?: number; resume?: string; cwd?: string; epic?: string; attach?: TabId; background?: boolean; claude?: boolean }
-export async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder!, name, content, cols, resume, cwd, epic, attach, background, claude }: NewTab = {}) {
+type NewTab = { area?: Area; kind?: string; command?: string; folder?: string; name?: string; content?: string; cols?: number; resume?: string; cwd?: string; epic?: string; attach?: TabId; background?: boolean; claude?: boolean; runner?: string }
+export async function newTab({ area = 'main', kind = '터미널', command, folder = currentFolder!, name, content, cols, resume, cwd, epic, attach, background, claude, runner }: NewTab = {}) {
   if (!floatEnabled()) area = 'main' // 플로팅에 있던 탭도 메인에서 되살린다
   const term = new Terminal({
     cols: cols ?? 80,
@@ -101,7 +101,7 @@ export async function newTab({ area = 'main', kind = '터미널', command, folde
   // 원격 터미널은 만든 뒤 붙어서(구독) 화면과 출력을 받는다.
   if (remote && attach === undefined) {
     const on = apiIn(folder)
-    attach = claude ? await (resume ? on.openSession(resume) : on.newSession(epic)) : await on.createTerminal({ command, cwd, epic, kind })
+    attach = claude ? await (resume ? on.openSession(resume) : on.newSession(epic, runner)) : await on.createTerminal({ command, cwd, epic, kind })
     if (tabs.has(attach!)) { // 이미 탭에 열린 세션
       term.dispose()
       activate(attach!)
@@ -176,11 +176,26 @@ api.onResize((id: TabId, cols: number, rows: number) => {
 })
 
 const claudeProgram = () => localStorage.getItem('claudeProgram') || 'claude'
-export const newClaude = (epic?: string, resume?: string) => {
+// 원격 공간(서버)에 연결된 다른 컴퓨터(실행 위치)가 있으면 어디서 돌릴지 먼저 묻는다.
+export async function newClaude(epic?: string, resume?: string) {
+  let runner: string | undefined
+  if (!resume && currentFolder && isRemote(currentFolder)) {
+    const folder = currentFolder
+    const list: { self: string; runners: { host: string; name: string; dir: string | null; status: string }[] } | null = await apiIn(folder).runners('list').catch(() => null)
+    const linked = list?.runners.filter((r) => r.dir) ?? []
+    if (list && linked.length) {
+      const picked = await choose('어디서 실행할까요?', [
+        { value: '', label: list.self, detail: '기본' },
+        ...linked.map((r) => ({ value: r.host, label: r.name, detail: r.status === 'connected' ? r.dir! : '연결 안 됨' })),
+      ], { label: '실행 위치 설정…', run: () => openRunners(folder) })
+      if (picked === null) return
+      runner = picked || undefined
+    }
+  }
   const program = claudeProgram()
   // Claude가 세션을 등록하는 데 1~2초 걸리니, 5초 주기를 기다리지 않고 목록을 한 번 더 읽는다.
   setTimeout(refreshSessions, 2000)
-  return newTab({ kind: 'Claude', epic, resume, claude: true, command: /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program })
+  return newTab({ kind: 'Claude', epic, resume, runner, claude: true, command: /claude/i.test(program) ? `${program} --dangerously-skip-permissions` : program })
 }
 
 async function pasteRemote(id: TabId, folder: string, term: any) {

@@ -588,6 +588,21 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 #remote-space .muted { color: var(--muted); padding: 7px 10px; line-height: 1.5; }
 #remote-error { color: var(--danger, #d9534f); min-height: 1em; }
 
+/* 고르기, 실행 위치 */
+.picker { width: 440px; padding: 20px; }
+.picker h2 { margin: 0 0 6px; }
+.picker p.muted { margin: 0 0 8px; color: var(--muted); line-height: 1.5; }
+.picker ul { list-style: none; margin: 8px 0 12px; padding: 0; max-height: 280px; overflow: auto; }
+.picker li button { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 10px; border-radius: 6px; text-align: left; }
+.picker li button:hover:not(:disabled) { background: var(--hover, rgb(127 127 127 / 0.12)); }
+.picker li button small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.picker li button.offline span { opacity: 0.55; }
+.picker .muted { color: var(--muted); padding: 7px 10px; }
+.picker label { display: block; margin: 12px 0 6px; }
+.picker .remote-host { display: flex; gap: 8px; }
+.picker .remote-host input { flex: 1; min-width: 0; padding: 7px 10px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; user-select: text; }
+#runners-error { color: var(--danger, #d9534f); min-height: 1em; }
+
 /* 설정 › 원격 › 릴레이 */
 #settings #remote { overflow: auto; max-height: 520px; }
 #settings .relay { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }

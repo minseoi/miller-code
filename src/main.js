@@ -61,6 +61,7 @@ const SPACE_CHANNELS = new Set([
   'board:load', 'board:read', 'board:read-all', 'board:answer', 'board:follow-up', 'board:add-task', 'board:add-request', 'board:cancel',
   'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash', 'files:upload',
   'document:read', 'document:save', 'git', 'terminal:create', 'tabs:load',
+  'runners:list', 'runners:add', 'runners:spaces', 'runners:link', 'runners:remove',
 ])
 const TERMINAL_CHANNELS = new Set(['terminal:attach', 'terminal:write', 'terminal:resize', 'terminal:kill', 'terminal:claim', 'terminal:size'])
 
@@ -111,6 +112,14 @@ function route(channel, args) {
 const handle = (channel, fn) => ipcMain.handle(channel, (_e, ...args) => fn(...args))
 for (const channel of Object.keys(handlers)) {
   if (!['terminal:write', 'terminal:resize', 'terminal:kill', 'tabs:save', 'spaces:counts'].includes(channel)) handle(channel, (...args) => route(channel, args))
+}
+// 실행 위치(다른 컴퓨터에서 세션 돌리기)는 원격 공간(서버)의 것만 화면에서 다룬다. 이 컴퓨터의 공간은 고를 컴퓨터가 없는 것으로 보인다.
+for (const channel of ['runners:list', 'runners:add', 'runners:spaces', 'runners:link', 'runners:remove']) {
+  handle(channel, (dir, ...args) => {
+    if (isRemote(dir)) return remoteSpace(channel, dir, args)
+    if (channel === 'runners:list') return { self: require('node:os').hostname(), runners: [] }
+    throw new Error('실행 위치는 다른 컴퓨터(서버)의 작업 공간에서 씁니다')
+  })
 }
 ipcMain.on('terminal:write', (_e, id, data) => route('terminal:write', [id, data]))
 ipcMain.on('terminal:resize', (_e, id, cols, rows) => route('terminal:resize', [id, cols, rows]))

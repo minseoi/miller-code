@@ -127,7 +127,12 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     },
     'terminal:subscribe': (client, id) => (runners.isProxy(id) ? runners.subscribe(client, id) : subscribe(client, id)),
     // 이 작업 공간의 세션을 돌릴 수 있는 다른 컴퓨터들
+    // 실행 위치 설정. 모두 작업 공간을 첫 인자로 받는다(데스크톱 앱이 원격 공간 요청으로 길을 나누게).
     'runners:list': (_client, dir) => ({ self: os.hostname(), runners: runners.list(needSpace(dir)) }),
+    'runners:add': async (_client, dir, target, name) => { needSpace(dir); const host = await runners.add(target, name); changed(); return host },
+    'runners:spaces': (_client, dir, host) => { needSpace(dir); return runners.remoteSpaces(host) },
+    'runners:link': (_client, dir, host, remoteDir) => { runners.link(needSpace(dir), host, remoteDir || null); changed() },
+    'runners:remove': (_client, dir, host) => { needSpace(dir); runners.remove(host); changed() },
     'terminal:unsubscribe': (client, id) => { client.subs.delete(id) },
     'sync:manifest': async (_client, dir) => sync.manifest(needSpace(dir)),
     'sync:read': (_client, dir, file) => sync.read(needSpace(dir), file),

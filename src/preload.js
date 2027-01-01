@@ -10,7 +10,8 @@ contextBridge.exposeInMainWorld('millerCode', {
   renameSessionById: (dir, id, name) => ipcRenderer.invoke('sessions:rename-session', dir, id, name),
   createTerminal: (dir, options) => ipcRenderer.invoke('terminal:create', dir, options),
   openSession: (dir, session) => ipcRenderer.invoke('sessions:open', dir, session), // 원격 공간: 호스트의 Claude 프로그램으로 이어 연다
-  newSession: (dir, epic) => ipcRenderer.invoke('sessions:new', dir, epic),
+  newSession: (dir, epic, runner) => ipcRenderer.invoke('sessions:new', dir, epic, ...(runner ? [runner] : [])), // runner: 다른 컴퓨터에서 돌린다(실행 위치)
+  runners: (dir, action, ...args) => ipcRenderer.invoke(`runners:${action}`, dir, ...args), // 실행 위치 설정: list, add, spaces, link, remove
   detachTerminal: (id) => ipcRenderer.invoke('terminal:detach', id),
   uploadFile: (dir, base64, ext) => ipcRenderer.invoke('files:upload', dir, base64, ext),
   readClipboard: () => ipcRenderer.invoke('clipboard:read'),

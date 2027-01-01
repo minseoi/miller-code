@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import { api, apiIn, errorText, hostPath, isRemote, type Device, type Peer, type RelayInfo, type Space } from './api'
 import { LIMIT_NAMES, LOGIN_STEPS, resetText, SWITCH_NOTE, type ClaudeAccount, type ClaudeAccounts, type ClaudeLogin } from '../../shared/claude'
 import { enableFloat, floatEnabled, focusTerminal, openFolder, spaces, wasSaved, type Tab } from './workspace'
+import { refreshSessions } from './left/store'
 
 // 열 때 상태를 먼저 그려 놓고 띄운다.
 function useOpener<T>(setState: (value: T) => void) {
@@ -525,4 +526,134 @@ function RemoteSpace() {
 
 export function Dialogs() {
   return <><Confirm /><Settings /><Save /><RemoteSpace /></>
+}
+
+// ── 고르기 ── 여러 선택지 중 하나. 취소하면 null
+type Choice = { value: string; label: string; detail?: string }
+type Choosing = { title: string; choices: Choice[]; extra?: { label: string; run: () => void }; done: (value: string | null) => void }
+let chooseNow = (_: Choosing) => {}
+export const choose = (title: string, choices: Choice[], extra?: Choosing['extra']) =>
+  new Promise<string | null>((done) => chooseNow({ title, choices, extra, done }))
+
+function Choose() {
+  const [state, setState] = useState<Choosing | null>(null)
+  const [ref, open] = useOpener(setState)
+  useEffect(() => { chooseNow = open })
+  const pick = (value: string | null) => {
+    const done = state?.done
+    setState((s) => s && { ...s, done: () => {} }) // 닫힐 때 한 번 더 부르지 않게
+    ref.current!.close()
+    done?.(value)
+  }
+  return (
+    <dialog id="choose" className="picker" ref={ref} aria-labelledby="choose-title" onClose={() => { focusTerminal(); state?.done(null) }}>
+      <form method="dialog">
+        <h2 id="choose-title">{state?.title}</h2>
+        <ul>
+          {state?.choices.map((c) => (
+            <li key={c.value}><button type="button" onClick={() => pick(c.value)}><span>{c.label}</span>{c.detail && <small>{c.detail}</small>}</button></li>
+          ))}
+        </ul>
+        <div className="actions">
+          {state?.extra && <button type="button" onClick={() => { const run = state.extra!.run; pick(null); run() }}>{state.extra.label}</button>}
+          <button value="cancel">취소</button>
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
+// ── 실행 위치 ── 원격 작업 공간(서버)의 세션을 돌릴 다른 컴퓨터를 더하고, 그 컴퓨터의 어느 작업 공간에서 돌릴지 고른다.
+type RunnerItem = { host: string; name: string; dir: string | null; status: string }
+let openRunnersNow = (_: string) => {}
+export const openRunners = (folder: string) => openRunnersNow(folder)
+
+function Runners() {
+  const [folder, setFolder] = useState('')
+  const [list, setList] = useState<{ self: string; runners: RunnerItem[] } | null>(null)
+  const [picking, setPicking] = useState<{ runner: RunnerItem; spaces: Space[] | null } | null>(null)
+  const [target, setTarget] = useState('')
+  const [name, setName] = useState('데스크톱')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [ref, open] = useOpener((dir: string) => { setFolder(dir); setList(null); setPicking(null); setTarget(''); setError(''); setBusy(false) })
+  const on = (dir = folder) => apiIn(dir)
+  const reload = (dir = folder) => on(dir).runners('list').then(setList, (err: unknown) => setError(errorText(err)))
+  useEffect(() => { openRunnersNow = (dir) => { open(dir); reload(dir) } })
+  const act = async (fn: () => Promise<unknown>) => {
+    setBusy(true)
+    setError('')
+    try { await fn() } catch (err) { setError(errorText(err)) }
+    setBusy(false)
+    reload()
+  }
+  const pick = async (runner: RunnerItem) => {
+    setPicking({ runner, spaces: null })
+    setError('')
+    try {
+      setPicking({ runner, spaces: await on().runners('spaces', runner.host) })
+    } catch (err) {
+      setPicking({ runner, spaces: [] })
+      setError(`${runner.name}의 작업 공간을 읽지 못했습니다: ${errorText(err)}`)
+    }
+  }
+  const add = () => act(async () => {
+    const host: string = await on().runners('add', target.trim(), name.trim())
+    setTarget('')
+    await pick({ host, name: name.trim(), dir: null, status: 'connecting' })
+  })
+
+  return (
+    <dialog id="runners" className="picker" ref={ref} aria-labelledby="runners-title" onClose={() => { focusTerminal(); refreshSessions() }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (target.trim() && name.trim()) add() }}>
+        <h2 id="runners-title">{picking ? `${picking.runner.name}의 어느 작업 공간에서 돌릴까요?` : '실행 위치'}</h2>
+        {!picking && <p className="muted">이 작업 공간의 세션을 다른 컴퓨터에서 돌립니다. 카드와 대화 기록은 {list?.self ?? '작업 공간의 컴퓨터'}에 남습니다.</p>}
+        {!picking && (
+          <ul>
+            {list === null && <li className="muted">읽는 중…</li>}
+            {list?.runners.map((r) => (
+              <li key={r.host}>
+                <button type="button" className={r.status === 'connected' ? '' : 'offline'} onClick={() => pick(r)} title={r.host}>
+                  <span>{r.name}</span><small>{r.dir ? hostPath(r.dir) : '연결 안 함'}{r.status === 'connected' ? '' : ' · 꺼짐'}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!picking && (
+          <>
+            <label htmlFor="runner-target">컴퓨터 더하기</label>
+            <div className="remote-host">
+              <input id="runner-target" placeholder="Tailscale 기기 이름 또는 연결 코드" spellCheck={false} autoComplete="off" value={target} onChange={(e) => setTarget(e.target.value)} />
+              <input id="runner-name" aria-label="부를 이름" placeholder="이름" spellCheck={false} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} style={{ flex: '0 0 110px' }} />
+              <button disabled={busy || !target.trim() || !name.trim()}>{busy ? '더하는 중…' : '더하기'}</button>
+            </div>
+          </>
+        )}
+        {picking && (
+          <ul>
+            {picking.spaces === null && <li className="muted">작업 공간을 읽는 중…</li>}
+            {picking.spaces?.length === 0 && !error && <li className="muted">그 컴퓨터가 공유한 작업 공간이 없습니다. 그 컴퓨터의 Miller Code에서 같은 저장소 폴더를 ‘원격 공유’하세요.</li>}
+            {picking.spaces?.map((space) => (
+              <li key={space.path}>
+                <button type="button" disabled={busy} onClick={() => act(async () => { await on().runners('link', picking.runner.host, space.path); setPicking(null) })} title={hostPath(space.path)}>
+                  <span>{space.path === picking.runner.dir ? '✓ ' : ''}{space.name}</span><small>{hostPath(space.path)}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p id="runners-error" role="alert">{error}</p>
+        <div className="actions">
+          {picking && picking.runner.dir && <button type="button" disabled={busy} onClick={() => act(async () => { await on().runners('link', picking.runner.host, null); setPicking(null) })}>연결 끊기</button>}
+          {picking && <button type="button" className="danger" disabled={busy} onClick={async () => {
+            if (!await ask(`${picking.runner.name}을(를) 뺄까요?`, '보관한 카드와 기록은 남습니다.', '빼기')) return
+            act(async () => { await on().runners('remove', picking.runner.host); setPicking(null) })
+          }}>컴퓨터 빼기</button>}
+          {picking && <button type="button" onClick={() => { setPicking(null); setError('') }}>뒤로</button>}
+          <button type="button" onClick={() => ref.current!.close()}>닫기</button>
+        </div>
+      </form>
+    </dialog>
+  )
 }

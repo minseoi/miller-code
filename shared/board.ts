@@ -41,4 +41,4 @@ export const cardMatches = (card: Card, query: string) =>
 export const TERMINAL_THEME = { background: '#161412', foreground: '#e9e2d8', cursor: '#eda65a', selectionBackground: '#4a3f33' }
 
 // 작업 공간의 세션을 돌릴 수 있는 컴퓨터들. self는 작업 공간이 있는 컴퓨터(기본 실행 위치)
-export type Runners = { self: string; runners: { host: string; name: string; status: 'connected' | 'connecting' | 'disconnected' }[] }
+export type Runners = { self: string; runners: { host: string; name: string; dir: string | null; status: 'connected' | 'connecting' | 'disconnected' }[] }

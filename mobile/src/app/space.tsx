@@ -65,7 +65,8 @@ function Sessions({ host, space }: { host: string; space: string }) {
   const color = useColors()
   const connected = useConnected(host)
   const { data, error, reload } = useRemote<State>(host, 'sessions:list', space)
-  const { data: runners } = useRemote<Runners>(host, 'runners:list', space) // 세션을 대신 돌릴 다른 컴퓨터
+  const { data: runners, reload: reloadRunners } = useRemote<Runners>(host, 'runners:list', space) // 세션을 대신 돌릴 다른 컴퓨터
+  const linked = runners?.runners.filter((r) => r.dir) ?? []
   const latest = useRef(data)
   useEffect(() => { latest.current = data }, [data])
   const [showClosed, setShowClosed] = useState(false)
@@ -113,15 +114,67 @@ function Sessions({ host, space }: { host: string; space: string }) {
   // 새 세션은 Claude가 첫 메시지를 받아야 목록에 생긴다. 그래서 세션 화면의 터미널 탭으로 바로 들어가 첫 메시지를 쓰게 한다.
   // 연결된 다른 컴퓨터가 있으면 어디서 돌릴지 먼저 묻는다.
   const newSession = (epic = '') => {
-    if (!runners?.runners.length) return startSession(epic)
+    if (!linked.length) return startSession(epic)
     setMenu({
       title: '어디서 실행할까요?',
       items: [
-        { label: `${runners.self} (기본)`, onPress: () => startSession(epic) },
-        ...runners.runners.map((r) => ({ label: r.status === 'connected' ? r.name : `${r.name} · 연결 안 됨`, onPress: () => startSession(epic, r.host) })),
+        { label: `${runners!.self} (기본)`, onPress: () => startSession(epic) },
+        ...linked.map((r) => ({ label: r.status === 'connected' ? r.name : `${r.name} · 연결 안 됨`, onPress: () => startSession(epic, r.host) })),
+        { label: '실행 위치 설정…', onPress: runnerSettings },
       ],
     })
   }
+
+  // ── 실행 위치 설정 ── 이 작업 공간의 세션을 돌릴 다른 컴퓨터를 더하고, 그 컴퓨터의 어느 작업 공간에서 돌릴지 고른다.
+  const runRunner = async (method: string, ...params: unknown[]) => { await run(method, space, ...params); reloadRunners() }
+  const runnerSettings = () => setMenu({
+    title: '세션을 돌릴 다른 컴퓨터', // 카드와 기록은 이 작업 공간의 컴퓨터에 남는다
+    items: [
+      ...(runners?.runners ?? []).map((r) => ({
+        label: `${r.name} · ${r.dir ? baseName(r.dir) : '연결 안 함'}${r.status === 'connected' ? '' : ' (꺼짐)'}`,
+        onPress: () => runnerMenu(r),
+      })),
+      { label: '＋ 컴퓨터 더하기', onPress: addRunner },
+    ],
+  })
+  const runnerMenu = async (r: Runners['runners'][number]) => {
+    setFailure('')
+    let spaces: { path: string; name: string }[] = []
+    try {
+      spaces = await call(host, 'runners:spaces', space, r.host)
+    } catch (err) {
+      setFailure(`${r.name}의 작업 공간을 읽지 못했습니다: ${(err as Error).message}`)
+    }
+    setMenu({
+      title: spaces.length ? `${r.name}의 어느 작업 공간에서 돌릴까요?` : `${r.name}에서 공유한 작업 공간이 없거나 연결되어 있지 않습니다`,
+      items: [
+        ...spaces.map((sp) => ({ label: `${sp.path === r.dir ? '✓ ' : ''}${sp.name}`, onPress: () => runRunner('runners:link', r.host, sp.path) })),
+        { label: '연결 끊기', hidden: !r.dir, onPress: () => runRunner('runners:link', r.host, null) },
+        { label: '컴퓨터 빼기', danger: true, onPress: () => confirm(`${r.name}을(를) 실행 위치에서 뺄까요? 보관한 카드는 남습니다.`, '빼기', () => runRunner('runners:remove', r.host)) },
+      ],
+    })
+  }
+  // 주소(Tailscale 기기 이름)나 그 컴퓨터가 만든 연결 코드, 그다음 부를 이름
+  const addRunner = () => setPrompt({
+    title: '더할 컴퓨터의 Tailscale 이름이나 연결 코드',
+    placeholder: '예: desktop 또는 연결 코드',
+    action: '다음',
+    submit: async (target) => {
+      if (!target.trim()) throw new Error('주소나 연결 코드를 넣어 주세요')
+      // 이 창이 닫힌 뒤에 이름 창을 띄운다
+      setTimeout(() => setPrompt({
+        title: '이 컴퓨터를 부를 이름',
+        value: '데스크톱',
+        action: '더하기',
+        submit: async (name) => {
+          const added = await call<string>(host, 'runners:add', space, target.trim(), name)
+          reloadRunners()
+          const r = { host: added, name, dir: null, status: 'connecting' as const }
+          setTimeout(() => runnerMenu(r), 300) // 바로 어느 작업 공간에서 돌릴지 고르게 한다
+        },
+      }), 50)
+    },
+  })
   const startSession = async (epic: string, runner?: string) => {
     setFailure('')
     try {
@@ -167,6 +220,7 @@ function Sessions({ host, space }: { host: string; space: string }) {
         <View style={styles.actions}>
           <Pill label="＋ 세션" onPress={() => newSession()} />
           <Pill label="＋ 에픽" onPress={() => ask('새 에픽 이름', '', '추가', (title) => call(host, 'epics:add', space, title))} />
+          {!!runners && <Pill label="실행 위치" onPress={runnerSettings} />}
           {allEpics.some((e) => e.closed) && <Pill label={showClosed ? '닫힌 에픽 숨기기' : '닫힌 에픽 보기'} on={showClosed} onPress={() => setShowClosed(!showClosed)} />}
         </View>
         {sections.map(({ epic, data: own }) => (
@@ -222,6 +276,8 @@ function EpicDoc({ host, space, epic, onClose }: { host: string; space: string; 
     </Pressable>
   )
 }
+
+const baseName = (dir: string) => dir.split(/[\\/]/).filter(Boolean).pop() ?? dir
 
 // 세션 줄: 제목, 부제는 작업 중 개수, 오른쪽에 결정·완료 라벨과 메뉴(⋯). 길게 눌러도 메뉴가 열린다.
 function SessionRow({ session, host, space, onMenu }: { session: Session; host: string; space: string; onMenu: () => void }) {

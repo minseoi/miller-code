@@ -1,7 +1,7 @@
 // 개발용 가짜 호스트. `npm run web`(개발 서버)에서만 호스트 목록에 '데모'로 나타난다.
 // 실제 호스트처럼 채널로 요청을 받아 메모리의 작업 공간·세션·카드로 답한다. 바꾼 내용은 새로고침하면 처음으로 돌아간다.
 // 릴리스 빌드(__DEV__가 false)에서는 remote.ts가 이 파일을 부르지 않는다.
-import type { Card, Epic, Session } from '../../shared/board'
+import type { Card, Epic, Runners, Session } from '../../shared/board'
 import type { RawChannel } from '../../shared/e2ee'
 import type { GitState } from '../../shared/git'
 
@@ -40,7 +40,8 @@ function initial() {
       cards: [],
     },
   ]
-  return { epics, sessions, nextTerminal: 2, nextEpic: 3 }
+  const runners: Runners['runners'] = [{ host: 'desktop', name: '데스크톱', dir: 'C:/src/miller-code', status: 'connected' }]
+  return { epics, sessions, runners, nextTerminal: 2, nextEpic: 3 }
 }
 
 const FILES: Record<string, { name: string; dir: boolean }[]> = {
@@ -136,7 +137,11 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
     'claude:account': () => ({ account: { email: 'demo@example.com', name: '데모', organization: null, plan: 'Max 5x' }, usage: { session: { used: 34, resetsAt: new Date(Date.now() + 2.2 * 3600e3).toISOString() }, week: { used: 86, resetsAt: new Date(Date.now() + 3 * 86400e3).toISOString() }, weekOpus: null, weekSonnet: null }, error: '' }),
     // 실제 호스트처럼 터미널이 끝날 때까지 잠깐 걸린다
     'sessions:close': async (_space: string, id: string) => { await new Promise((r) => setTimeout(r, 1500)); state.sessions = state.sessions.filter((s) => s.id !== id) },
-    'runners:list': () => ({ self: 'server', runners: [{ host: 'desktop', name: '데스크톱', status: 'connected' }] }),
+    'runners:list': () => ({ self: 'server', runners: state.runners }),
+    'runners:spaces': () => [{ path: 'C:/src/miller-code', name: 'miller-code' }, { path: 'C:/src/game', name: 'game' }],
+    'runners:link': (_space: string, host: string, dir: string | null) => { state.runners = state.runners.map((r) => (r.host === host ? { ...r, dir } : r)) },
+    'runners:add': (_space: string, target: string, name: string) => { state.runners.push({ host: target, name, dir: null, status: 'connected' }); return target },
+    'runners:remove': (_space: string, host: string) => { state.runners = state.runners.filter((r) => r.host !== host) },
     'sessions:new': (_space: string, epic: string | null, runner?: string) => {
       const terminal = state.nextTerminal++
       state.sessions.push({ id: `demo-new-${terminal}`, title: '새 세션', updatedAt: Date.now(), epic: epic ?? null, cards: [], terminal, ...(runner && { runner: '데스크톱' }) })
@@ -220,7 +225,7 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       if (!handler) throw new Error(`데모에서는 아직 안 되는 요청입니다: ${method}`)
       const result = await handler(...(params ?? [])) // 시간이 걸리는 요청(닫기 등)도 흉내 낸다
       push({ id, result: result ?? null })
-      if (!['hello', 'ping', 'spaces', 'sessions:list', 'runners:list', 'board:load', 'files:list', 'files:read', 'git', 'terminal:subscribe', 'claude:account', 'claude:accounts'].includes(method)) changed()
+      if (!['hello', 'ping', 'spaces', 'sessions:list', 'runners:list', 'runners:spaces', 'board:load', 'files:list', 'files:read', 'git', 'terminal:subscribe', 'claude:account', 'claude:accounts'].includes(method)) changed()
     } catch (err) {
       push({ id, error: (err as Error).message })
     }

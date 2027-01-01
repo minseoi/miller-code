@@ -122,8 +122,42 @@ function createRunners(core, { push = () => {}, onChanged = () => {}, createHost
   }
   const nameOf = (host) => config().runners[host]?.name ?? host
 
-  // 이 공간에 연결된 컴퓨터들(휴대폰의 '어디서 실행' 고르기)
-  const list = (dir) => linksOf(dir).map(([host, remoteDir]) => ({ host, name: nameOf(host), dir: remoteDir, status: hosts.status()[host]?.status ?? 'connecting' }))
+  // 더해 둔 컴퓨터 전부와 이 공간을 그 컴퓨터의 어느 폴더에 연결했는지(dir, 없으면 null)
+  const list = (dir) => Object.keys(config().runners).map((host) => ({ host, name: nameOf(host), dir: config().links[dir]?.[host] ?? null, status: hosts.status()[host]?.status ?? 'connecting' }))
+
+  // ── 설정 ── CLI(server.js runner)와 화면이 같이 쓴다
+  // target: Tailscale 기기 이름(또는 주소)이나 그 컴퓨터가 만든 연결 코드
+  async function add(target, name) {
+    target = String(target ?? '').trim()
+    name = String(name ?? '').trim().slice(0, 40)
+    if (!target || !name) throw new Error('주소와 이름을 넣어 주세요')
+    let host = target
+    if (target.includes(require('../shared/e2ee').CODE_PREFIX)) host = (await hosts.pair(target, `${require('node:os').hostname()} (실행 위치)`)).host
+    else if (/\s/.test(target)) throw new Error('주소에는 띄어쓰기가 들어갈 수 없습니다')
+    changeConfig((c) => { c.runners[host] = { name } })
+    hosts.connection(host)
+    return host
+  }
+  function link(dir, host, remoteDir) {
+    if (!config().runners[host]) throw new Error('더하지 않은 컴퓨터입니다')
+    changeConfig((c) => {
+      if (remoteDir) c.links[dir] = { ...c.links[dir], [host]: String(remoteDir) }
+      else if (c.links[dir]) delete c.links[dir][host]
+    })
+    scheduleSync()
+  }
+  function remove(host) {
+    changeConfig((c) => {
+      delete c.runners[host]
+      for (const map of Object.values(c.links)) delete map[host]
+    })
+  }
+  // 그 컴퓨터가 공유한 작업 공간(연결할 폴더를 고를 때). 막 더했으면 붙을 때까지 잠깐 기다린다.
+  async function remoteSpaces(host) {
+    if (!config().runners[host]) throw new Error('더하지 않은 컴퓨터입니다')
+    await conn(host).ready(8000)
+    return (await conn(host).callWithin(CALL_TIMEOUT, 'spaces')).map(({ path: dir, name }) => ({ path: dir, name }))
+  }
 
   // A의 세션 목록에 B의 세션을 더한다. B가 꺼져 있으면 A에 보관한 카드로 보인다.
   async function mergeList(dir, local) {
@@ -312,7 +346,7 @@ function createRunners(core, { push = () => {}, onChanged = () => {}, createHost
   reload()
 
   return {
-    call, subscribe, list, mergeList, liveTabs, hasLinks, sync, reload, changeConfig, config,
+    call, subscribe, list, add, link, remove, remoteSpaces, mergeList, liveTabs, hasLinks, sync, reload, changeConfig, config,
     isProxy: (id) => proxies.has(id),
     pair: (code, name) => hosts.pair(code, name),
     close: () => { clearTimeout(syncTimer); hosts.close() },
