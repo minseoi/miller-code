@@ -2,7 +2,6 @@ const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const readline = require('node:readline')
 const { titleOf } = require('./names')
 
 const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
@@ -21,28 +20,57 @@ function promptText(entry) {
   return text.startsWith('<') ? '' : text.trim().replace(/\s+/g, ' ').slice(0, 120)
 }
 
-async function readSession(file) {
-  let cwd, entrypoint, prompt, aiTitle, customTitle
-  for await (const line of readline.createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity })) {
-    if (cwd && prompt && !line.includes('"aiTitle"') && !line.includes('"customTitle"')) continue
-    let entry
-    try { entry = JSON.parse(line) } catch { continue } // 기록 중이라 잘린 마지막 줄
-    cwd ||= entry.cwd
-    entrypoint ||= entry.entrypoint
-    prompt ||= promptText(entry)
-    if (entry.type === 'ai-title') aiTitle = entry.aiTitle
-    if (entry.type === 'custom-title') customTitle = entry.customTitle
-  }
-  return { cwd, entrypoint, customTitle, title: customTitle || aiTitle || prompt }
+// jsonl은 뒤에 덧붙기만 하므로, 지난번에 읽은 곳부터 새로 붙은 부분만 읽는다.
+// 일하는 중인 세션은 파일이 수십 MB가 되고 몇 초마다 바뀌어서, 매번 처음부터 읽으면 CPU를 다 쓴다.
+const cache = new Map() // file -> { ino, offset, rest(Buffer), state }
+
+function absorb(state, line) {
+  if (state.cwd && state.prompt && !line.includes('"aiTitle"') && !line.includes('"customTitle"')) return
+  let entry
+  try { entry = JSON.parse(line) } catch { return }
+  state.cwd ||= entry.cwd
+  state.entrypoint ||= entry.entrypoint
+  state.prompt ||= promptText(entry)
+  if (entry.type === 'ai-title') state.aiTitle = entry.aiTitle
+  if (entry.type === 'custom-title') state.customTitle = entry.customTitle
 }
 
-const cache = new Map() // file -> { key, session }
+// 같은 파일을 동시에 읽으면 읽은 위치가 꼬이므로 파일마다 한 번에 하나씩 읽는다.
+const reading = new Map() // file -> Promise
+function cachedSession(file) {
+  const next = (reading.get(file) ?? Promise.resolve()).catch(() => {}).then(() => readNew(file))
+  reading.set(file, next)
+  next.finally(() => { if (reading.get(file) === next) reading.delete(file) }).catch(() => {})
+  return next
+}
 
-async function cachedSession(file) {
-  const { mtimeMs, size } = await fs.promises.stat(file)
-  const key = `${mtimeMs}:${size}`
-  if (cache.get(file)?.key !== key) cache.set(file, { key, session: await readSession(file) })
-  return { updatedAt: mtimeMs, ...cache.get(file).session }
+async function readNew(file) {
+  const { mtimeMs, size, ino } = await fs.promises.stat(file)
+  let entry = cache.get(file)
+  if (!entry || entry.ino !== ino || size < entry.offset) entry = { ino, offset: 0, rest: Buffer.alloc(0), state: {} } // 새 파일이거나 다시 쓰였다
+  if (size > entry.offset) {
+    const handle = await fs.promises.open(file, 'r')
+    try {
+      const buffer = Buffer.alloc(1 << 20)
+      while (entry.offset < size) {
+        const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, size - entry.offset), entry.offset)
+        if (!bytesRead) break
+        entry.offset += bytesRead
+        // 줄 단위로 자른다. 아직 다 쓰이지 않은 마지막 줄은 바이트 그대로 남겨 다음에 잇는다(한글이 중간에 잘려도 깨지지 않게).
+        const data = Buffer.concat([entry.rest, buffer.subarray(0, bytesRead)])
+        const end = data.lastIndexOf(10)
+        entry.rest = Buffer.from(data.subarray(end + 1))
+        if (end >= 0) for (const line of data.toString('utf8', 0, end).split('\n')) absorb(entry.state, line)
+      }
+    } finally {
+      await handle.close()
+    }
+    // 줄바꿈 없이 끝난 마지막 줄도 온전한 JSON이면 읽는다. 잘린 줄이면 다음에 이어 붙인다.
+    if (entry.rest.length) { try { const line = entry.rest.toString('utf8'); JSON.parse(line); absorb(entry.state, line); entry.rest = Buffer.alloc(0) } catch {} }
+  }
+  cache.set(file, entry)
+  const { cwd, entrypoint, prompt, aiTitle, customTitle } = entry.state
+  return { updatedAt: mtimeMs, cwd, entrypoint, customTitle, title: customTitle || aiTitle || prompt }
 }
 
 async function listSessions(folder, ownNames = {}) {
