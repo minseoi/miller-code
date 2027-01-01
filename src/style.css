@@ -253,8 +253,9 @@ footer .usage + .usage { padding-left: 16px; border-left: 1px solid var(--line);
 .git-bar #git-branch { flex: 0 1 auto; min-width: 0; color: var(--text); anchor-name: --branch; }
 #git-branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #git-branch svg { flex: none; color: var(--muted); }
-#git-sync { margin-left: auto; }
-#git-actions { width: 28px; padding: 0; justify-content: center; anchor-name: --git-actions; }
+#git-ahead-behind { margin-left: auto; display: flex; gap: 6px; padding: 0 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#git-ahead-behind + #git-actions { margin-left: 0; }
+#git-actions { margin-left: auto; width: 28px; padding: 0; justify-content: center; anchor-name: --git-actions; }
 #git-menu { position-anchor: --git-actions; top: calc(anchor(bottom) + 4px); right: anchor(right); }
 .git-commit { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 0 10px 14px; }
 .git-commit textarea { width: 100%; max-height: 140px; padding: 9px 12px; field-sizing: content; resize: none; font: inherit; color: inherit; background: var(--card); border: 1px solid transparent; border-radius: 12px; }
