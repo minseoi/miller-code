@@ -83,6 +83,10 @@ function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.ho
     send('mirror:status', m.key, m.status)
   }
 
+  // 호스트가 붙어 있는데 답을 안 주면(큰 저장소를 훑다 멈춤 등) 이만큼 기다리고 이번 맞추기를 접는다.
+  const MANIFEST_TIMEOUT = 60000
+  const READ_TIMEOUT = 120000 // 16MB 파일을 느린 릴레이로 받는 시간
+
   async function reconcile(m) {
     if (m.running) { m.dirty = true; return }
     m.running = true
@@ -92,7 +96,7 @@ function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.ho
         m.dirty = false
         if (!mirrors.has(m.key)) return
         setStatus(m, { state: 'syncing', error: '' })
-        const list = await conn.call('sync:manifest', m.remote)
+        const list = await conn.callWithin(MANIFEST_TIMEOUT, 'sync:manifest', m.remote)
         const wanted = new Map(list.map((entry) => [entry.path, entry]))
         const stale = []
         for (const entry of list) {
@@ -103,7 +107,10 @@ function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.ho
         }
         await pool(stale, async (entry) => {
           if (entry.link !== undefined) return writeEntry(resolveInside(m.dir, entry.path), entry)
-          const got = await conn.call('sync:read', m.remote, entry.path).catch(() => null) // 그새 지워졌으면 다음에 맞춘다
+          const got = await conn.callWithin(READ_TIMEOUT, 'sync:read', m.remote, entry.path).catch((err) => {
+            if (conn.status !== 'connected') throw err // 끊겼으면 이번 맞추기를 접는다. 다시 붙으면 처음부터 견준다
+            return null // 그새 지워졌으면 다음에 맞춘다
+          })
           if (got) await writeEntry(resolveInside(m.dir, entry.path), { ...entry, mtime: got.mtime }, Buffer.from(got.data, 'base64'))
         })
         for (const rel of readState(m.key).files) {
@@ -122,6 +129,8 @@ function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.ho
         : { state: 'offline', error: conn.error || '호스트와 연결이 끊겼습니다' })
     } finally {
       m.running = false
+      // 실패로 끝난 사이에 들어온 변경 알림이나 다시 붙은 뒤의 맞추기 요청을 버리지 않는다.
+      if (m.dirty && mirrors.has(m.key) && conn.status === 'connected') reconcile(m)
     }
   }
 

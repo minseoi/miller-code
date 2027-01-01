@@ -23,6 +23,7 @@ function fakeHost(manifestHook = sync.manifest) {
   }
   conn.call = async (method, ...params) => methods[method](...params)
   conn.send = (method, ...params) => { conn.call(method, ...params).catch(() => {}) }
+  conn.callWithin = (_timeout, method, ...params) => conn.call(method, ...params)
   return { hosts: { connection: () => conn }, conn, close: () => watchers.close() }
 }
 
@@ -144,4 +145,25 @@ test('호스트는 작업 공간 밖의 파일을 읽어 주지 않는다', asyn
   await assert.rejects(sync.read(remote, '/etc/passwd'), /밖/)
   const listed = (await sync.manifest(remote)).map((e) => e.path).sort()
   assert.deepEqual(listed, ['.gitignore', 'link.js', 'run.sh', 'src/main.js'])
+})
+
+test('맞추다 실패해도 그사이 온 변경 알림은 버리지 않고 다시 맞춘다', async (t) => {
+  const { remote, key, data, home } = setup(t)
+  let release
+  let first = true
+  const host = fakeHost(async (dir) => {
+    if (!first) return sync.manifest(dir)
+    first = false
+    await new Promise((resolve) => { release = resolve })
+    throw new Error('호스트가 응답하지 않습니다') // 답이 없어 시한이 지난 요청
+  })
+  t.after(host.close)
+  const mirrors = createMirrors(host.hosts, { dataDir: data, root: home, send: () => {} })
+  const dir = mirrors.enable(key, 'server')
+  await until(() => release)
+  host.conn.emit('event', { event: 'sync', space: remote }) // 멈춰 있는 동안 호스트가 바뀌었다고 알린다
+  await new Promise((r) => setTimeout(r, 200))
+  release()
+  await until(() => mirrors.list()[key]?.state === 'synced')
+  assert.equal(fs.readFileSync(path.join(dir, 'src', 'main.js'), 'utf8'), 'console.log(1)\n')
 })

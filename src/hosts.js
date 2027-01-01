@@ -40,6 +40,9 @@ function socketUrl(host) {
   return `wss://${host}/ws`
 }
 const DIRECT_GRACE = 2500 // Tailscale로 바로 닿는지 먼저 보는 시간. 넘으면 릴레이도 함께 시도한다
+// 붙어 있는 동안 ping으로 연결이 살아 있는지 본다. 릴레이나 네트워크가 소켓을 닫지 않은 채 죽으면
+// 답이 영원히 오지 않아서, 기다리던 요청(복사본 맞추기 등)이 앱을 다시 켤 때까지 멈춰 있었다.
+const HEARTBEAT = { every: 15000, timeout: 10000 }
 const RELAY_ERRORS = { 4401: '이 기기의 연결이 해제되었습니다. 다시 연결해 주세요.', 4404: '호스트가 오프라인입니다' }
 
 // 웹소켓을 채널({ send, close, onmessage, onclose })로 감싼다. 열리면 resolve, 열리기 전에 실패하면 reject.
@@ -88,8 +91,9 @@ async function openRelay(record, hello) {
 
 // 연결 하나. 끊기면 다시 붙고, 붙어 있던 터미널을 다시 구독해 화면을 되살린다.
 class Connection extends EventEmitter {
-  constructor(host, paired) {
+  constructor(host, paired, heartbeat = HEARTBEAT) {
     super()
+    this.heartbeat = heartbeat
     this.host = host
     this.paired = paired // 릴레이 호스트의 등록 정보를 읽고 고친다
     this.status = 'connecting' // connecting | connected | disconnected
@@ -178,6 +182,7 @@ class Connection extends EventEmitter {
       this.name = hello.name
       this.retry = 0
       this.setStatus('connected', '')
+      this.beat(attempt, channel)
       this.emit('connected')
     } catch (err) {
       this.lastError = err.message
@@ -185,8 +190,22 @@ class Connection extends EventEmitter {
     }
   }
 
+  // 답이 없으면 소켓을 버리고 끊긴 것으로 친다. 기다리던 요청은 모두 실패로 끝나고 곧 다시 붙는다.
+  beat(attempt, channel) {
+    clearInterval(this.beatTimer)
+    this.beatTimer = setInterval(() => {
+      this.callWithin(this.heartbeat.timeout, 'ping').catch(() => {
+        if (channel !== this.channel) return
+        this.channel = null
+        channel.close()
+        this.failed(attempt, '호스트가 응답하지 않습니다')
+      })
+    }, this.heartbeat.every)
+  }
+
   failed(attempt, error) {
     if (attempt !== this.attempt) return
+    clearInterval(this.beatTimer)
     for (const call of this.pending.values()) call.reject(new Error('호스트와 연결이 끊겼습니다'))
     this.pending.clear()
     this.setStatus('disconnected', this.status === 'connected' ? error : (this.lastError || error))
@@ -221,6 +240,19 @@ class Connection extends EventEmitter {
     })
   }
 
+  // 시한 안에 답이 없으면 실패로 끝낸다. 늦게 온 답은 버린다.
+  callWithin(timeout, method, ...params) {
+    return new Promise((resolve, reject) => {
+      const id = this.nextId // call()이 이 번호를 쓴다
+      const timer = setTimeout(() => {
+        if (!this.pending.has(id)) return
+        this.pending.delete(id)
+        reject(new Error('호스트가 응답하지 않습니다'))
+      }, timeout)
+      this.call(method, ...params).then(resolve, reject).finally(() => clearTimeout(timer))
+    })
+  }
+
   // 답을 기다리지 않는 요청(키 입력, 크기). 끊겨 있으면 버린다.
   send(method, ...params) {
     this.call(method, ...params).catch(() => {})
@@ -240,6 +272,7 @@ class Connection extends EventEmitter {
     this.closed = true
     this.attempt++
     clearTimeout(this.timer)
+    clearInterval(this.beatTimer)
     this.channel?.close()
   }
 }
@@ -284,14 +317,14 @@ async function pair(paired, code, deviceName = os.hostname()) {
 }
 
 // 호스트 연결들과 원격 터미널 구독. send(channel, ...args)로 창에 알린다(로컬 터미널과 같은 이름으로).
-function createHosts(send, { dataDir }) {
+function createHosts(send, { dataDir, heartbeat }) {
   const paired = pairedStore(dataDir)
   const connections = new Map() // 호스트 -> Connection
   const subs = new Map() // 원격 터미널 이름 -> { seq, buffer } 화면을 받기 전에 온 출력은 buffer에 모았다가 잇는다
 
   function connection(host) {
     if (!connections.has(host)) {
-      const conn = new Connection(host, paired)
+      const conn = new Connection(host, paired, heartbeat)
       connections.set(host, conn)
       conn.on('status', (status, error) => send('hosts:status', host, { status, error, name: conn.name ?? paired.get(host)?.name, via: conn.via }))
       conn.on('connected', () => resubscribe(host))
