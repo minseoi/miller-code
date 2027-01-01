@@ -64,104 +64,160 @@ const remoteText = (status: RemoteStatus) =>
 let hostPort = 443 // host.json의 httpsPort. 설정 창을 열 때 다시 읽는다
 const validPort = (text: string) => /^\d+$/.test(text.trim()) && +text >= 1 && +text <= 65535
 
-const PAGES = [['agent', '에이전트'], ['claude', 'Claude 계정'], ['look', '화면'], ['remote', '원격'], ['lab', '실험실']] as const
-type Values = { program: string; float: boolean; theme: string; remote: boolean; httpsPort: string }
-const current = (): Values => ({
-  program: localStorage.getItem('claudeProgram') || 'claude',
-  float: floatEnabled(),
-  theme: localStorage.getItem('theme') ?? 'system',
-  remote: remoteEnabled(),
-  httpsPort: String(hostPort),
-})
+// 설정은 휴대폰 앱처럼 묶음(연결 / 앱 / 정보)으로 나누고, 바꾸는 즉시 적용한다(저장 버튼 없음).
+// 선 아이콘은 Heroicons 2(MIT)로 휴대폰 설정과 같다.
+type Page = 'remote' | 'claude' | 'agent' | 'look' | 'lab' | 'about'
+const ICONS: Record<Page, string> = {
+  remote: 'M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0V12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 12V5.25',
+  claude: 'M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z',
+  agent: 'm6.75 7.5 3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0 0 21 18V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v12a2.25 2.25 0 0 0 2.25 2.25Z',
+  look: 'M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z',
+  lab: 'M9.75 3.104v5.714a2.25 2.25 0 0 1-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 0 1 4.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0 1 12 15a9.065 9.065 0 0 0-6.23-.693L5 14.5m14.8.8 1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0 1 12 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5',
+  about: 'm11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z',
+}
+const GROUPS: readonly (readonly [string, readonly (readonly [Page, string])[]])[] = [
+  ['연결', [['remote', '원격 접속'], ['claude', 'Claude 계정']]],
+  ['앱', [['agent', 'Claude 실행'], ['look', '테마'], ['lab', '실험실']]],
+  ['정보', [['about', '버전']]],
+]
+const THEME_NAMES = [['system', '시스템'], ['dark', '다크'], ['light', '라이트']] as const
 
 let openSettingsNow = () => {}
 export const openSettings = () => openSettingsNow()
 
+function Icon({ page }: { page: Page }) {
+  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[page]} /></svg>
+}
+
+function saveProgram(program: string) {
+  localStorage.setItem('claudeProgram', program.trim())
+  api.setHost({ claudeProgram: program.trim() || 'claude' }) // 원격 기기가 새 Claude를 켤 때도 같은 프로그램을 쓴다
+}
+
 function Settings() {
-  const [page, setPage] = useState<(typeof PAGES)[number][0]>('agent')
-  const [values, setValues] = useState(current)
+  const [page, setPage] = useState<Page>('remote')
+  const [program, setProgram] = useState('')
+  const [theme, setTheme] = useState('system')
+  const [float, setFloat] = useState(false)
+  const [remote, setRemote] = useState(false)
+  const [port, setPort] = useState('443')
   const [status, setStatus] = useState<RemoteStatus>(null)
-  const [ref, open] = useOpener((value: Values) => { setPage('agent'); setValues(value) })
-  const set = (change: Partial<Values>) => setValues({ ...values, ...change })
+  const [version, setVersion] = useState('')
+  const [ref, open] = useOpener((_: null) => {
+    setProgram(localStorage.getItem('claudeProgram') || 'claude')
+    setTheme(localStorage.getItem('theme') ?? 'system')
+    setFloat(floatEnabled())
+    setRemote(remoteEnabled())
+    setPort(String(hostPort))
+  })
   const applyRemote = async () => setStatus(await api.setRemote(remoteEnabled()))
 
   useEffect(() => {
     openSettingsNow = () => {
-      open(current())
+      open(null)
       // 그사이 tailscale serve를 켰을 수 있으니 열 때마다 상태를 다시 본다
       api.getHost().then((host: { httpsPort?: number }) => {
         hostPort = host.httpsPort ?? 443
-        setValues((v) => ({ ...v, httpsPort: String(hostPort) }))
+        setPort(String(hostPort))
         if (remoteEnabled()) applyRemote()
       })
     }
   })
   useEffect(() => {
     applyRemote()
-    api.setHost({ claudeProgram: current().program }) // 원격 기기가 새 Claude를 켤 때도 같은 프로그램을 쓴다
+    api.setHost({ claudeProgram: localStorage.getItem('claudeProgram') || 'claude' })
+    api.appVersion().then(setVersion, () => {})
   }, [])
 
+  const changeTheme = (value: string) => {
+    setTheme(value)
+    localStorage.setItem('theme', value)
+    api.setTheme(value) // 창 테두리와 기본 대화상자 색
+    applyTheme()
+  }
+  const changeFloat = (on: boolean) => { setFloat(on); if (on !== floatEnabled()) enableFloat(on) }
+  const changeRemote = (on: boolean) => { setRemote(on); localStorage.setItem('remoteEnabled', on ? '1' : '0'); applyRemote() }
+  const commitPort = () => {
+    if (!validPort(port) || +port === hostPort) return setPort(String(hostPort))
+    hostPort = +port
+    Promise.resolve(api.setHost({ httpsPort: hostPort })).then(() => { if (remoteEnabled()) applyRemote() })
+  }
   const close = () => {
-    if (ref.current!.returnValue === 'save') {
-      localStorage.setItem('claudeProgram', values.program.trim())
-      api.setHost({ claudeProgram: values.program.trim() || 'claude' })
-      if (values.float !== floatEnabled()) enableFloat(values.float)
-      localStorage.setItem('theme', values.theme)
-      api.setTheme(values.theme) // 창 테두리와 기본 대화상자 색
-      applyTheme()
-      const portChanged = validPort(values.httpsPort) && +values.httpsPort !== hostPort
-      if (portChanged) hostPort = +values.httpsPort
-      const remoteChanged = values.remote !== remoteEnabled()
-      if (remoteChanged) localStorage.setItem('remoteEnabled', values.remote ? '1' : '0')
-      if (portChanged || remoteChanged) Promise.resolve(portChanged && api.setHost({ httpsPort: hostPort })).then(applyRemote)
-    }
+    if (program.trim() !== (localStorage.getItem('claudeProgram') || 'claude')) saveProgram(program)
     focusTerminal()
   }
+  const title = GROUPS.flatMap(([, pages]) => pages).find(([name]) => name === page)?.[1]
 
   return (
     <dialog id="settings" ref={ref} aria-labelledby="settings-title" onClose={close}>
-      <form method="dialog">
-        <div className="settings-side">
-          <h2 id="settings-title">설정</h2>
-          <div role="tablist" aria-orientation="vertical">
-            {PAGES.map(([name, label]) => (
-              <button key={name} type="button" id={`${name}-tab`} role="tab" aria-controls={name} aria-selected={page === name} onClick={() => setPage(name)}>{label}</button>
+      <nav className="settings-side" role="tablist" aria-orientation="vertical">
+        <h2 id="settings-title">설정</h2>
+        {GROUPS.map(([group, pages]) => (
+          <div key={group} className="settings-nav-group">
+            <h3>{group}</h3>
+            {pages.map(([name, label]) => (
+              <button key={name} type="button" id={`${name}-tab`} role="tab" aria-controls={name} aria-selected={page === name} onClick={() => setPage(name)}>
+                <Icon page={name} />{label}
+              </button>
             ))}
           </div>
-        </div>
-        <div id="agent" role="tabpanel" aria-labelledby="agent-tab" hidden={page !== 'agent'}>
-          <label htmlFor="claude-program">Claude 프로그램</label>
-          <input id="claude-program" placeholder="claude" spellCheck={false} autoComplete="off" autoFocus value={values.program} onChange={(e) => set({ program: e.target.value })} />
-        </div>
-        <div id="claude" role="tabpanel" aria-labelledby="claude-tab" hidden={page !== 'claude'}>
-          <ClaudeAccountView visible={page === 'claude'} />
-        </div>
-        <div id="look" role="tabpanel" aria-labelledby="look-tab" hidden={page !== 'look'}>
-          <label htmlFor="theme">테마</label>
-          <select id="theme" value={values.theme} onChange={(e) => set({ theme: e.target.value })}>
-            <option value="system">시스템</option>
-            <option value="dark">다크</option>
-            <option value="light">라이트</option>
-          </select>
-        </div>
-        <div id="lab" role="tabpanel" aria-labelledby="lab-tab" hidden={page !== 'lab'}>
-          <label className="switch">플로팅 디스플레이<input id="float-enabled" type="checkbox" role="switch" checked={values.float} onChange={(e) => set({ float: e.target.checked })} /></label>
-        </div>
-        <div id="remote" role="tabpanel" aria-labelledby="remote-tab" hidden={page !== 'remote'}>
-          <label className="switch">Tailscale로 원격 접속<input id="remote-enabled" type="checkbox" role="switch" checked={values.remote} onChange={(e) => set({ remote: e.target.checked })} /></label>
-          <div className="remote-port">
-            <label htmlFor="https-port">https 포트</label>
-            <input id="https-port" inputMode="numeric" aria-invalid={!validPort(values.httpsPort)} value={values.httpsPort} onChange={(e) => set({ httpsPort: e.target.value })} />
-            <small className="muted">443을 다른 서비스가 쓰고 있으면 8443처럼 다른 포트를 고르세요</small>
+        ))}
+      </nav>
+      <div className="settings-main">
+        <header className="settings-head">
+          <h2>{title}</h2>
+          <button type="button" id="settings-close" className="icon" aria-label="닫기" title="닫기" onClick={() => ref.current!.close()}>×</button>
+        </header>
+        <div className="settings-body">
+          <div id="remote" role="tabpanel" aria-labelledby="remote-tab" hidden={page !== 'remote'}>
+            <h4 className="settings-caption">Tailscale</h4>
+            <div className="settings-group">
+              <label className="settings-row switch">Tailscale로 원격 접속<input id="remote-enabled" type="checkbox" role="switch" checked={remote} onChange={(e) => changeRemote(e.target.checked)} /></label>
+              <div className="settings-row">
+                <label htmlFor="https-port">https 포트</label>
+                <input id="https-port" inputMode="numeric" aria-invalid={!validPort(port)} value={port} onChange={(e) => setPort(e.target.value)} onBlur={commitPort} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+              </div>
+            </div>
+            <p className="settings-note">같은 tailnet의 기기(휴대폰 웹앱, 다른 컴퓨터)가 이 컴퓨터에 붙습니다. 443을 다른 서비스가 쓰고 있으면 8443처럼 다른 포트를 고르세요.</p>
+            <p id="remote-status">{remote ? remoteText(status) : ''}</p>
+            <RelaySettings visible={page === 'remote'} />
           </div>
-          <p id="remote-status">{values.remote ? remoteText(status) : ''}</p>
-          <RelaySettings visible={page === 'remote'} />
+          <div id="claude" role="tabpanel" aria-labelledby="claude-tab" hidden={page !== 'claude'}>
+            <ClaudeAccountView visible={page === 'claude'} />
+          </div>
+          <div id="agent" role="tabpanel" aria-labelledby="agent-tab" hidden={page !== 'agent'}>
+            <div className="settings-group">
+              <div className="settings-row stacked">
+                <label htmlFor="claude-program">Claude 프로그램</label>
+                <input id="claude-program" placeholder="claude" spellCheck={false} autoComplete="off" value={program} onChange={(e) => setProgram(e.target.value)} onBlur={() => saveProgram(program)} />
+              </div>
+            </div>
+            <p className="settings-note">새 Claude 세션을 켤 때 실행할 명령입니다. 원격 기기가 이 컴퓨터에서 세션을 켤 때도 같은 명령을 씁니다.</p>
+          </div>
+          <div id="look" role="tabpanel" aria-labelledby="look-tab" hidden={page !== 'look'}>
+            <div className="settings-group" role="radiogroup" aria-label="테마">
+              {THEME_NAMES.map(([value, label]) => (
+                <label key={value} className="settings-row choice">
+                  {label}<input type="radio" name="theme" value={value} checked={theme === value} onChange={() => changeTheme(value)} />
+                </label>
+              ))}
+            </div>
+            <p className="settings-note">시스템은 운영체제의 밝기 설정을 따릅니다.</p>
+          </div>
+          <div id="lab" role="tabpanel" aria-labelledby="lab-tab" hidden={page !== 'lab'}>
+            <div className="settings-group">
+              <label className="settings-row switch">플로팅 디스플레이<input id="float-enabled" type="checkbox" role="switch" checked={float} onChange={(e) => changeFloat(e.target.checked)} /></label>
+            </div>
+            <p className="settings-note">아직 다듬는 중인 기능입니다.</p>
+          </div>
+          <div id="about" role="tabpanel" aria-labelledby="about-tab" hidden={page !== 'about'}>
+            <div className="settings-group">
+              <div className="settings-row"><span>버전</span><span className="settings-value">{version || '…'}</span></div>
+            </div>
+            <p className="settings-note">새 버전이 나오면 왼쪽 아래 도움말(?) 메뉴에서 업데이트합니다.</p>
+          </div>
         </div>
-        <div className="actions">
-          <button type="button" id="settings-cancel" onClick={() => ref.current!.close()}>취소</button>
-          <button value="save" className="primary">저장</button>
-        </div>
-      </form>
+      </div>
     </dialog>
   )
 }
@@ -397,15 +453,21 @@ function RelaySettings({ visible }: { visible: boolean }) {
 
   return (
     <section className="relay">
-      <h3>릴레이 <small className={`relay-state ${info?.status ?? ''}`}>{info ? RELAY_STATUS[info.status] : ''}</small></h3>
-      <p className="muted">Tailscale 없는 기기(휴대폰, 회사 PC)가 내 VPS의 릴레이를 거쳐 이 컴퓨터에 붙습니다. 내용은 종단 간 암호화되어 릴레이는 읽지 못합니다.</p>
-      <label htmlFor="relay-url">릴레이 주소</label>
-      <input id="relay-url" placeholder="https://relay.example.com" spellCheck={false} autoComplete="off" value={url} onChange={(e) => setUrl(e.target.value)} />
-      <label htmlFor="relay-secret">릴레이 비밀값 (MILLER_RELAY_SECRET)</label>
-      <div className="relay-row">
-        <input id="relay-secret" type="password" placeholder={info?.hasSecret ? '저장됨 (바꿀 때만 입력)' : ''} autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
-        <button type="button" id="relay-apply" disabled={!changed} onClick={apply}>{url.trim() || !info?.url ? '적용' : '끄기'}</button>
+      <h4 className="settings-caption">릴레이 <small className={`relay-state ${info?.status ?? ''}`}>{info ? RELAY_STATUS[info.status] : ''}</small></h4>
+      <div className="settings-group">
+        <div className="settings-row stacked">
+          <label htmlFor="relay-url">릴레이 주소</label>
+          <input id="relay-url" placeholder="https://relay.example.com" spellCheck={false} autoComplete="off" value={url} onChange={(e) => setUrl(e.target.value)} />
+        </div>
+        <div className="settings-row stacked">
+          <label htmlFor="relay-secret">릴레이 비밀값 (MILLER_RELAY_SECRET)</label>
+          <div className="relay-row">
+            <input id="relay-secret" type="password" placeholder={info?.hasSecret ? '저장됨 (바꿀 때만 입력)' : ''} autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
+            <button type="button" id="relay-apply" disabled={!changed} onClick={apply}>{url.trim() || !info?.url ? '적용' : '끄기'}</button>
+          </div>
+        </div>
       </div>
+      <p className="settings-note">Tailscale 없는 기기(휴대폰, 회사 PC)가 내 VPS의 릴레이를 거쳐 이 컴퓨터에 붙습니다. 내용은 종단 간 암호화되어 릴레이는 읽지 못합니다. 주소와 비밀값은 적용을 눌러야 바뀝니다.</p>
       {!!info?.error && <p className="relay-error">{info.error}</p>}
       {info?.status === 'connected' && (
         <>
@@ -426,8 +488,8 @@ function RelaySettings({ visible }: { visible: boolean }) {
       )}
       {!!info?.devices.length && (
         <>
-          <h4>연결한 기기</h4>
-          <ul className="relay-devices">
+          <h4 className="settings-caption">연결한 기기</h4>
+          <ul className="relay-devices settings-group">
             {info.devices.map((device) => (
               <li key={device.id}>
                 <span className={`dot ${device.online ? 'on' : ''}`} />

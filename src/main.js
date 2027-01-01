@@ -439,6 +439,7 @@ app.on('window-all-closed', () => app.quit())
 // ── 업데이트 ── 설치판만. 상태는 { version, ready, manual }(src/updater.js)
 const updater = app.isPackaged ? createUpdater({ shell, send: (state) => send('update:status', state) }) : null
 handle('update:get', () => updater?.state ?? null)
+handle('app:version', () => app.getVersion())
 ipcMain.on('app:relaunch', async () => {
   if (updater) {
     if (updater.state?.manual) return updater.apply() // macOS: 릴리스 페이지를 연다
