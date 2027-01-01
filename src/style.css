@@ -526,7 +526,8 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 #theme { width: 100%; padding: 7px 10px; background: var(--bg); border: 1px solid var(--line); }
 
 /* 작업 공간 목록: 접으면 지금 공간 이름만 보인다 */
-#spaces { flex: none; }
+/* 작업 공간 목록과 그 밑(세션 목록·보드)이 같은 바탕의 흰 묶음이라 한 덩어리로 보였다. 가로줄로 나눈다. */
+#spaces { flex: none; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 #spaces summary { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; list-style: none; }
 #spaces summary::-webkit-details-marker { display: none; }
 #spaces summary::before { content: ""; flex: none; width: 5px; height: 5px; margin: 0 2px 2px 0; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
