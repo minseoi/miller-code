@@ -56,6 +56,12 @@ test('호스트의 파일을 받아 두고, 무시하는 파일은 옮기지 않
   const dir = mirrors.enable(key, 'server')
   assert.equal(dir, path.join(home, 'server', 'app'))
   await until(() => mirrors.list()[key]?.state === 'synced')
+  // 맞추는 동안 받을 파일 수와 크기를 알리고, 다 받으면 진행률은 지운다.
+  const progress = statuses.filter((s) => s?.progress).map((s) => s.progress)
+  assert.ok(progress.length, '진행률을 알린다')
+  assert.equal(progress[0].files, 0)
+  assert.ok(progress[0].totalFiles >= 4 && progress[0].totalBytes > 0)
+  assert.equal(mirrors.list()[key].progress, undefined)
 
   assert.equal(fs.readFileSync(path.join(dir, 'src', 'main.js'), 'utf8'), 'console.log(1)\n')
   assert.ok(fs.statSync(path.join(dir, 'run.sh')).mode & 0o100, '실행 권한을 맞춘다')

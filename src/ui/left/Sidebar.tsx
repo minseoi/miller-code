@@ -24,8 +24,18 @@ export function showMenu(menu: HTMLElement | null, x: number, y: number) {
 }
 
 // 복사본 상태 설명: 어디에 받아 두었고 지금 맞는지
+// 받을 파일 크기 기준의 진행률(0~100). 크기가 다 0이면 파일 수로 센다.
+export function mirrorPercent(m?: MirrorStatus) {
+  const p = m?.state === 'syncing' ? m.progress : undefined
+  if (!p?.totalFiles) return null
+  return Math.floor(100 * (p.totalBytes ? p.bytes / p.totalBytes : p.files / p.totalFiles))
+}
+const megabytes = (bytes: number) => (bytes / 1024 ** 2).toFixed(1)
+
 function mirrorTitle(m: MirrorStatus) {
-  const state = { syncing: '맞추는 중', synced: `맞음 (파일 ${m.files ?? 0}개)`, offline: '호스트와 끊김', error: '오류' }[m.state]
+  const p = m.progress
+  const percent = mirrorPercent(m)
+  const state = { syncing: percent === null || !p ? '맞추는 중' : `맞추는 중 ${percent}% (파일 ${p.files} / ${p.totalFiles}개, ${megabytes(p.bytes)} / ${megabytes(p.totalBytes)} MB)`, synced: `맞음 (파일 ${m.files ?? 0}개)`, offline: '호스트와 끊김', error: '오류' }[m.state]
   return `이 컴퓨터의 복사본: ${m.dir}\n${state}${m.error ? `\n${m.error}` : ''}`
 }
 
@@ -33,6 +43,7 @@ function mirrorTitle(m: MirrorStatus) {
 // 끄면 맞추기만 멈추고 받아 둔 파일은 남는다. 다시 켜면 같은 폴더를 이어 쓴다.
 function MirrorToggle({ space, status, hostName }: { space: Space; status?: MirrorStatus; hostName?: string }) {
   const on = !!status
+  const percent = mirrorPercent(status)
   const title = on ? `${mirrorTitle(status)}\n누르면 동기화를 끕니다(받아 둔 파일은 남습니다)` : '복사본 동기화 꺼짐\n누르면 이 컴퓨터의 ~/Miller 아래에 파일을 받아 두고 호스트를 따라 맞춥니다'
   const toggle = (e: React.SyntheticEvent) => {
     e.preventDefault()
@@ -55,6 +66,7 @@ function MirrorToggle({ space, status, hostName }: { space: Space; status?: Mirr
         <path d="M21 12a9 9 0 0 0-15-6.7L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7" /><path d="M21 21v-5h-5" />
         {!on && <path d="M4 20 20 4" />}
       </svg>
+      {percent !== null && <span className="space-mirror-percent">{percent}%</span>}
     </span>
   )
 }

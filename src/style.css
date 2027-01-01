@@ -568,6 +568,7 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .space-mirror.off { color: var(--muted); opacity: .55; }
 .space-mirror.off:hover, .space-mirror.off:focus-visible { opacity: 1; }
 .space-mirror.syncing { color: var(--accent-text); }
+.space-mirror-percent { margin-left: 3px; font-size: 11px; font-variant-numeric: tabular-nums; line-height: 13px; }
 .space-mirror.syncing svg { animation: mirror-spin 1.2s linear infinite; }
 .space-mirror.offline, .space-mirror.error { color: var(--danger); }
 @keyframes mirror-spin { to { transform: rotate(360deg); } }
