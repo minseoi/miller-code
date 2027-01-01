@@ -12,7 +12,7 @@ import { Markdown } from '../components/markdown'
 import { useVisibleArea } from '../components/keyboard'
 import { type Tab, TabBar } from '../components/tab-bar'
 import { ChangesIcon, FilesIcon, GraphIcon, SessionsIcon } from '../components/tab-icons'
-import { type Epic, type Session, type State, call, hostLabel, useConnected, useConnection, useRemote, refreshHosts } from '../remote'
+import { type Epic, type Runners, type Session, type State, call, hostLabel, useConnected, useConnection, useRemote, refreshHosts } from '../remote'
 import { PullRefresh } from '../components/pull-refresh'
 import { type Colors, useColors, useStyles } from '../theme'
 import { spaceName, useUpOptions } from '../components/up'
@@ -65,6 +65,7 @@ function Sessions({ host, space }: { host: string; space: string }) {
   const color = useColors()
   const connected = useConnected(host)
   const { data, error, reload } = useRemote<State>(host, 'sessions:list', space)
+  const { data: runners } = useRemote<Runners>(host, 'runners:list', space) // 세션을 대신 돌릴 다른 컴퓨터
   const latest = useRef(data)
   useEffect(() => { latest.current = data }, [data])
   const [showClosed, setShowClosed] = useState(false)
@@ -110,10 +111,21 @@ function Sessions({ host, space }: { host: string; space: string }) {
     setPrompt({ title, value, action, submit: async (v) => { await submit(v); reload() } })
   const confirm = (title: string, label: string, onPress: () => unknown) => setMenu({ title, items: [{ label, danger: true, onPress }] })
   // 새 세션은 Claude가 첫 메시지를 받아야 목록에 생긴다. 그래서 세션 화면의 터미널 탭으로 바로 들어가 첫 메시지를 쓰게 한다.
-  const newSession = async (epic = '') => {
+  // 연결된 다른 컴퓨터가 있으면 어디서 돌릴지 먼저 묻는다.
+  const newSession = (epic = '') => {
+    if (!runners?.runners.length) return startSession(epic)
+    setMenu({
+      title: '어디서 실행할까요?',
+      items: [
+        { label: `${runners.self} (기본)`, onPress: () => startSession(epic) },
+        ...runners.runners.map((r) => ({ label: r.status === 'connected' ? r.name : `${r.name} · 연결 안 됨`, onPress: () => startSession(epic, r.host) })),
+      ],
+    })
+  }
+  const startSession = async (epic: string, runner?: string) => {
     setFailure('')
     try {
-      const terminal = await call<number>(host, 'sessions:new', space, epic)
+      const terminal = await call<number>(host, 'sessions:new', space, epic, ...(runner ? [runner] : []))
       router.push({ pathname: '/[session]', params: { session: 'new', mode: 'terminal', host, space, terminal: String(terminal), title: '새 Claude 세션' } })
     } catch (err) {
       setFailure((err as Error).message)
@@ -220,7 +232,7 @@ function SessionRow({ session, host, space, onMenu }: { session: Session; host: 
     <ListRow
       onPress={() => router.push({ pathname: '/[session]', params: { session: session.id, title: session.title, host, space } })}
       title={session.title}
-      subtitle={session.working > 0 ? `${session.working}개 작업중...` : undefined}
+      subtitle={[session.runner && `${session.runner}${session.offline ? ' · 꺼짐' : ''}에서 실행`, session.working > 0 && `${session.working}개 작업중...`].filter(Boolean).join(' · ') || undefined}
       onLongPress={onMenu}
       chevron={false}
       right={

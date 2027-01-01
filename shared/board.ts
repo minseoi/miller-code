@@ -21,7 +21,9 @@ export type Card = {
   additions?: string[] // 사용자가 나중에 보충한 요청
   plan?: string // Claude가 작업 중으로 옮기며 적은 작업 계획
 }
-export type Session = { id: string; title: string; updatedAt: number; waiting: number; working: number; done: number; decisions: number; unread: number; epic?: string | null }
+export type Session = { id: string; title: string; updatedAt: number; waiting: number; working: number; done: number; decisions: number; unread: number; epic?: string | null
+  // 다른 컴퓨터(실행 위치)에서 도는 세션: 그 컴퓨터 이름, 꺼져 있으면 offline(보관한 카드로 보인다)
+  runner?: string; offline?: boolean }
 export type Epic = { id: string; title: string; closed?: boolean }
 
 // 표시 순서대로
@@ -37,3 +39,6 @@ export const cardMatches = (card: Card, query: string) =>
 
 // 터미널은 앱 테마와 상관없이 늘 같은 색이다. 셸과 Claude가 어두운 배경을 기준으로 색을 고른다.
 export const TERMINAL_THEME = { background: '#161412', foreground: '#e9e2d8', cursor: '#eda65a', selectionBackground: '#4a3f33' }
+
+// 작업 공간의 세션을 돌릴 수 있는 컴퓨터들. self는 작업 공간이 있는 컴퓨터(기본 실행 위치)
+export type Runners = { self: string; runners: { host: string; name: string; status: 'connected' | 'connecting' | 'disconnected' }[] }

@@ -9,6 +9,7 @@
 //   node src/server.js relay <주소>   릴레이를 쓴다(Tailscale 없는 기기용). relay off로 끈다
 //   node src/server.js pair         기기를 연결할 연결 코드를 만든다
 //   node src/server.js devices      연결한 기기 (revoke <이름|ID>로 연결을 끊는다)
+//   node src/server.js runner ...   세션을 대신 돌릴 다른 컴퓨터(실행 위치)
 //
 // 서버를 꺼도 터미널은 터미널 호스트에서 계속 돈다. 다시 켜면 그대로 붙고,
 // 컴퓨터를 다시 켜 터미널이 사라졌으면 돌던 Claude 대화를 이어서 다시 연다.
@@ -40,6 +41,12 @@ function usage() {
   pair             기기를 연결할 연결 코드를 만든다(10분 동안 한 번)
   devices          연결한 기기를 보인다
   revoke <기기>    기기의 연결을 끊는다(이름이나 ID)
+
+  runner                              실행 위치(세션을 대신 돌릴 다른 컴퓨터)와 연결한 작업 공간
+  runner add <주소|연결 코드> <이름>  컴퓨터를 더한다. 주소는 Tailscale 기기 이름, 연결 코드는 그 컴퓨터가 만든 것
+  runner link <작업 공간> <이름> <그 컴퓨터의 폴더>   이 작업 공간의 세션을 그 컴퓨터의 폴더에서 돌릴 수 있게 한다
+  runner unlink <작업 공간> <이름>   연결을 끊는다
+  runner remove <이름>               컴퓨터를 뺀다
 
 데이터 폴더: ${dataDir} (MILLER_CODE_DATA로 바꾼다)`)
 }
@@ -169,6 +176,7 @@ async function start() {
   hosting.configureRelay()
   let relayConfig = JSON.stringify(core.hostSettings().relay)
   fs.watch(dataDir, (_event, file) => {
+    if (file === 'runners.json') return hosting.runners.reload()
     if (file !== 'host.json') return
     const next = JSON.stringify(core.hostSettings().relay)
     if (next === relayConfig) return
@@ -230,8 +238,67 @@ function httpsPort(value) {
   console.log(`https 포트: ${port}\ntailnet에 열려면: ${serveCommand(port)}`)
 }
 
-const [command = 'start', arg] = process.argv.slice(2)
-const commands = { start, share: () => share(arg, true), unshare: () => share(arg, false), list, service, relay: () => relay(arg), pair: pairCode, devices, revoke: () => revoke(arg), 'https-port': () => httpsPort(arg), help: usage, '--help': usage, '-h': usage }
+// 실행 위치: 이 컴퓨터의 작업 공간 세션을 다른 컴퓨터(예: 고성능 데스크톱)에서 돌린다. 돌고 있는 서버는 runners.json을 지켜본다.
+async function runner(action, ...args) {
+  const { runnerStore } = require('./runners')
+  const store = runnerStore(dataDir)
+  const hostOf = (name) => {
+    const { runners } = store.config()
+    const host = Object.keys(runners).find((h) => h === name || runners[h].name === name)
+    if (!host) throw new Error(`없는 실행 위치입니다: ${name} (runner로 목록을 봅니다)`)
+    return host
+  }
+  if (!action) {
+    const { runners, links } = store.config()
+    if (!Object.keys(runners).length) return console.log('실행 위치가 없습니다. miller-server runner add <주소|연결 코드> <이름>으로 더합니다.')
+    for (const [host, { name }] of Object.entries(runners)) {
+      console.log(`${name}  (${host.startsWith('relay:') ? '릴레이' : host})`)
+      for (const [space, map] of Object.entries(links)) if (map[host]) console.log(`  ${space} → ${map[host]}`)
+    }
+    return
+  }
+  if (action === 'add') {
+    const [target, name] = args
+    if (!target || !name) return usage()
+    let host = target
+    if (target.includes(require('../shared/e2ee').CODE_PREFIX)) {
+      const { createHosts } = require('./hosts')
+      const hosts = createHosts(() => {}, { dataDir })
+      try { host = (await hosts.pair(target, `${os.hostname()} (Miller Code 서버)`)).host } finally { hosts.close() }
+    }
+    store.changeConfig((c) => { c.runners[host] = { name } })
+    return console.log(`더함: ${name}\n작업 공간을 연결하려면: miller-server runner link <작업 공간> ${name} <그 컴퓨터의 폴더>`)
+  }
+  if (action === 'link') {
+    const [space, name, remoteDir] = args
+    if (!space || !name || !remoteDir) return usage()
+    const host = hostOf(name)
+    const dir = fs.realpathSync(path.resolve(space))
+    if (!createCore({ dataDir }).isShared(dir)) throw new Error(`공유한 작업 공간이 아닙니다: ${dir} (miller-server share로 먼저 공유하세요)`)
+    store.changeConfig((c) => { c.links[dir] = { ...c.links[dir], [host]: remoteDir } })
+    return console.log(`연결함: ${dir} → ${name}:${remoteDir}\n그 컴퓨터의 Miller Code에서도 이 폴더를 공유해 두어야 합니다.`)
+  }
+  if (action === 'unlink') {
+    const [space, name] = args
+    if (!space || !name) return usage()
+    const host = hostOf(name)
+    const dir = fs.realpathSync(path.resolve(space))
+    store.changeConfig((c) => { if (c.links[dir]) delete c.links[dir][host] })
+    return console.log(`연결을 끊었습니다: ${dir} → ${name}`)
+  }
+  if (action === 'remove') {
+    const host = hostOf(args[0])
+    store.changeConfig((c) => {
+      delete c.runners[host]
+      for (const map of Object.values(c.links)) delete map[host]
+    })
+    return console.log(`뺐습니다: ${args[0]}`)
+  }
+  usage()
+}
+
+const [command = 'start', arg, ...rest] = process.argv.slice(2)
+const commands = { start, share: () => share(arg, true), unshare: () => share(arg, false), list, service, relay: () => relay(arg), pair: pairCode, devices, revoke: () => revoke(arg), 'https-port': () => httpsPort(arg), runner: () => runner(arg, ...rest), help: usage, '--help': usage, '-h': usage }
 if (!Object.hasOwn(commands, command)) {
   usage()
   process.exit(1)

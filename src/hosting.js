@@ -7,20 +7,21 @@ const { PORT, startRemote } = require('./remote')
 const { createPush } = require('./push')
 const { createRelayHost } = require('./relay-host')
 const sync = require('./sync')
+const { createRunners } = require('./runners')
 
 // 원격 프로토콜 버전. 기기가 hello로 확인한다.
 const PROTOCOL = 2
 
 // 작업 폴더를 첫 인자로 받는 요청. 공유한 공간만 받는다.
 const SPACE_METHODS = new Set([
-  'sessions:list', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
+  'sessions:list', 'sessions:transcript', 'sessions:rename-session', 'sessions:rename', 'sessions:open', 'sessions:new', 'sessions:close',
   'epics:add', 'epics:rename', 'epics:remove', 'epics:close', 'epics:assign', 'epics:doc', 'epics:read',
   'board:load', 'board:read', 'board:read-all', 'board:answer', 'board:follow-up', 'board:add-task', 'board:add-request', 'board:cancel',
   'files:list', 'files:read', 'files:create', 'files:rename', 'files:duplicate', 'files:path', 'files:trash', 'files:upload',
   'document:read', 'document:save', 'git', 'terminal:create',
 ])
 // 둘째 인자가 세션 ID인 요청. 그 작업 공간의 세션만 받는다.
-const SESSION_METHODS = new Set(['sessions:open', 'sessions:close', 'sessions:rename-session', 'board:load', 'board:read', 'board:read-all', 'board:answer', 'board:follow-up', 'board:add-task', 'board:add-request', 'board:cancel'])
+const SESSION_METHODS = new Set(['sessions:transcript', 'sessions:open', 'sessions:close', 'sessions:rename-session', 'board:load', 'board:read', 'board:read-all', 'board:answer', 'board:follow-up', 'board:add-task', 'board:add-request', 'board:cancel'])
 // 터미널 번호를 첫 인자로 받는 요청. 공유한 공간의 터미널만 받는다.
 const TERMINAL_METHODS = new Set(['terminal:write', 'terminal:resize', 'terminal:claim', 'terminal:kill', 'terminal:size'])
 // 입력·크기는 어느 기기가 했는지 함께 넘긴다(마지막으로 입력한 기기의 크기를 따른다).
@@ -69,6 +70,8 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
   const push = (filter, message) => { for (const client of clients) if (filter(client)) client.push(message) }
   const broadcast = (event) => push(() => true, { event })
   const changed = () => { broadcast('changed'); onChanged() }
+  // 실행 위치: 이 공간의 세션을 다른 컴퓨터에서 돌리고, 터미널과 카드 조작을 그쪽으로 전한다.
+  const runners = createRunners(core, { push, onChanged: changed, log })
 
   core.events.on('terminal:data', (id, data, seq) => push((c) => c.subs.has(id), { event: 'output', terminal: id, data, seq }))
   core.events.on('terminal:resize', (id, cols, rows) => push((c) => c.subs.has(id), { event: 'resize', terminal: id, cols, rows }))
@@ -117,11 +120,14 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     spaces,
     space: (_client, dir) => ({ path: needSpace(dir), name: path.basename(dir) || dir }),
     // 작업 공간을 열 때 붙일 터미널들
-    'tabs:live': (_client, dir) => {
+    'tabs:live': async (_client, dir) => {
       needSpace(dir)
-      return [...core.terminals].filter(([, t]) => t.meta?.space === dir).map(([id, t]) => ({ attach: id, kind: t.meta.kind ?? '터미널' }))
+      const local = [...core.terminals].filter(([, t]) => t.meta?.space === dir).map(([id, t]) => ({ attach: id, kind: t.meta.kind ?? '터미널' }))
+      return runners.hasLinks(dir) ? [...local, ...await runners.liveTabs(dir)] : local
     },
-    'terminal:subscribe': subscribe,
+    'terminal:subscribe': (client, id) => (runners.isProxy(id) ? runners.subscribe(client, id) : subscribe(client, id)),
+    // 이 작업 공간의 세션을 돌릴 수 있는 다른 컴퓨터들
+    'runners:list': (_client, dir) => ({ self: os.hostname(), runners: runners.list(needSpace(dir)) }),
     'terminal:unsubscribe': (client, id) => { client.subs.delete(id) },
     'sync:manifest': async (_client, dir) => sync.manifest(needSpace(dir)),
     'sync:read': (_client, dir, file) => sync.read(needSpace(dir), file),
@@ -141,6 +147,15 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
   async function call(method, params, client) {
     if (Object.hasOwn(methods, method)) return methods[method](client, ...params)
     let result
+    // 다른 컴퓨터에서 도는 세션과 터미널의 요청은 그쪽으로 보낸다.
+    if (SPACE_METHODS.has(method) || TERMINAL_METHODS.has(method)) {
+      if (SPACE_METHODS.has(method)) needSpace(params[0])
+      const routed = await runners.call(method, params, client)
+      if (routed !== undefined) {
+        if (CHANGING.test(method)) changed()
+        return routed
+      }
+    }
     if (SPACE_METHODS.has(method)) {
       const dir = needSpace(params[0])
       if (method.startsWith('document:')) needDocument(dir, method, params[1])
@@ -149,6 +164,7 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
       // 터미널을 여는 요청은 어느 기기가 열었는지 넘긴다.
       const creates = { 'terminal:create': 2, 'sessions:open': 2, 'sessions:new': 2 }[method]
       result = await core.handlers[method](...(creates ? withClient(params, creates, client.id) : params))
+      if (method === 'sessions:list' && runners.hasLinks(dir)) result = await runners.mergeList(dir, result)
     } else if (TERMINAL_METHODS.has(method)) {
       needTerminal(params[0])
       const n = BY_CLIENT.get(method)
@@ -196,6 +212,7 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
   return {
     PORT,
     relay,
+    runners,
     configureRelay,
     get running() { return !!remote },
     async start() {
@@ -211,6 +228,7 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
       remote = null
       watchers.close()
       relay.close()
+      runners.close()
     },
   }
 }

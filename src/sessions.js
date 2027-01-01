@@ -109,7 +109,31 @@ function liveSessions(terminalPids) {
   return new Map([...found].map(([pid, { id, cwd }]) => [pid, { id, cwd }]))
 }
 
-// 이 폴더에서 시작한 Claude 대화인가
-const sessionStartedIn = (cwd, id) => /^[\w-]+$/.test(String(id)) && fs.existsSync(path.join(configDir(), 'projects', projectDirName(cwd), `${id}.jsonl`))
+// 대화 기록 파일
+const transcriptFile = (cwd, id) => path.join(configDir(), 'projects', projectDirName(cwd), `${id}.jsonl`)
 
-module.exports = { listSessions, findSession, liveSessions, sessionStartedIn }
+// 이 폴더에서 시작한 Claude 대화인가
+const sessionStartedIn = (cwd, id) => /^[\w-]+$/.test(String(id)) && fs.existsSync(transcriptFile(cwd, id))
+
+// 대화 기록을 from 바이트부터 최대 limit만큼 읽는다. 다른 컴퓨터가 기록을 조금씩 따라 받아 보관할 때 쓴다.
+async function readTranscript(cwd, id, from = 0, limit = 4 << 20) {
+  if (!/^[\w-]+$/.test(String(id))) throw new Error('잘못된 세션 ID입니다')
+  let handle
+  try {
+    handle = await fs.promises.open(transcriptFile(cwd, id), 'r')
+  } catch (err) {
+    if (err.code === 'ENOENT') return { size: 0, data: '' }
+    throw err
+  }
+  try {
+    const { size } = await handle.stat()
+    const start = Math.max(0, Math.min(Number(from) || 0, size))
+    const buffer = Buffer.alloc(Math.min(limit, size - start))
+    await handle.read(buffer, 0, buffer.length, start)
+    return { size, from: start, data: buffer.toString('base64') }
+  } finally {
+    await handle.close()
+  }
+}
+
+module.exports = { listSessions, findSession, liveSessions, sessionStartedIn, transcriptFile, readTranscript }

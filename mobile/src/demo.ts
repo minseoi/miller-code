@@ -13,7 +13,7 @@ let demoAccounts = [
 const now = Date.now()
 const minutes = (n: number) => now - n * 60_000
 
-type DemoSession = { id: string; title: string; updatedAt: number; epic: string | null; cards: Card[]; terminal: number | null }
+type DemoSession = { id: string; title: string; updatedAt: number; epic: string | null; cards: Card[]; terminal: number | null; runner?: string }
 
 function initial() {
   const epics: Epic[] = [{ id: 'e1', title: '모바일 웹앱' }, { id: 'e2', title: '지난 작업', closed: true }]
@@ -28,7 +28,7 @@ function initial() {
       ],
     },
     {
-      id: 'demo-2', title: '알림 방법 정리', updatedAt: minutes(45), epic: 'e1', terminal: null,
+      id: 'demo-2', title: '알림 방법 정리', updatedAt: minutes(45), epic: 'e1', terminal: null, runner: '데스크톱',
       cards: [{ id: 'c1', status: 'done', title: '플랫폼별 알림 방법', body: '데스크탑, 맥, 웹앱에서 알림 보여주는 방법 정리해줘', result: '데스크톱은 Electron Notification, 웹앱은 Web Push가 필요하다.' }],
     },
     {
@@ -112,7 +112,7 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
   }
   const count = (cards: Card[], status: Card['status']) => cards.filter((c) => c.status === status).length
   const summary = (s: DemoSession): Session => ({
-    id: s.id, title: s.title, updatedAt: s.updatedAt, epic: s.epic,
+    id: s.id, title: s.title, updatedAt: s.updatedAt, epic: s.epic, ...(s.runner && { runner: s.runner }),
     waiting: count(s.cards, 'waiting'), working: count(s.cards, 'working'), done: count(s.cards, 'done'),
     decisions: count(s.cards, 'needs_decision'), unread: s.cards.filter((c) => c.status === 'done' && !c.read).length,
   })
@@ -136,9 +136,10 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
     'claude:account': () => ({ account: { email: 'demo@example.com', name: '데모', organization: null, plan: 'Max 5x' }, usage: { session: { used: 34, resetsAt: new Date(Date.now() + 2.2 * 3600e3).toISOString() }, week: { used: 86, resetsAt: new Date(Date.now() + 3 * 86400e3).toISOString() }, weekOpus: null, weekSonnet: null }, error: '' }),
     // 실제 호스트처럼 터미널이 끝날 때까지 잠깐 걸린다
     'sessions:close': async (_space: string, id: string) => { await new Promise((r) => setTimeout(r, 1500)); state.sessions = state.sessions.filter((s) => s.id !== id) },
-    'sessions:new': (_space: string, epic: string | null) => {
+    'runners:list': () => ({ self: 'server', runners: [{ host: 'desktop', name: '데스크톱', status: 'connected' }] }),
+    'sessions:new': (_space: string, epic: string | null, runner?: string) => {
       const terminal = state.nextTerminal++
-      state.sessions.push({ id: `demo-new-${terminal}`, title: '새 세션', updatedAt: Date.now(), epic: epic ?? null, cards: [], terminal })
+      state.sessions.push({ id: `demo-new-${terminal}`, title: '새 세션', updatedAt: Date.now(), epic: epic ?? null, cards: [], terminal, ...(runner && { runner: '데스크톱' }) })
       return terminal
     },
     'sessions:open': (_space: string, session: string) => {
@@ -219,7 +220,7 @@ export function openDemo(channelOf: (send: (text: string) => void, close: () => 
       if (!handler) throw new Error(`데모에서는 아직 안 되는 요청입니다: ${method}`)
       const result = await handler(...(params ?? [])) // 시간이 걸리는 요청(닫기 등)도 흉내 낸다
       push({ id, result: result ?? null })
-      if (!['hello', 'ping', 'spaces', 'sessions:list', 'board:load', 'files:list', 'files:read', 'git', 'terminal:subscribe', 'claude:account', 'claude:accounts'].includes(method)) changed()
+      if (!['hello', 'ping', 'spaces', 'sessions:list', 'runners:list', 'board:load', 'files:list', 'files:read', 'git', 'terminal:subscribe', 'claude:account', 'claude:accounts'].includes(method)) changed()
     } catch (err) {
       push({ id, error: (err as Error).message })
     }

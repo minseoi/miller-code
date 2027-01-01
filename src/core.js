@@ -12,7 +12,7 @@ const { checkName, createEntry, duplicateEntry, entryPath, listDirs, readText, r
 const git = require('./git')
 const { readNames, writeName, titleOf } = require('./names')
 const { startHost } = require('./pty-client')
-const { listSessions, findSession, liveSessions, sessionStartedIn } = require('./sessions')
+const { listSessions, findSession, liveSessions, sessionStartedIn, readTranscript } = require('./sessions')
 const { sendPermission, sendAnswer, sendFollowUp, sendTask, sendMore, sendCancel, checkAnswer } = require('./answer')
 const { createScreens, createSizes } = require('./screens')
 const { saveTabs, loadTabs } = require('./tabs')
@@ -496,6 +496,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
       throw new Error('알 수 없는 요청입니다')
     },
     'sessions:list': sessionList,
+    'sessions:transcript': (dir, session, from) => readTranscript(dir, session, from),
     'sessions:open': openSession,
     'sessions:new': (dir, epic, client = LOCAL) => createTerminal(dir, { command: claudeCommand(), epic: epic || undefined, kind: 'Claude' }, client),
     'sessions:close': closeSession,
@@ -627,9 +628,11 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     }, 150))
   }
   // 세션이 돌고 있는 작업 공간. 탭에 없으면 Claude가 그 폴더에서 시작한 세션인지 본다.
+  // 다른 컴퓨터에서 도는 세션(runners.js)은 그 세션을 맡긴 이 컴퓨터의 작업 공간으로 본다.
+  let remoteSpaceOf = () => null
   const spaceOfSession = (session) => {
     const id = terminalOf(session)
-    return terminals.get(id)?.meta?.space ?? hostSettings().shared.find((dir) => sessionStartedIn(dir, session)) ?? null
+    return terminals.get(id)?.meta?.space ?? hostSettings().shared.find((dir) => sessionStartedIn(dir, session)) ?? remoteSpaceOf(session) ?? null
   }
   async function cardNotice(session, card) {
     const space = spaceOfSession(session)
@@ -661,6 +664,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
     dataDir, boardsDir, pluginDir, events, handlers, terminals, screens, sizes,
     ensureHost, hostSend, killAll, killAllAndWait, currentSessions, terminalOf, sessionIn, epicActions, renameSession, runGit, watchBoards,
     hostSettings, changeHost, isShared, share, usage,
+    setRemoteSpaces: (find) => { remoteSpaceOf = find },
   }
 }
 

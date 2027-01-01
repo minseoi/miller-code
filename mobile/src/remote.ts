@@ -12,7 +12,7 @@ import type { Epic, Session } from '../../shared/board'
 import { type Channel, type SignKey, createE2ee } from '../../shared/e2ee'
 
 export { STATUSES, cardMatches, cardNumber, cardQuestions } from '../../shared/board'
-export type { Card, Epic, Question, Session, Status } from '../../shared/board'
+export type { Card, Epic, Question, Runners, Session, Status } from '../../shared/board'
 export type { ChangedFile, Commit, Entry, GitFile, GitState } from '../../shared/git'
 export type Space = { path: string; name: string; decisions: number; unread: number }
 export type State = { folder: string | null; sessions: Session[]; epics: Epic[]; tabs: Record<string, { session: string; title: string }> }
