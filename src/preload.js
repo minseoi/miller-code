@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('millerCode', {
   hostPeers: () => ipcRenderer.invoke('hosts:peers'),
   hostSpaces: (host) => ipcRenderer.invoke('hosts:spaces', host),
   hostStatus: () => ipcRenderer.invoke('hosts:status'),
+  hostUsage: (host) => ipcRenderer.invoke('hosts:usage', host),
   onHostStatus: on('hosts:status'),
   mirrors: () => ipcRenderer.invoke('mirror:list'),
   enableMirror: (key, hostName) => ipcRenderer.invoke('mirror:enable', key, hostName),

@@ -456,8 +456,9 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   }
 
   // ── 시스템 ──
-  let lastCpu = { idle: 0, total: 0 }
-  function usage() {
+  // CPU는 지난번에 물은 뒤로의 비율이다. 묻는 쪽(이 화면, 원격 기기)마다 지난 값을 따로 둬야 서로 구간을 깎아 먹지 않는다.
+  const localCpu = { idle: 0, total: 0 }
+  function usage(lastCpu = localCpu) {
     let idle = 0
     let total = 0
     for (const { times } of os.cpus()) {
@@ -465,7 +466,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
       total += times.user + times.nice + times.sys + times.idle + times.irq
     }
     const cpu = 1 - (idle - lastCpu.idle) / (total - lastCpu.total || 1)
-    lastCpu = { idle, total }
+    Object.assign(lastCpu, { idle, total })
     return { cpu, ...memoryUsage() }
   }
 
@@ -589,7 +590,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
       }
     },
 
-    'system:usage': usage,
+    'system:usage': () => usage(),
 
     'host:get': hostSettings,
     'host:set': (change) => changeHost(Object.fromEntries(Object.entries(change ?? {}).filter(([key]) => ['claudeProgram', 'remote', 'relay', 'httpsPort'].includes(key)))),
@@ -659,7 +660,7 @@ function createCore({ dataDir = defaultDataDir(), nodePath = process.execPath } 
   return {
     dataDir, boardsDir, pluginDir, events, handlers, terminals, screens, sizes,
     ensureHost, hostSend, killAll, killAllAndWait, currentSessions, terminalOf, sessionIn, epicActions, renameSession, runGit, watchBoards,
-    hostSettings, changeHost, isShared, share,
+    hostSettings, changeHost, isShared, share, usage,
   }
 }
 

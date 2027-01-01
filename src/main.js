@@ -153,6 +153,8 @@ handle('hosts:spaces', async (host) => {
   return shared.map((s) => ({ path: spaceKey(conn.host, s.path), name: s.name, host: conn.name ?? conn.host }))
 })
 handle('hosts:status', () => hosts.status())
+// 원격 작업 공간을 보는 동안 하단바에 그 호스트의 CPU·RAM도 보인다. 끊겼거나 옛 버전 호스트면 null.
+handle('hosts:usage', (host) => hosts.connection(String(host)).call('system:usage').catch(() => null))
 
 // ── 복사본 모드 ── 원격 작업 공간의 파일을 이 컴퓨터 폴더에 받아 두고 호스트를 따라 맞춘다(호스트 → 이 컴퓨터 한쪽).
 // 작업은 호스트에서 하고, 복사본에서는 로컬 터미널로 앱을 띄워 본다.

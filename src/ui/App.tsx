@@ -1,6 +1,6 @@
 // 데스크톱 화면 전체: 사이드바·탭·터미널, 하단바, 플로팅 창, 대화상자
 import { useEffect, useState } from 'react'
-import { api } from './api'
+import { api, hostOf, isRemote } from './api'
 import { Dialogs, openSettings } from './dialogs'
 import { Sidebar } from './left/Sidebar'
 import { RightSidebar, ToggleRight } from './right/RightSidebar'
@@ -28,6 +28,17 @@ addEventListener('load', async () => {
 })
 
 const gigabytes = (bytes: number) => (bytes / 1024 ** 3).toFixed(1)
+type Usage = { cpu: number; memoryUsed: number; memoryTotal: number }
+
+function UsageText({ id, label, usage, title }: { id: string; label: string; usage: Usage; title: string }) {
+  return (
+    <span id={id} className="usage" title={title}>
+      {label && <span className="usage-label">{label}</span>}
+      <span>CPU {Math.round(usage.cpu * 100)}%</span>
+      <span>RAM {gigabytes(usage.memoryUsed)} / {gigabytes(usage.memoryTotal)} GB</span>
+    </span>
+  )
+}
 
 function updateTitle(code: boolean, release: { ready: boolean; manual: boolean } | null) {
   if (release?.manual) return '릴리스 페이지에서 새 버전을 받아 설치하세요'
@@ -36,13 +47,21 @@ function updateTitle(code: boolean, release: { ready: boolean; manual: boolean }
 }
 
 function Footer() {
-  const [usage, setUsage] = useState<{ cpu: number; memoryUsed: number; memoryTotal: number } | null>(null)
+  const [usage, setUsage] = useState<Usage | null>(null)
+  // 원격 작업 공간을 보는 동안은 그 호스트의 값도 앞에 붙인다. 끊겼으면 보이지 않는다.
+  const [remote, setRemote] = useState<{ host: string; usage: Usage } | null>(null)
   // 소스에서 돌릴 때는 코드가 바뀌면(code), 설치판은 GitHub Releases에 새 버전이 나오면(release) 알린다.
   const [code, setCode] = useState(false)
   const [release, setRelease] = useState<{ version: string; ready: boolean; manual: boolean } | null>(null)
   const update = code || !!release
   useEffect(() => {
-    const load = async () => setUsage(await api.usage())
+    const load = async () => {
+      const space = folder()
+      const host = isRemote(space) ? hostOf(space!) : null
+      const [local, far] = await Promise.all([api.usage(), host ? api.hostUsage(host) : null])
+      setUsage(local)
+      setRemote(host && far ? { host, usage: far } : null)
+    }
     load()
     const timer = setInterval(load, 2000)
     api.onCodeChanged(() => setCode(true))
@@ -65,8 +84,8 @@ function Footer() {
           {release ? (release.manual ? `v${release.version} 내려받기` : release.ready ? `v${release.version} 설치하고 다시 켜기` : `v${release.version} 받는 중…`) : '새 버전으로 업데이트'}
         </button>
       </div>
-      <span id="usage-cpu">{usage && `CPU ${Math.round(usage.cpu * 100)}%`}</span>
-      <span id="usage-memory">{usage && `RAM ${gigabytes(usage.memoryUsed)} / ${gigabytes(usage.memoryTotal)} GB`}</span>
+      {remote && <UsageText id="usage-remote" label={remote.host.split('.')[0]} usage={remote.usage} title={`${remote.host}의 CPU·메모리`} />}
+      {usage && <UsageText id="usage-local" label={remote ? '이 컴퓨터' : ''} usage={usage} title="이 컴퓨터의 CPU·메모리" />}
     </footer>
   )
 }

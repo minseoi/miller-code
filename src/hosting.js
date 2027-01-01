@@ -133,6 +133,8 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     'push:status': (_client, endpoint) => webPush.has(String(endpoint)),
     // 이 컴퓨터의 Claude 계정과 사용 한도. 토큰은 내보내지 않는다.
     'claude:account': () => core.handlers['claude:account'](),
+    // 하단바의 CPU·RAM. 원격 작업 공간을 보는 동안 그 기기가 2초마다 묻는다.
+    'system:usage': (client) => core.usage(client.cpu ??= { idle: 0, total: 0 }),
     'claude:accounts': (_client, action, id, code) => core.handlers['claude:accounts'](action, id, code),
   }
 
