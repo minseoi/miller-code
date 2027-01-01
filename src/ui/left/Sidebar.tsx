@@ -35,7 +35,10 @@ const megabytes = (bytes: number) => (bytes / 1024 ** 2).toFixed(1)
 function mirrorTitle(m: MirrorStatus) {
   const p = m.progress
   const percent = mirrorPercent(m)
-  const state = { syncing: percent === null || !p ? '맞추는 중' : `맞추는 중 ${percent}% (파일 ${p.files} / ${p.totalFiles}개, ${megabytes(p.bytes)} / ${megabytes(p.totalBytes)} MB)`, synced: `맞음 (파일 ${m.files ?? 0}개)`, offline: '호스트와 끊김', error: '오류' }[m.state]
+  const step = !p ? '' : p.phase === 'list' ? ' · 호스트에서 파일 목록 받는 중'
+    : p.phase === 'check' ? ` · 바뀐 파일 찾는 중 ${percent}% (${p.files} / ${p.totalFiles}개)`
+    : ` · 받는 중 ${percent}% (파일 ${p.files} / ${p.totalFiles}개, ${megabytes(p.bytes)} / ${megabytes(p.totalBytes)} MB)`
+  const state = { syncing: `맞추는 중${step}`, synced: `맞음 (파일 ${m.files ?? 0}개)`, offline: '호스트와 끊김', error: '오류' }[m.state]
   return `이 컴퓨터의 복사본: ${m.dir}\n${state}${m.error ? `\n${m.error}` : ''}`
 }
 
@@ -66,7 +69,8 @@ function MirrorToggle({ space, status, hostName }: { space: Space; status?: Mirr
         <path d="M21 12a9 9 0 0 0-15-6.7L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7" /><path d="M21 21v-5h-5" />
         {!on && <path d="M4 20 20 4" />}
       </svg>
-      {percent !== null && <span className="space-mirror-percent">{percent}%</span>}
+      {status?.state === 'syncing' && status.progress?.phase === 'list' && <span className="space-mirror-percent">목록</span>}
+      {percent !== null && <span className="space-mirror-percent">{status?.progress?.phase === 'check' ? '확인 ' : ''}{percent}%</span>}
     </span>
   )
 }

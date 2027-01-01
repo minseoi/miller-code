@@ -22,7 +22,7 @@ export type RelayInfo = { status: 'off' | 'connecting' | 'connected' | 'disconne
 export const errorText = (err: unknown) => String((err as Error)?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 // 복사본 모드: 원격 공간의 파일을 이 컴퓨터 폴더(dir)에 받아 둔 상태
 export type MirrorStatus = { state: 'syncing' | 'synced' | 'offline' | 'error'; dir: string; files?: number; changed?: number; error?: string; at: number
-  progress?: { files: number; totalFiles: number; bytes: number; totalBytes: number } }
+  progress?: { phase: 'list' | 'check' | 'fetch'; files: number; totalFiles: number; bytes: number; totalBytes: number } }
 export type SpaceCounts = { decisions: number; unread: number }
 
 type Api = {

@@ -57,7 +57,7 @@ async function pool(items, fn) {
 const safeName = (name) => String(name).replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'host'
 
 // send(channel, ...args)로 창에 상태를 알린다: 'mirror:status', 공간, { state, dir, files, error, at }.
-// 맞추는 중에는 progress { files, totalFiles, bytes, totalBytes }로 받은 만큼을 알린다.
+// 맞추는 중에는 progress { phase: list|check|fetch, files, totalFiles, bytes, totalBytes }로 어디까지 했는지 알린다.
 // state는 syncing(맞추는 중) | synced(맞음) | offline(호스트와 끊김) | error.
 function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.homedir(), 'Miller') }) {
   const configFile = path.join(dataDir, 'mirrors.json')
@@ -96,18 +96,10 @@ function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.ho
       do {
         m.dirty = false
         if (!mirrors.has(m.key)) return
-        setStatus(m, { state: 'syncing', error: '', progress: undefined })
-        const list = await conn.callWithin(MANIFEST_TIMEOUT, 'sync:manifest', m.remote)
-        const wanted = new Map(list.map((entry) => [entry.path, entry]))
-        const stale = []
-        for (const entry of list) {
-          const target = resolveInside(m.dir, entry.path) // 호스트가 복사본 밖을 가리키면 여기서 멈춘다
-          const stat = await fs.promises.lstat(target).catch(() => null)
-          if (!stat || !sameFile(stat, entry)) stale.push(entry)
-          else if (entry.link !== undefined && await fs.promises.readlink(target) !== entry.link) stale.push(entry)
-        }
-        // 받을 파일의 크기로 진행률을 센다. 창에는 0.25초에 한 번만 알린다(파일이 많으면 알림이 쏟아진다).
-        const progress = { files: 0, totalFiles: stale.length, bytes: 0, totalBytes: stale.reduce((sum, e) => sum + (e.size || 0), 0) }
+        // 진행률은 단계마다 센다: 목록 받기(list, 셀 수 없음) → 견주기(check, 파일 수) → 받기(fetch, 크기).
+        // 큰 저장소는 견주기가 오래 걸려서, 받을 때만 세면 한참 동안 퍼센트 없이 돌기만 했다.
+        // 창에는 0.25초에 한 번만 알린다(파일이 많으면 알림이 쏟아진다).
+        let progress = { phase: 'list', files: 0, totalFiles: 0, bytes: 0, totalBytes: 0 }
         let shown = 0
         const run = m.run = (m.run ?? 0) + 1
         const report = (force) => {
@@ -115,6 +107,21 @@ function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.ho
           shown = Date.now()
           if (m.run === run && m.status.state === 'syncing') setStatus(m, { progress: { ...progress } }) // 실패로 접은 뒤 남은 일꾼이 알리지 않게
         }
+        setStatus(m, { state: 'syncing', error: '', progress: { ...progress } })
+        const list = await conn.callWithin(MANIFEST_TIMEOUT, 'sync:manifest', m.remote)
+        const wanted = new Map(list.map((entry) => [entry.path, entry]))
+        const stale = []
+        progress = { phase: 'check', files: 0, totalFiles: list.length, bytes: 0, totalBytes: 0 }
+        report(true)
+        for (const entry of list) {
+          const target = resolveInside(m.dir, entry.path) // 호스트가 복사본 밖을 가리키면 여기서 멈춘다
+          const stat = await fs.promises.lstat(target).catch(() => null)
+          if (!stat || !sameFile(stat, entry)) stale.push(entry)
+          else if (entry.link !== undefined && await fs.promises.readlink(target) !== entry.link) stale.push(entry)
+          progress.files++
+          report(false)
+        }
+        progress = { phase: 'fetch', files: 0, totalFiles: stale.length, bytes: 0, totalBytes: stale.reduce((sum, e) => sum + (e.size || 0), 0) }
         if (stale.length) report(true)
         const fetchEntry = async (entry) => {
           if (entry.link !== undefined) return writeEntry(resolveInside(m.dir, entry.path), entry)

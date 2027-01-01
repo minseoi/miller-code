@@ -58,9 +58,12 @@ test('호스트의 파일을 받아 두고, 무시하는 파일은 옮기지 않
   await until(() => mirrors.list()[key]?.state === 'synced')
   // 맞추는 동안 받을 파일 수와 크기를 알리고, 다 받으면 진행률은 지운다.
   const progress = statuses.filter((s) => s?.progress).map((s) => s.progress)
-  assert.ok(progress.length, '진행률을 알린다')
-  assert.equal(progress[0].files, 0)
-  assert.ok(progress[0].totalFiles >= 4 && progress[0].totalBytes > 0)
+  assert.deepStrictEqual([...new Set(progress.map((p) => p.phase))], ['list', 'check', 'fetch'], '목록 받기 → 견주기 → 받기 차례로 알린다')
+  const check = progress.find((p) => p.phase === 'check')
+  assert.ok(check.totalFiles >= 4, '견주는 동안은 전체 파일 수로 센다')
+  const fetch = progress.find((p) => p.phase === 'fetch')
+  assert.equal(fetch.files, 0)
+  assert.ok(fetch.totalFiles >= 4 && fetch.totalBytes > 0)
   assert.equal(mirrors.list()[key].progress, undefined)
 
   assert.equal(fs.readFileSync(path.join(dir, 'src', 'main.js'), 'utf8'), 'console.log(1)\n')
