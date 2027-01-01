@@ -7,6 +7,10 @@ import { refreshSessions } from './left/store'
 import { refreshFiles, refreshGit } from './right/RightSidebar'
 import { areas, newTab, newText, recentFolders, renameTab, saveText, tabs } from './workspace'
 
+// macOS는 창 버튼이 화면 안에 떠서 탭·사이드바가 제목 표시줄 자리까지 올라간다.
+// Windows·Linux는 창 버튼 줄을 따로 두고 그 밑에서 화면을 시작한다(style.css의 [data-frame="bar"]).
+document.documentElement.dataset.frame = navigator.platform.startsWith('Mac') ? 'inset' : 'bar'
+
 flushSync(() => createRoot(document.getElementById('root')!).render(<App />))
 
 // 테스트가 화면 안의 값을 읽고 부른다.

@@ -85,6 +85,16 @@ button, .tabs, .resizer, #float, dialog { -webkit-app-region: no-drag; }
 #brand { position: absolute; z-index: 1; top: 10px; left: calc(var(--window-buttons) + 8px); display: flex; align-items: center; }
 #brand span { margin-right: 8px; white-space: nowrap; font-weight: 600; }
 
+/* Windows·Linux: 제목 표시줄을 한 줄 따로 두고(이름·사이드바 버튼·창 버튼), 사이드바와 탭은 그 밑에서 시작한다.
+   색은 main.js windowColors()의 창 버튼 바탕과 같아야 창 버튼 칸과 이어진다. */
+:root[data-frame="bar"] { --titlebar-bg: #1d1a17; }
+:root[data-frame="bar"][data-theme="light"] { --titlebar-bg: #faf8f5; }
+[data-frame="bar"] body::before { z-index: 0; background: var(--titlebar-bg); border-bottom: 1px solid var(--line); }
+[data-frame="bar"] #workspace { position: relative; padding-top: var(--titlebar); }
+[data-frame="bar"] #sidebar { padding-top: 0; }
+[data-frame="bar"] .side-tabs { padding-right: 10px; }
+[data-frame="bar"] #main:has(+ #right[hidden]) header { padding-right: 8px; }
+
 /* 시작 화면 */
 
 /* 상단 탭 */
