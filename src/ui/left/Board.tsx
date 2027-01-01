@@ -56,6 +56,22 @@ export function Board({ board }: { board: { id: string; title: string } }) {
     return () => { reload = () => {} }
   }, [])
 
+  // 마우스 뒤로 가기 버튼(버튼 3): 카드 상세 창이 떠 있으면 닫고, 아니면 ← 처럼 세션 목록으로 돌아간다.
+  // 창 어디서 눌러도 된다(터미널 위 포함). 다른 확인창이 떠 있으면 건드리지 않는다.
+  useEffect(() => {
+    const block = (e: MouseEvent) => { if (e.button === 3) e.preventDefault() }
+    const back = (e: MouseEvent) => {
+      if (e.button !== 3) return
+      e.preventDefault()
+      const open = document.querySelector<HTMLDialogElement>('dialog[open]')
+      if (open?.id === 'detail') open.close()
+      else if (!open) { openBoard(null); refreshSessions() }
+    }
+    window.addEventListener('mousedown', block, true)
+    window.addEventListener('mouseup', back, true)
+    return () => { window.removeEventListener('mousedown', block, true); window.removeEventListener('mouseup', back, true) }
+  }, [])
+
   // 카드 상태는 Claude만 바꾼다. 화면은 읽기 전용이다.
   const [hideRead, setHideRead] = useState(() => localStorage.getItem('board-hide-read') === '1')
   const toggleHideRead = () => setHideRead((on) => { localStorage.setItem('board-hide-read', on ? '0' : '1'); return !on })
