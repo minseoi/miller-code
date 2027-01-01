@@ -4,7 +4,6 @@ const path = require('node:path')
 const { createCore, lock, LOCAL } = require('./core')
 const { createHosting } = require('./hosting')
 const { createHosts, isRemote, spaceKey, terminalKey, parseSpace, parseTerminal } = require('./hosts')
-const { peers } = require('./remote')
 const { createMirrors } = require('./mirror')
 const { createUpdater } = require('./updater')
 
@@ -153,8 +152,12 @@ handle('spaces:counts', async (folders) => {
   }))
 })
 
-// 원격 작업 공간 추가: tailnet의 기기 목록과 그 호스트가 공유한 작업 공간
-handle('hosts:peers', () => peers())
+// 다른 컴퓨터 연결: 사용자가 적은 주소로 붙어 본다. 그 호스트가 공유한 작업 공간은 화면이 hosts:spaces로 받아 목록에 넣는다.
+handle('hosts:connect', async (host) => {
+  const conn = hosts.connection(String(host).trim())
+  await conn.ready()
+  return { host: conn.host, name: conn.name ?? conn.host }
+})
 handle('hosts:spaces', async (host) => {
   const conn = hosts.connection(String(host).trim())
   await conn.ready()

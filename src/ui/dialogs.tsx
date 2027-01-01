@@ -1,10 +1,11 @@
 // 대화상자: 확인, 설정, 저장, 원격 작업 공간 추가
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { api, apiIn, errorText, hostPath, isRemote, type Device, type Peer, type RelayInfo, type Space } from './api'
+import { api, apiIn, errorText, hostOf, hostPath, isRemote, type Device, type RelayInfo, type Space } from './api'
 import { LIMIT_NAMES, LOGIN_STEPS, resetText, SWITCH_NOTE, type ClaudeAccount, type ClaudeAccounts, type ClaudeLogin } from '../../shared/claude'
-import { enableFloat, floatEnabled, focusTerminal, openFolder, spaces, wasSaved, type Tab } from './workspace'
-import { refreshSessions } from './left/store'
+import { enableFloat, floatEnabled, focusTerminal, wasSaved, type Tab } from './workspace'
+import { connectHost, connectedHosts, forgetHost, getState, refreshSessions, useStore, type ConnectedHost } from './left/store'
+const getSpaces = () => getState().spaces
 
 // 열 때 상태를 먼저 그려 놓고 띄운다.
 function useOpener<T>(setState: (value: T) => void) {
@@ -446,77 +447,67 @@ function RelaySettings({ visible }: { visible: boolean }) {
 let openRemoteNow = () => {}
 export const openRemoteSpace = () => openRemoteNow()
 
+// 다른 컴퓨터 연결: 주소나 연결 코드로 컴퓨터를 연결하면 그 컴퓨터가 공유한 작업 공간이 모두 목록에 뜬다.
+// tailnet 기기를 훑지 않는다. 주소는 사용자가 적는다.
 function RemoteSpace() {
-  const [peers, setPeers] = useState<Peer[] | null>(null)
   const [host, setHost] = useState('')
-  const [list, setList] = useState<Space[] | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [ref, open] = useOpener((_: null) => { setPeers(null); setHost(''); setList(null); setError(''); setBusy(false) })
-  useEffect(() => {
-    openRemoteNow = () => {
-      open(null)
-      api.hostPeers().then(setPeers, (err: Error) => { setPeers([]); setError(err.message) })
-    }
-  })
-  const load = async (target: string) => {
+  const [hosts, setHosts] = useState<ConnectedHost[]>([])
+  const [ref, open] = useOpener((_: null) => { setHost(''); setError(''); setBusy(false); setHosts(connectedHosts()) })
+  useEffect(() => { openRemoteNow = () => open(null) })
+  const { spaces: listed, hosts: status } = useStore()
+  const connect = async (target: string) => {
     if (!target.trim()) return
-    setHost(target)
     setBusy(true)
     setError('')
-    setList(null)
     try {
       // 연결 코드면 먼저 이 컴퓨터를 그 호스트에 등록한다(릴레이를 거친다).
       const address = target.includes('miller1-') ? await api.pairHost(target.trim()) : target.trim()
-      if (address !== target.trim()) setHost('')
-      setList(await api.hostSpaces(address))
+      const connected: { host: string; name: string } = await api.connectHost(address)
+      await connectHost(connected.host, connected.name)
+      const shared = getSpaces().filter((s) => isRemote(s.path) && hostOf(s.path) === connected.host)
+      setHost('')
+      setHosts(connectedHosts())
+      if (!shared.length) setError('연결했지만 이 컴퓨터가 공유한 작업 공간이 아직 없습니다. 그 컴퓨터에서 공유를 켜면 바로 목록에 뜹니다.')
     } catch (err) {
       setError(errorText(err))
     }
     setBusy(false)
   }
-  const added = new Set(spaces().map((s) => s.path))
-  const add = async (space: Space) => {
-    ref.current!.close()
-    await openFolder(space)
+  const forget = async (h: ConnectedHost) => {
+    if (!await ask(`${h.name ?? h.host} 연결을 끊을까요?`, '그 컴퓨터의 작업 공간이 목록에서 빠지고 탭이 닫힙니다. 터미널은 그 컴퓨터에서 계속 돕니다.', '끊기')) return
+    await forgetHost(h.host)
+    setHosts(connectedHosts())
   }
 
   return (
     <dialog id="remote-space" ref={ref} aria-labelledby="remote-space-title" onClose={() => focusTerminal()}>
-      <form onSubmit={(e) => { e.preventDefault(); load(host) }}>
-        <h2 id="remote-space-title">다른 컴퓨터의 작업 공간</h2>
-        <label htmlFor="remote-host">컴퓨터</label>
+      <form onSubmit={(e) => { e.preventDefault(); connect(host) }}>
+        <h2 id="remote-space-title">다른 컴퓨터</h2>
+        <p className="muted">연결한 컴퓨터가 공유한 작업 공간이 모두 목록에 뜹니다. 그 컴퓨터에서 공유를 켜고 끄면 목록도 따라갑니다.</p>
+        <ul className="remote-hosts">
+          {!hosts.length && <li className="muted">연결한 컴퓨터가 없습니다.</li>}
+          {hosts.map((h) => {
+            const own = listed.filter((s) => isRemote(s.path) && hostOf(s.path) === h.host)
+            const on = status[h.host]?.status === 'connected'
+            return (
+              <li key={h.host}>
+                <button type="button" className={on ? '' : 'offline'} title={`${h.host}\n누르면 연결을 끊습니다`} onClick={() => forget(h)}>
+                  <span>{h.name ?? own[0]?.host ?? h.host.split('.')[0]}</span>
+                  <small>{own.length ? own.map((s) => s.name).join(', ') : '공유한 작업 공간 없음'}{on ? '' : ' · 꺼짐'}</small>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        <label htmlFor="remote-host">컴퓨터 연결</label>
         <div className="remote-host">
-          <input id="remote-host" placeholder="tailnet 기기 이름, 주소 또는 연결 코드" spellCheck={false} autoComplete="off" value={host} onChange={(e) => setHost(e.target.value)} />
-          <button id="remote-find" disabled={busy || !host.trim()}>{busy ? '찾는 중…' : host.includes('miller1-') ? '연결' : '찾기'}</button>
+          <input id="remote-host" placeholder="Tailscale 기기 이름, 주소 또는 연결 코드" spellCheck={false} autoComplete="off" value={host} onChange={(e) => setHost(e.target.value)} />
+          <button id="remote-find" disabled={busy || !host.trim()}>{busy ? '연결하는 중…' : '연결'}</button>
         </div>
-        {!list && (
-          <ul className="remote-peers">
-            {peers === null && <li className="muted">tailnet 기기를 읽는 중…</li>}
-            {peers?.map((peer) => (
-              <li key={peer.host}>
-                <button type="button" className={peer.online ? '' : 'offline'} onClick={() => load(peer.host)} title={peer.host}>
-                  <span>{peer.name}</span><small>{peer.online ? peer.os : '꺼짐'}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {list && (
-          <ul className="remote-spaces">
-            {!list.length && <li className="muted">이 컴퓨터가 공유한 작업 공간이 없습니다. 그 컴퓨터의 Miller Code에서 작업 공간을 오른쪽 클릭해 ‘원격 공유’를 켜거나, 서버라면 miller-server share &lt;폴더&gt;로 공유하세요.</li>}
-            {list.map((space) => (
-              <li key={space.path}>
-                <button type="button" disabled={added.has(space.path)} onClick={() => add(space)} title={hostPath(space.path)}>
-                  <span>{space.name}</span><small>{added.has(space.path) ? '추가됨' : hostPath(space.path)}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
         <p id="remote-error" role="alert">{error}</p>
         <div className="actions">
-          {list && <button type="button" onClick={() => { setList(null); setError('') }}>다른 컴퓨터</button>}
           <button type="button" id="remote-cancel" onClick={() => ref.current!.close()}>닫기</button>
         </div>
       </form>

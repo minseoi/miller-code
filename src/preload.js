@@ -51,7 +51,7 @@ contextBridge.exposeInMainWorld('millerCode', {
   getHost: () => ipcRenderer.invoke('host:get'),
   setHost: (change) => ipcRenderer.invoke('host:set', change),
   share: (dir, on) => ipcRenderer.invoke('host:share', dir, on),
-  hostPeers: () => ipcRenderer.invoke('hosts:peers'),
+  connectHost: (host) => ipcRenderer.invoke('hosts:connect', host),
   hostSpaces: (host) => ipcRenderer.invoke('hosts:spaces', host),
   hostStatus: () => ipcRenderer.invoke('hosts:status'),
   hostUsage: (host) => ipcRenderer.invoke('hosts:usage', host),

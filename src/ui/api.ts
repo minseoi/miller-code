@@ -13,7 +13,6 @@ export const isRemote = (dir: string | null | undefined) => !!dir?.startsWith('m
 export const hostPath = (dir: string) => (isRemote(dir) ? dir.slice(dir.indexOf('/', 'miller://'.length)) : dir)
 // 원격 공간의 호스트 주소
 export const hostOf = (dir: string) => decodeURIComponent(dir.slice('miller://'.length, dir.indexOf('/', 'miller://'.length)))
-export type Peer = { name: string; host: string; online: boolean; os: string }
 export type HostStatus = { status: 'connecting' | 'connected' | 'disconnected'; error: string; name?: string; via?: 'direct' | 'relay' | '' }
 // 릴레이(Tailscale 없는 기기가 붙는 길)의 설정과 상태, 연결한 기기
 export type Device = { id: string; name: string; pairedAt: number; lastSeen: number; online: boolean }

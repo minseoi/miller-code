@@ -95,7 +95,7 @@ function pairCode() {
 
 ${code}
 
-휴대폰은 웹앱의 설정 › 컴퓨터에, 다른 컴퓨터의 Miller Code에서는 작업 공간 + › 다른 컴퓨터의 작업 공간…에 붙여 넣습니다.`)
+휴대폰은 웹앱의 설정 › 컴퓨터에, 다른 컴퓨터의 Miller Code에서는 작업 공간 + › 다른 컴퓨터 연결…에 붙여 넣습니다.`)
 }
 
 function devices() {
@@ -175,9 +175,13 @@ async function start() {
   // 릴레이: 설정(host.json)이 바뀌면(miller-server relay) 다시 붙는다.
   hosting.configureRelay()
   let relayConfig = JSON.stringify(core.hostSettings().relay)
+  let sharedConfig = JSON.stringify(core.hostSettings().shared)
   fs.watch(dataDir, (_event, file) => {
     if (file === 'runners.json') return hosting.runners.reload()
     if (file !== 'host.json') return
+    // miller-server share/unshare: 연결한 기기들이 작업 공간 목록을 다시 받게 알린다.
+    const shared = JSON.stringify(core.hostSettings().shared)
+    if (shared !== sharedConfig) { sharedConfig = shared; hosting.changed() }
     const next = JSON.stringify(core.hostSettings().relay)
     if (next === relayConfig) return
     relayConfig = next

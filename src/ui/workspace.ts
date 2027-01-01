@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 import { TERMINAL_THEME } from '../../shared/board'
 import { api, apiIn, isRemote, setCurrentSpace } from './api'
 import { ask, choose, openRunners, openSave } from './dialogs'
-import { refreshSessions, showSessions, refreshSpaces } from './left/store'
+import { onDropSpace, refreshSessions, showSessions, refreshSpaces } from './left/store'
 import { refreshFiles, refreshGit } from './right/RightSidebar'
 
 declare const Terminal: any
@@ -634,10 +634,11 @@ setInterval(() => { if (restoredFolders.size) api.saveTabs(tabStates()) }, 10000
 addEventListener('beforeunload', () => { if (restoredFolders.size) api.saveTabsSync(tabStates()) })
 
 // 빼면 그 공간의 탭을 저장하고 닫는다. 다시 추가하면 그대로 되살아난다.
-export async function removeSpace(space: Folder) {
+// 원격 공간은 연결한 컴퓨터가 공유를 끄거나 연결을 끊을 때 묻지 않고 뺀다(quiet).
+export async function removeSpace(space: Folder, quiet = false) {
   const own = [...tabs].filter(([, t]) => t.folder === space.path)
   const detail = isRemote(space.path) ? '탭은 닫히지만 터미널은 그 컴퓨터에서 계속 돕니다.' : '이 작업 공간의 탭이 모두 닫힙니다. 다시 추가하면 되살아납니다.'
-  if (own.length && !await ask(`‘${space.name}’을 목록에서 뺄까요?`, detail, '빼기')) return
+  if (!quiet && own.length && !await ask(`‘${space.name}’을 목록에서 뺄까요?`, detail, '빼기')) return
   if (restoredFolders.has(space.path)) api.saveTabsSync(tabStates())
   // 다른 컴퓨터의 공간이면 터미널은 그 컴퓨터에서 계속 돌게 두고 보지만 않는다.
   for (const [id, t] of own) {
@@ -660,6 +661,8 @@ export async function removeSpace(space: Folder) {
   document.title = 'Miller Code'
   changed()
 }
+
+onDropSpace((space) => removeSpace(space, true))
 
 // 테스트가 화면 안의 값을 읽는다.
 Object.assign(window, { restoredFolders })

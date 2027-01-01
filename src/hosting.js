@@ -70,6 +70,9 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
   const push = (filter, message) => { for (const client of clients) if (filter(client)) client.push(message) }
   const broadcast = (event) => push(() => true, { event })
   const changed = () => { broadcast('changed'); onChanged() }
+  // 공유를 켜고 끄면 연결한 기기들이 작업 공간 목록을 다시 받게 알린다.
+  const share = core.handlers['host:share']
+  core.handlers['host:share'] = async (...args) => { const result = await share(...args); changed(); return result }
   // 실행 위치: 이 공간의 세션을 다른 컴퓨터에서 돌리고, 터미널과 카드 조작을 그쪽으로 전한다.
   const runners = createRunners(core, { push, onChanged: changed, log })
 
@@ -218,6 +221,7 @@ function createHosting(core, { onChanged = () => {}, onPaired = () => {}, onRela
     PORT,
     relay,
     runners,
+    changed,
     configureRelay,
     get running() { return !!remote },
     async start() {

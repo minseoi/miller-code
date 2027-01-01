@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { api, hostOf, isRemote, type MirrorStatus, type Space } from '../api'
-import { openRemoteSpace } from '../dialogs'
+import { ask, openRemoteSpace } from '../dialogs'
 import { folder as currentFolder, openFolder, openMirrorTerminal, removeSpace } from '../workspace'
 import { makeResizable } from '../resizable'
 import { Board } from './Board'
 import { Sessions } from './Sessions'
-import { toggleShare, useStore } from './store'
+import { forgetHost, toggleShare, useStore } from './store'
 
 export const Icon = ({ label, children, className, ...props }: { label: string; children: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
   <button className={className ? `icon ${className}` : 'icon'} title={label} aria-label={label} {...props}>
@@ -153,14 +153,20 @@ function Spaces() {
             menu.current!.hidePopover()
             api.enableMirror(target.path, target.host ?? hosts[hostOf(target.path)]?.name).catch(console.error)
           }}>이 컴퓨터에 복사본 두기</button>)}
-          <button id="space-remove" onClick={() => { menu.current!.hidePopover(); if (target) removeSpace(target) }}>목록에서 빼기</button>
+          {/* 원격 공간은 연결한 컴퓨터가 공유한 만큼 보인다. 빼려면 그 컴퓨터 연결을 끊는다. */}
+          {target && !isRemote(target.path) && <button id="space-remove" onClick={() => { menu.current!.hidePopover(); removeSpace(target) }}>목록에서 빼기</button>}
+          {target && isRemote(target.path) && <button id="space-forget-host" onClick={async () => {
+            menu.current!.hidePopover()
+            const name = target.host ?? hostOf(target.path)
+            if (await ask(`${name} 연결을 끊을까요?`, '그 컴퓨터의 작업 공간이 모두 목록에서 빠지고 탭이 닫힙니다. 터미널은 그 컴퓨터에서 계속 돕니다.', '끊기')) forgetHost(hostOf(target.path))
+          }}>이 컴퓨터 연결 끊기</button>}
         </div>,
         document.body,
       )}
       {createPortal(
         <div id="add-space-menu" className="menu" popover="auto" ref={addMenu}>
           <button id="add-local-space" onClick={() => { addMenu.current!.hidePopover(); openFolder() }}>이 컴퓨터의 폴더…</button>
-          <button id="add-remote-space" onClick={() => { addMenu.current!.hidePopover(); openRemoteSpace() }}>다른 컴퓨터의 작업 공간…</button>
+          <button id="add-remote-space" onClick={() => { addMenu.current!.hidePopover(); openRemoteSpace() }}>다른 컴퓨터 연결…</button>
         </div>,
         document.body,
       )}
