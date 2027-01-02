@@ -117,9 +117,12 @@ function handle(input) {
       // 여러 카드를 다룬 턴에서는 최종 응답을 카드 결과로 옮기지 않는다(다른 카드 이야기가 섞인다). 대신 끝낸 카드의
       // 결과가 한두 줄로 짧으면 한 번 돌려보내 그 카드 결과를 온전히 다시 적게 한다.
       const short = input.stop_hook_active || input.background_tasks?.length ? [] : shortResults(session, input.last_assistant_message ?? '')
-      saveReply(session, input.last_assistant_message ?? '', [...left, ...short].map((c) => c.id))
-      if (!left.length && !short.length) return null
+      // 사용자에게 묻고 끝낸 카드(“푸시할까요?”)가 완료로 가면 완료 칸에 묻혀 질문이 안 보인다. 한 번 돌려보낸다.
+      const asking = input.stop_hook_active || input.background_tasks?.length ? [] : askingCards(session, input.last_assistant_message ?? '')
+      saveReply(session, input.last_assistant_message ?? '', [...left, ...short, ...asking].map((c) => c.id))
+      if (!left.length && !short.length && !asking.length) return null
       const reasons = []
+      if (asking.length) reasons.push(`Your reply ends with a question for the user, but these cards were set to "done":\n${asking.map(line).join('\n')}\nA card whose work ends with a question (such as "푸시할까요?" or "이렇게 바꿀까요?") is waiting on the user: call update_card on it with status "needs_decision", the question, options with your recommendation marked, and what you did in context. If the question was not for the user (rhetorical, or already answered), leave it done.`)
       if (left.length) reasons.push(`These Miller Code cards are still open:\n${left.map(line).join('\n')}\nUpdate each with update_card: "done" with a result if finished, "needs_decision" with a question if you are waiting for the user (also when you ended with choices for the user to pick), or continue the work if it is unfinished.`)
       if (short.length) reasons.push(`You handled several cards this turn, so your final reply is not copied into any card, and these finished cards have only a short result:\n${short.map(line).join('\n')}\nCall update_card on each with status "done" and the full result for that card alone (what you did or found, how you checked it, anything left for the user), not a one-line summary and without the other cards.`)
       return { decision: 'block', reason: `${reasons.join('\n\n')}\nDo not repeat your previous reply.` }
@@ -216,6 +219,24 @@ function shortResults(session, reply) {
   const cards = readCards(dir, session)
   if (cards.filter((c) => c.replying || c.touched).length < 2) return []
   return cards.filter((c) => c.replying && c.status === 'done' && (c.result ?? '').trim().length < SHORT_RESULT && !sectionFor(reply, c.id))
+}
+
+// 글이 사용자에게 묻는 말로 끝나는가: 마지막 줄 끝의 ?(꾸밈 기호는 뺀다), 또는 '~까요.'
+function endsWithQuestion(text) {
+  const last = (text ?? '').trim().split('\n').filter((l) => l.trim()).at(-1) ?? ''
+  const tail = last.replace(/[\s*_`)\]"'”’」』]+$/u, '')
+  return /[?？]$/.test(tail) || /(까요|할래요|될까요)[.!]?$/.test(tail)
+}
+// 이번 턴에 완료로 간 카드 중 사용자에게 묻고 끝난 카드. 카드 하나만 다뤘으면 최종 응답이 그 카드 결과가 되니 응답을 본다.
+// 이번 턴에 결정 필요로 올린 카드가 있으면 그 질문이 이미 보드에 있으니 묻지 않는다.
+function askingCards(session, reply) {
+  const cards = readCards(dir, session)
+  const handled = cards.filter((c) => c.replying || c.touched)
+  if (handled.some((c) => c.status === 'needs_decision')) return []
+  const finished = cards.filter((c) => c.replying && c.status === 'done')
+  if (finished.length === 1 && handled.length === 1) return endsWithQuestion(reply) || endsWithQuestion(finished[0].result) ? finished : []
+  const own = finished.filter((c) => endsWithQuestion(c.result))
+  return own.length ? own : endsWithQuestion(reply) ? finished : []
 }
 
 function saveReply(session, message, left = []) {

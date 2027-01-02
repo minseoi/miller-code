@@ -192,6 +192,20 @@ test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => 
     changeCards(dir, 's1', (cards) => { cards.splice(n) })
   }
 
+  // 사용자에게 묻고 끝냈는데(“푸시할까요?”) 완료로 가면 한 번 돌려보내 결정 필요로 올리게 한다
+  {
+    const n = readCards(dir, 's1').length
+    say('질문으로 끝나는 일')
+    done(`c${n + 1}`)
+    assert.match(stop('고쳐서 커밋했어요. **푸시할까요?**'), /ends with a question[\s\S]*needs_decision/)
+    assert.equal(stop('고쳐서 커밋했어요. 푸시할까요?', { stop_hook_active: true }), '')
+    // 묻지 않고 끝낸 응답, 이번 턴에 이미 결정 필요로 올린 카드가 있을 때는 돌려보내지 않는다
+    say('그냥 끝나는 일')
+    done(`c${n + 2}`)
+    assert.equal(stop('고쳐서 커밋했어요. 왜 그런지는 위에 적었어요.'), '')
+    changeCards(dir, 's1', (cards) => { cards.splice(n) })
+  }
+
   // 턴이 도는 중에 보낸 메시지는 앞서 끝낸 카드의 표시를 지우지 않는다. Esc로 끊긴 뒤면 지운다
   const transcript = path.join(dir, 't.jsonl')
   const write = (...entries) => fs.writeFileSync(transcript, entries.map((e) => JSON.stringify(e)).join('\n') + '\n')
