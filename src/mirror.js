@@ -37,7 +37,7 @@ async function writeEntry(target, entry, data) {
 // 호스트가 요청을 모르면 그 컴퓨터의 Miller Code가 예전 코드로 돌고 있는 것이다(켠 뒤에 업데이트했거나 다시 켜지 않았다).
 const UNKNOWN = /알 수 없는 요청/
 const hostMessage = (err) => (UNKNOWN.test(err.message)
-  ? '호스트의 Miller Code가 복사본 모드를 모릅니다. 호스트 컴퓨터에서 Miller Code를 최신으로 업데이트하고 다시 켜 주세요(헤드리스 서버는 서비스 재시작).'
+  ? '호스트의 Miller Code가 미러를 모릅니다. 호스트 컴퓨터에서 Miller Code를 최신으로 업데이트하고 다시 켜 주세요(헤드리스 서버는 서비스 재시작).'
   : err.message)
 
 // 지운 파일의 빈 부모 폴더를 복사본 폴더 바로 아래까지 지운다.

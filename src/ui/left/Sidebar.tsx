@@ -39,7 +39,7 @@ function mirrorTitle(m: MirrorStatus) {
     : p.phase === 'check' ? ` · 바뀐 파일 찾는 중 ${percent}% (${p.files} / ${p.totalFiles}개)`
     : ` · 받는 중 ${percent}% (파일 ${p.files} / ${p.totalFiles}개, ${megabytes(p.bytes)} / ${megabytes(p.totalBytes)} MB)`
   const state = { syncing: `맞추는 중${step}`, synced: `맞음 (파일 ${m.files ?? 0}개)`, offline: '호스트와 끊김', error: '오류' }[m.state]
-  return `이 컴퓨터의 복사본: ${m.dir}\n${state}${m.error ? `\n${m.error}` : ''}`
+  return `이 컴퓨터의 미러: ${m.dir}\n${state}${m.error ? `\n${m.error}` : ''}`
 }
 
 // 원격 공간의 복사본 동기화 켜고 끄기. 꺼짐은 흐린 아이콘, 켜짐은 상태 색(맞음·맞추는 중·끊김/오류)으로 보인다.
@@ -47,7 +47,7 @@ function mirrorTitle(m: MirrorStatus) {
 function MirrorToggle({ space, status, hostName }: { space: Space; status?: MirrorStatus; hostName?: string }) {
   const on = !!status
   const percent = mirrorPercent(status)
-  const title = on ? `${mirrorTitle(status)}\n누르면 동기화를 끕니다(받아 둔 파일은 남습니다)` : '복사본 동기화 꺼짐\n누르면 이 컴퓨터의 ~/Miller 아래에 파일을 받아 두고 호스트를 따라 맞춥니다'
+  const title = on ? `${mirrorTitle(status)}\n누르면 미러를 끕니다(받아 둔 파일은 남습니다)` : '미러 꺼짐\n누르면 이 컴퓨터의 ~/Miller 아래에 파일을 받아 두고 호스트에서 바뀐 것만 받아 옵니다. 여기서 고친 것은 호스트에 가지 않습니다'
   const toggle = (e: React.SyntheticEvent) => {
     e.preventDefault()
     e.stopPropagation() // 작업 공간 버튼 안이라 공간 열기로 번지지 않게 한다
@@ -61,7 +61,7 @@ function MirrorToggle({ space, status, hostName }: { space: Space; status?: Mirr
       aria-checked={on}
       tabIndex={0}
       title={title}
-      aria-label={`복사본 동기화. ${title}`}
+      aria-label={`미러. ${title}`}
       onClick={toggle}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggle(e) }}
     >
@@ -156,7 +156,7 @@ function Spaces() {
                     </button>
                     {mirrors[space.path]?.state === 'error' && (
                       <div className="space-error" role="alert">
-                        <p>복사본을 맞추지 못했습니다. {mirrors[space.path].error}</p>
+                        <p>미러를 맞추지 못했습니다. {mirrors[space.path].error}</p>
                         <button onClick={() => api.syncMirror(space.path)}>다시 시도</button>
                       </div>
                     )}
@@ -176,14 +176,14 @@ function Spaces() {
             <button id="mirror-terminal" onClick={async () => {
               menu.current!.hidePopover()
               if (target.path === current || await openFolder(target)) openMirrorTerminal(target.path).catch(console.error)
-            }}>복사본에서 터미널 열기</button>
-            <button id="mirror-reveal" onClick={() => { menu.current!.hidePopover(); api.revealMirror(target.path) }}>{navigator.platform.startsWith('Mac') ? '복사본을 Finder에서 보기' : '복사본 폴더 열기'}</button>
+            }}>미러에서 터미널 열기</button>
+            <button id="mirror-reveal" onClick={() => { menu.current!.hidePopover(); api.revealMirror(target.path) }}>{navigator.platform.startsWith('Mac') ? '미러를 Finder에서 보기' : '미러 폴더 열기'}</button>
             <button id="mirror-sync" onClick={() => { menu.current!.hidePopover(); api.syncMirror(target.path) }}>지금 다시 맞추기</button>
-            <button id="mirror-off" onClick={() => { menu.current!.hidePopover(); api.disableMirror(target.path) }}>복사본 그만 맞추기</button>
-          </> : <button id="mirror-on" title="이 컴퓨터의 ~/Miller 아래에 파일을 받아 두고 호스트에서 바뀔 때마다 맞춥니다. 작업은 그대로 그 컴퓨터에서 합니다." onClick={() => {
+            <button id="mirror-off" onClick={() => { menu.current!.hidePopover(); api.disableMirror(target.path) }}>미러 끄기</button>
+          </> : <button id="mirror-on" title="이 컴퓨터의 ~/Miller 아래에 파일을 받아 두고 호스트에서 바뀐 것만 받아 옵니다. 여기서 고친 것은 호스트에 가지 않고, 작업은 그대로 그 컴퓨터에서 합니다." onClick={() => {
             menu.current!.hidePopover()
             api.enableMirror(target.path, target.host ?? hosts[hostOf(target.path)]?.name).catch(console.error)
-          }}>이 컴퓨터에 복사본 두기</button>)}
+          }}>이 컴퓨터에 미러 두기</button>)}
           {/* 원격 공간은 연결한 컴퓨터가 공유한 만큼 보인다. 빼려면 그 컴퓨터 연결을 끊는다. */}
           {target && !isRemote(target.path) && <button id="space-remove" onClick={() => { menu.current!.hidePopover(); removeSpace(target) }}>목록에서 빼기</button>}
           {target && isRemote(target.path) && <button id="space-forget-host" onClick={async () => {

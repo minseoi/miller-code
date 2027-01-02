@@ -173,7 +173,7 @@ handle('hosts:usage', (host) => hosts.connection(String(host)).call('system:usag
 const mirrors = createMirrors(hosts, { dataDir: userData, send })
 handle('mirror:list', () => mirrors.list())
 handle('mirror:enable', (key, hostName) => {
-  if (!isRemote(key)) throw new Error('원격 작업 공간만 복사본을 둘 수 있습니다')
+  if (!isRemote(key)) throw new Error('원격 작업 공간만 미러를 둘 수 있습니다')
   return mirrors.enable(key, hostName ? String(hostName) : undefined)
 })
 handle('mirror:disable', (key) => mirrors.disable(key))
@@ -185,7 +185,7 @@ handle('mirror:reveal', (key) => {
 // 복사본 폴더에서 도는 이 컴퓨터의 터미널. 탭은 원격 공간에 붙는다.
 handle('mirror:terminal', (key) => {
   const dir = mirrors.dirOf(key)
-  if (!dir) throw new Error('이 작업 공간에는 복사본이 없습니다')
+  if (!dir) throw new Error('이 작업 공간에는 미러가 없습니다')
   return handlers['terminal:create'](dir, { kind: '로컬 터미널' })
 })
 // 연결 코드로 다른 컴퓨터를 등록한다(릴레이를 거친다). 그 호스트의 공유 작업 공간을 돌려준다.
