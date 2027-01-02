@@ -144,7 +144,7 @@ export function Board({ board }: { board: { id: string; title: string } }) {
 
 declare const MillerCodeEditor: { renderMarkdown: (parent: HTMLElement, text: string) => () => void }
 
-function Markdown({ text }: { text: string }) {
+export function Markdown({ text }: { text: string }) {
   const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => MillerCodeEditor.renderMarkdown(box.current!, text), [text])
   return <div className="rich result" ref={box} />

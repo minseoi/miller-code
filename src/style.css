@@ -705,3 +705,16 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 #settings .host-forget { flex: none; padding: 4px 10px; border-radius: 6px; background: var(--fill); color: var(--error); }
 #settings .host-add { width: 100%; justify-content: flex-start; color: var(--accent-text); font-weight: 600; border-radius: 0; }
 #settings .host-add:hover { background: var(--fill); }
+
+/* 에픽 안내 문서: 카드 상세처럼 가운데 모달로 읽는다 */
+#epic-doc-view { width: min(760px, 86vw); height: min(640px, 84vh); padding: 0; border-radius: 20px; user-select: text; }
+#epic-doc-view .epic-doc-close { position: absolute; top: 14px; right: 14px; border-radius: 50%; background: var(--fill); color: var(--text); }
+#epic-doc-view article { height: 100%; overflow-y: auto; padding: 48px 72px 56px; font-size: 15px; line-height: 1.7; }
+#epic-doc-view .epic-doc-kind { font-size: 12px; font-weight: 600; color: var(--muted); }
+#epic-doc-view h1 { font-size: 26px; line-height: 1.35; margin: 2px 0 20px; }
+#epic-doc-view .rich.result { padding: 0; background: none; }
+#epic-doc-view .muted { color: var(--muted); }
+#epic-doc-view .epic-doc-actions { margin-top: 28px; }
+#epic-doc-view .epic-doc-actions button { padding: 6px 12px; border-radius: 8px; background: var(--fill); }
+#epic-doc-view .rich .ProseMirror { min-height: 0; max-width: none; margin: 0; padding: 0; }
+#epic-doc-view .rich .ProseMirror > h1:first-child { display: none; } /* 문서 첫 제목은 에픽 이름과 같아 위 제목과 겹친다 */

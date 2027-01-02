@@ -4,7 +4,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { api, isRemote, type Epic, type Session } from '../api'
 import { ask, openRunners } from '../dialogs'
 import { activate, confirmClose, folder as currentFolder, newClaude, newText, retitle, tabs } from '../workspace'
-import { showBoard } from './Board'
+import { Markdown, showBoard } from './Board'
 import { Icon, showMenu } from './Sidebar'
 import { refreshSessions, useStore } from './store'
 
@@ -21,7 +21,45 @@ async function assignEpic(session: string, epic: string) {
   refreshSessions()
 }
 
-async function openEpicDoc(id: string) {
+// 에픽 안내 문서는 휴대폰처럼 모달로 읽는다(원격 작업 공간이어도 그 컴퓨터에 읽어 달라고 한다).
+// 고쳐 쓰려면 이 컴퓨터의 작업 공간에서 '탭에서 편집'으로 연다.
+let showEpicDoc: (epic: Epic) => void = () => {}
+function openEpicDoc(epic: Epic) { showEpicDoc(epic) }
+
+function EpicDocDialog() {
+  const [epic, setEpic] = useState<Epic | null>(null)
+  const [text, setText] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    showEpicDoc = (next) => {
+      setEpic(next)
+      setText(null)
+      setError('')
+      api.epics('read', next.id).then((t: string | null) => setText(t ?? ''), (err: Error) => setError(errorText(err)))
+      if (!dialog.current!.open) dialog.current!.showModal()
+    }
+  }, [])
+  const remote = isRemote(currentFolder())
+  return (
+    <dialog id="epic-doc-view" aria-labelledby="epic-doc-title" ref={dialog} onClose={() => setEpic(null)} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
+      <button className="icon epic-doc-close" aria-label="안내 문서 닫기" title="닫기" onClick={() => dialog.current!.close()}>×</button>
+      {epic && (
+        <article>
+          <p className="epic-doc-kind">에픽 안내 문서</p>
+          <h1 id="epic-doc-title">{epic.title}</h1>
+          {error ? <p className="error">{error}</p>
+            : text == null ? <p className="muted">불러오는 중…</p>
+            : text.trim() ? <Markdown text={text} />
+            : <p className="muted">아직 비어 있습니다. 이 에픽에서 일하는 Claude가 알게 된 목표, 구조, 함정을 여기에 채워 갑니다.</p>}
+          {!remote && <div className="epic-doc-actions"><button type="button" onClick={() => { dialog.current!.close(); editEpicDoc(epic.id) }}>탭에서 편집</button></div>}
+        </article>
+      )}
+    </dialog>
+  )
+}
+
+async function editEpicDoc(id: string) {
   const file: string | null = await api.epics('doc', id)
   if (!file) return
   const open = [...tabs].find(([, t]) => t.file === file)
@@ -266,7 +304,7 @@ export function Sessions({ hidden }: { hidden: boolean }) {
                   className="epic-toggle"
                   data-epic={epic.id}
                   title={epic.id !== NO_EPIC ? `${epic.title}\n누르면 안내 문서를 봅니다` : undefined}
-                  onClick={epic.id === NO_EPIC ? () => toggleIn(`closedEpics:${folder}`, epic.id, !closed.has(epic.id)) : () => openEpicDoc(epic.id)}
+                  onClick={epic.id === NO_EPIC ? () => toggleIn(`closedEpics:${folder}`, epic.id, !closed.has(epic.id)) : () => openEpicDoc(epic)}
                   onContextMenu={epic.id === NO_EPIC ? undefined : (e) => {
                     e.preventDefault()
                     flushSync(() => setMenuEpic(epic))
@@ -299,6 +337,7 @@ export function Sessions({ hidden }: { hidden: boolean }) {
       </ul>
       {createPortal(
         <>
+          <EpicDocDialog />
           <div id="session-menu" className="menu" popover="auto" ref={sessionMenu}>
             <button id="session-rename" onClick={() => { hideMenus(); if (menuSession) startDraft({ kind: 'session', session: menuSession }) }}>이름 변경</button>
             {/* 탭에 열려 있을 때만 닫을 수 있다 */}
@@ -309,7 +348,7 @@ export function Sessions({ hidden }: { hidden: boolean }) {
             <button id="session-epic" onClick={() => { hideMenus(); pickDialog.current!.showModal() }}>에픽 변경</button>
           </div>
           <div id="epic-menu" className="menu" popover="auto" ref={epicMenu}>
-            <button id="epic-doc" onClick={() => { hideMenus(); openEpicDoc(menuEpic!.id) }}>안내 문서 열기</button>
+            <button id="epic-doc" onClick={() => { hideMenus(); openEpicDoc(menuEpic!) }}>안내 문서 열기</button>
             <button id="epic-new-session" hidden={!!menuEpic?.closed} onClick={() => { hideMenus(); newClaude(menuEpic!.id) }}>새 Claude 세션</button>
             <hr />
             <button id="epic-rename" onClick={() => { hideMenus(); if (menuEpic) startDraft({ kind: 'epic', epic: menuEpic }) }}>이름 변경</button>
