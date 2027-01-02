@@ -2,11 +2,11 @@
 // 세션은 데스크톱처럼 열린 에픽별로 묶고, 에픽이 없는 세션은 늘 보이는 '에픽 없음' 아래에 둔다.
 import { Stack, router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Files } from '../components/files'
 import { Changes, Graph } from '../components/git'
 import { Loading } from '../components/loading'
-import { Dot, ListRow, ListSection, MoreIcon, Pill, PlusIcon, StatusLabel } from '../components/list'
+import { Dot, ListRow, ListSection, MoreIcon, Pill, PlusIcon, StatusLabel, useReducedMotion } from '../components/list'
 import { Menu, type MenuItem, Modal, Prompt, type PromptRequest } from '../components/sheet'
 import { Markdown } from '../components/markdown'
 import { useVisibleArea } from '../components/keyboard'
@@ -286,11 +286,33 @@ function EpicDoc({ host, space, epic, onClose }: { host: string; space: string; 
 
 const baseName = (dir: string) => dir.split(/[\\/]/).filter(Boolean).pop() ?? dir
 
+// 작업 중 표시: 도는 원호와 '작업 중 N'. 기기의 '동작 줄이기'가 켜져 있으면 멈춘 점.
+function Working({ count }: { count?: number }) {
+  const color = useColors()
+  const styles = useStyles(makeStyles)
+  const still = useReducedMotion()
+  const [turn] = useState(() => new Animated.Value(0))
+  useEffect(() => {
+    if (still) return
+    const loop = Animated.loop(Animated.timing(turn, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web' }))
+    loop.start()
+    return () => loop.stop()
+  }, [still, turn])
+  return (
+    <View style={styles.working}>
+      {still ? <View style={[styles.workingDot, { backgroundColor: color.accentText }]} /> : (
+        <Animated.View style={[styles.spinner, { borderColor: color.accentSoft, borderTopColor: color.accentText, transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]} />
+      )}
+      <Text style={[styles.metaText, { color: color.accentText }]}>작업 중{count ? ` ${count}` : ''}</Text>
+    </View>
+  )
+}
+
 // 세션 줄: 제목, 그 아래 줄에 실행 위치·작업 중 개수와 결정·완료 라벨, 오른쪽에 메뉴(⋯). 길게 눌러도 메뉴가 열린다.
 function SessionRow({ session, host, space, onMenu }: { session: Session; host: string; space: string; onMenu: () => void }) {
   const styles = useStyles(makeStyles)
   const color = useColors()
-  const meta = [session.runner && `${session.runner}${session.offline ? ' · 꺼짐' : ''}에서 실행`, session.working > 0 && `작업 중 ${session.working}`].filter(Boolean) as string[]
+  const meta = [session.runner && `${session.runner}${session.offline ? ' · 꺼짐' : ''}에서 실행`].filter(Boolean) as string[]
   const labels = session.decisions > 0 || session.unread > 0
   return (
     // Link(<a>)로 감싸면 ⋯ 버튼을 눌러도 click이 링크까지 올라가 보드로 넘어간다. 그래서 줄 자체의 onPress로 연다.
@@ -298,8 +320,9 @@ function SessionRow({ session, host, space, onMenu }: { session: Session; host: 
       onPress={() => router.push({ pathname: '/[session]', params: { session: session.id, title: session.title, host, space } })}
       title={session.title}
       // 라벨은 제목 아래 줄에 둔다. 오른쪽에 두면 제목 칸이 좁아져 단어 가운데서 줄이 바뀌었다.
-      subtitle={meta.length || labels ? (
+      subtitle={meta.length || labels || session.working > 0 ? (
         <View style={styles.meta}>
+          {session.working > 0 && <Working count={session.working} />}
           {!!meta.length && <Text style={styles.metaText} numberOfLines={1}>{meta.join(' · ')}</Text>}
           {session.decisions > 0 && <StatusLabel kind="decision">결정 {session.decisions}</StatusLabel>}
           {session.unread > 0 && <StatusLabel kind="done">완료 {session.unread}</StatusLabel>}
@@ -333,6 +356,9 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   docCloseText: { fontSize: 15, color: color.accentText },
   docBody: { paddingHorizontal: 18, paddingVertical: 14 },
   docEmpty: { fontSize: 14, lineHeight: 21, color: color.muted },
+  working: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  spinner: { width: 11, height: 11, borderRadius: 6, borderWidth: 1.5 },
+  workingDot: { width: 7, height: 7, borderRadius: 4 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 },
   metaText: { fontSize: 13, color: color.muted },
   more: { width: 32, height: 32, marginRight: -8, alignItems: 'center', justifyContent: 'center' },

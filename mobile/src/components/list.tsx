@@ -120,7 +120,7 @@ export const MoreIcon = ({ color }: { color: string }) => (
 )
 
 // 기기의 '동작 줄이기'가 켜져 있으면 true. 켜져 있으면 움직임 없이 바로 바꾼다.
-function useReducedMotion() {
+export function useReducedMotion() {
   const [still, setStill] = useState(false)
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setStill, () => {})

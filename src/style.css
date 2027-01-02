@@ -718,3 +718,9 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 #epic-doc-view .epic-doc-actions button { padding: 6px 12px; border-radius: 8px; background: var(--fill); }
 #epic-doc-view .rich .ProseMirror { min-height: 0; max-width: none; margin: 0; padding: 0; }
 #epic-doc-view .rich .ProseMirror > h1:first-child { display: none; } /* 문서 첫 제목은 에픽 이름과 같아 위 제목과 겹친다 */
+
+/* 작업 중인 세션: 도는 원호로 한눈에 보이게 한다. 움직임 줄이기면 멈춘 점으로 */
+.session-working { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-text); }
+.spinner { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-color: currentColor; background: currentColor; width: 7px; height: 7px; } }

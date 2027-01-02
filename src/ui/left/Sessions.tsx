@@ -172,7 +172,7 @@ function SessionItem({ session, draft, menu }: { session: Session; draft: React.
         >
           <span className="session-title">{session.title}</span>
           <span className="session-info">
-            {!!session.working && <span>작업 중 {session.working}</span>}
+            {!!session.working && <span className="session-working"><span className="spinner" aria-hidden="true" />작업 중 {session.working}</span>}
             {!!session.decisions && <span className="dot decision">결정 {session.decisions}</span>}
             {!!session.unread && <span className="dot done">완료 {session.unread}</span>}
           </span>
