@@ -120,6 +120,8 @@ export async function pairHost(code: string) {
 // ── 연결 ──
 
 const HELLO_TIMEOUT = 10000
+const PROBE_TIMEOUT = 8000, PROBE_MISSES = 3 // 평소 확인: 8초씩 3번 연달아 답이 없어야 끊는다
+const RESUME_PROBE_TIMEOUT = 4000 // 앱으로 돌아왔을 때: 반쯤 죽은 연결이 흔하니 한 번에 판단한다
 
 class Connection {
   channel: Channel | null = null
@@ -243,7 +245,7 @@ class Connection {
     for (const call of this.pending.values()) call.reject(new Error('연결이 끊겼습니다'))
     this.pending.clear()
     this.notify()
-    if (this.error !== REVOKED) this.retryTimer = setTimeout(() => this.connect(), Math.min(500 * 2 ** this.retry++, 8000))
+    if (this.error !== REVOKED) this.retryTimer = setTimeout(() => this.connect(), Math.min(500 * 2 ** this.retry++, 8000) * (0.5 + Math.random())) // 여러 기기가 한꺼번에 몰려 붙지 않게 흩는다
   }
 
   private send<T>(method: string, ...params: unknown[]): Promise<T> {
@@ -261,11 +263,28 @@ class Connection {
   }
 
   // 앱으로 돌아오면 바로 확인한다. 휴대폰은 백그라운드에서 연결이 끊겨도 열린 것처럼 남아 있곤 해서, 응답이 없으면 끊고 다시 붙는다.
+  // 기다리는 사이 다른 데이터라도 왔으면 살아 있는 것이다.
   wake() {
     if (!this.connected || !this.channel) { this.retry = 0; this.connect(); return }
+    this.probe(RESUME_PROBE_TIMEOUT, 1)
+  }
+
+  // ping을 보내 본다. timeout 안에 답도 다른 데이터도 없으면 한 번 놓친 것이고, limit번 연달아 놓치면 끊는다.
+  // 호스트가 바빠 답이 늦은 것만으로 끊어 버리면, 다시 붙는 요청이 바쁜 호스트에 더 쌓여 점점 나빠진다.
+  private probing = false
+  private missed = 0
+  probe(timeout = PROBE_TIMEOUT, limit = PROBE_MISSES) {
     const current = this.channel
-    const timer = setTimeout(() => current.close(), 2000) // 죽은 연결은 close 알림도 늦으니 기다리지 않는다
-    this.send('ping').then(() => clearTimeout(timer), () => {})
+    if (!current || this.probing) return
+    this.probing = true
+    const before = this.heard
+    const timer = setTimeout(() => {
+      this.probing = false
+      if (current !== this.channel) return
+      if (this.heard > before) { this.missed = 0; return }
+      if (++this.missed >= limit) { this.missed = 0; current.close() } // 죽은 연결은 close 알림도 늦으니 기다리지 않는다
+    }, timeout)
+    this.send('ping').then(() => { clearTimeout(timer); this.probing = false; this.missed = 0 }, () => { clearTimeout(timer); this.probing = false })
   }
 
   // 당겨서 새로고침: 연결을 확인하고(죽었으면 다시 붙는다) 이 호스트를 보는 화면들이 다시 읽게 한다.
@@ -303,9 +322,9 @@ AppState.addEventListener('change', (state) => {
   if (state === 'active') for (const conn of connections.values()) conn.refresh() // 내려가 있던 동안 바뀐 것을 다시 읽는다
 })
 // 앱을 켜 둔 채로도 연결이 소리 없이 죽을 수 있다(와이파이↔LTE 전환, 릴레이 끊김). 그러면 요청이 답 없이 걸려
-// 화면이 옛 값에 멈춘 채 '연결됨'으로 보인다. 20초 넘게 아무것도 못 받았으면 ping으로 확인하고, 답이 없으면 다시 붙는다.
+// 화면이 옛 값에 멈춘 채 '연결됨'으로 보인다. 20초 넘게 아무것도 못 받았으면 ping으로 확인하고, 3번 연달아 답이 없으면 다시 붙는다.
 setInterval(() => {
-  for (const conn of connections.values()) if (conn.connected && Date.now() - conn.heard > 20000) conn.wake()
+  for (const conn of connections.values()) if (conn.connected && Date.now() - conn.heard > 20000) conn.probe()
 }, 10000)
 
 // 당겨서 새로고침. 스피너가 너무 빨리 사라지지 않게 잠깐 기다렸다 끝낸다.
@@ -363,8 +382,8 @@ export function useRemote<T>(host: string, method: string, ...params: unknown[])
     clearTimeout(retry.current)
     let settled = false
     // 연결이 소리 없이 죽으면 '연결됨'인 채로 답이 오지 않아 화면이 '불러오는 중'에 멈춘다.
-    // 답이 늦으면 연결을 확인한다: 죽었으면 끊고 다시 붙고, 다시 붙으면 이 화면이 다시 읽는다.
-    const slow = setTimeout(() => { if (!settled) conn.wake() }, SLOW_ANSWER)
+    // 답이 늦으면 연결을 확인한다: 정말 죽었으면(여러 번 답이 없으면) 끊고 다시 붙고, 다시 붙으면 이 화면이 다시 읽는다.
+    const slow = setTimeout(() => { if (!settled) conn.probe() }, SLOW_ANSWER)
     call<T>(host, method, ...params).then((value) => {
       remembered.set(key, value); sameKey.get(key)?.forEach((set) => set(value)); setError('')
     }, (err: Error) => {

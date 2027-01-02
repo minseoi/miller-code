@@ -42,7 +42,9 @@ function socketUrl(host) {
 const DIRECT_GRACE = 2500 // Tailscale로 바로 닿는지 먼저 보는 시간. 넘으면 릴레이도 함께 시도한다
 // 붙어 있는 동안 ping으로 연결이 살아 있는지 본다. 릴레이나 네트워크가 소켓을 닫지 않은 채 죽으면
 // 답이 영원히 오지 않아서, 기다리던 요청(복사본 맞추기 등)이 앱을 다시 켤 때까지 멈춰 있었다.
-const HEARTBEAT = { every: 15000, timeout: 10000 }
+// 연결 확인. 한동안(idle) 아무것도 못 받았을 때만 ping을 보내고, misses번 연달아 답이 없어야 끊는다.
+// 호스트가 바빠서 답이 늦는 것과 정말 끊긴 것을 가르려는 것이다. ping을 기다리는 사이 다른 데이터가 왔으면 놓친 것으로 치지 않는다.
+const HEARTBEAT = { every: 10000, idle: 20000, timeout: 8000, misses: 3 }
 const RELAY_ERRORS = { 4401: '이 기기의 연결이 해제되었습니다. 다시 연결해 주세요.', 4404: '호스트가 오프라인입니다' }
 
 // 웹소켓을 채널({ send, close, onmessage, onclose })로 감싼다. 열리면 resolve, 열리기 전에 실패하면 reject.
@@ -93,7 +95,8 @@ async function openRelay(record, hello) {
 class Connection extends EventEmitter {
   constructor(host, paired, heartbeat = HEARTBEAT) {
     super()
-    this.heartbeat = heartbeat
+    this.heartbeat = { ...HEARTBEAT, ...heartbeat }
+    this.heard = 0 // 마지막으로 무엇이든 받은 시각
     this.host = host
     this.paired = paired // 릴레이 호스트의 등록 정보를 읽고 고친다
     this.status = 'connecting' // connecting | connected | disconnected
@@ -193,14 +196,23 @@ class Connection extends EventEmitter {
   // 답이 없으면 소켓을 버리고 끊긴 것으로 친다. 기다리던 요청은 모두 실패로 끝나고 곧 다시 붙는다.
   beat(attempt, channel) {
     clearInterval(this.beatTimer)
+    const { every, idle, timeout, misses: limit } = this.heartbeat
+    let missed = 0, probing = false
+    this.heard = Date.now()
     this.beatTimer = setInterval(() => {
-      this.callWithin(this.heartbeat.timeout, 'ping').catch(() => {
+      if (probing || channel !== this.channel) return
+      if (Date.now() - this.heard < idle) { missed = 0; return }
+      probing = true
+      const before = this.heard
+      this.callWithin(timeout, 'ping').then(() => { missed = 0 }, () => {
         if (channel !== this.channel) return
+        if (this.heard > before) { missed = 0; return } // 답은 늦었지만 다른 데이터는 오고 있다
+        if (++missed < limit) return
         this.channel = null
         channel.close()
         this.failed(attempt, '호스트가 응답하지 않습니다')
-      })
-    }, this.heartbeat.every)
+      }).finally(() => { probing = false })
+    }, every)
   }
 
   failed(attempt, error) {
@@ -211,10 +223,11 @@ class Connection extends EventEmitter {
     this.setStatus('disconnected', this.status === 'connected' ? error : (this.lastError || error))
     this.lastError = ''
     // 연결이 해제된 기기는 다시 연결할 때까지 붙지 않는다.
-    if (!this.closed && this.error !== RELAY_ERRORS[4401]) this.timer = setTimeout(() => this.connect(), Math.min(1000 * 2 ** this.retry++, 30000))
+    if (!this.closed && this.error !== RELAY_ERRORS[4401]) this.timer = setTimeout(() => this.connect(), Math.min(1000 * 2 ** this.retry++, 30000) * (0.5 + Math.random())) // 여러 기기가 한꺼번에 몰려 붙지 않게 흩는다
   }
 
   receive(text) {
+    this.heard = Date.now()
     let message
     try { message = JSON.parse(text) } catch { return }
     if (message.event) return this.emit('event', message)
