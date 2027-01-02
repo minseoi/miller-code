@@ -24,6 +24,7 @@ const dark = {
   fill: 'rgba(255, 240, 225, 0.08)',
   accentSoft: '#3a2a18',
   error: '#f0857d',
+  gutter: '#7d7369',
 }
 const light: Colors = {
   bg: '#ffffff',
@@ -44,8 +45,16 @@ const light: Colors = {
   fill: 'rgba(60, 40, 20, 0.07)',
   accentSoft: '#fdf3e7',
   error: '#c4382e',
+  gutter: '#a69c91',
 }
 export type Colors = typeof dark
+
+// 디자인 토큰: 데스크톱 src/style.css의 --r-*, --h-*, --fs-*와 같은 이름. 부품은 숫자 대신 이것만 쓴다.
+// 휴대폰은 손가락이라 버튼이 32(보조 알약)와 44(주 동작·입력칸·줄 최소 높이). 글자는 본문 16(아이폰이 16 미만 입력칸을 확대한다).
+// 꺼진 버튼은 투명도 대신 fill 면 + gutter 글자(주황에 투명도를 주면 켜진 다른 색 버튼처럼 보였다).
+export const radius = { sm: 6, md: 10, lg: 14, xl: 20, full: 999 } as const
+export const size = { badge: 18, md: 32, lg: 44 } as const
+export const font = { caption: 12, meta: 13, body: 16, heading: 17, title: 22 } as const
 export type ThemeSetting = 'system' | 'dark' | 'light'
 export const THEMES: [ThemeSetting, string][] = [['system', '시스템'], ['dark', '다크'], ['light', '라이트']]
 

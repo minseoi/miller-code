@@ -3,7 +3,7 @@
 import { type Token, type Tokens, marked } from 'marked'
 import { Fragment, type ReactNode, useMemo } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { type Colors, useStyles } from '../theme'
+import { type Colors, font, radius, useStyles } from '../theme'
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, SFMono-Regular, Menlo, monospace' })
 
@@ -108,9 +108,9 @@ const unescape = (text: string) => text.replace(/&(amp|lt|gt|quot|#39);/g, (m) =
 
 const makeStyles = (color: Colors) => StyleSheet.create({
   root: { gap: 10 },
-  text: { fontSize: 15, lineHeight: 22, color: color.text },
-  heading: { fontWeight: '700', marginTop: 4 },
-  headingBig: { fontSize: 17, lineHeight: 24 },
+  text: { fontSize: font.body, lineHeight: 24, color: color.text, ...(Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as object) : null) },
+  heading: { fontWeight: '600', marginTop: 4 },
+  headingBig: { fontSize: font.heading, lineHeight: 24 },
   strong: { fontWeight: '700' },
   em: { fontStyle: 'italic' },
   del: { textDecorationLine: 'line-through', color: color.muted },
@@ -121,11 +121,11 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   bullet: { minWidth: 16, color: color.muted },
   itemBody: { flex: 1, gap: 4 },
   quote: { gap: 6, paddingLeft: 10, borderLeftWidth: 3, borderLeftColor: color.line },
-  codeBlock: { borderRadius: 8, backgroundColor: color.bar },
+  codeBlock: { borderRadius: radius.md, backgroundColor: color.bar },
   codeInner: { padding: 10 },
   codeText: { fontFamily: MONO, fontSize: 13, lineHeight: 19, color: color.text },
   hr: { height: StyleSheet.hairlineWidth, backgroundColor: color.line },
-  table: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.line, borderRadius: 6 },
+  table: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.line, borderRadius: radius.sm },
   row: { flexDirection: 'row' },
   headRow: { backgroundColor: color.bar },
   cell: { paddingHorizontal: 8, paddingVertical: 5, borderRightWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.line },

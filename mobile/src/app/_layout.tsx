@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { applySafeArea } from '../safe-area'
-import { type Colors, useColors, useStyles } from '../theme'
+import { type Colors, font, useColors, useStyles } from '../theme'
 import { applyUpdate, useUpdate } from '../update'
 import { useParentScreens } from '../history'
 import '../push' // 컴퓨터에 붙을 때마다 푸시 구독을 알린다
@@ -25,7 +25,7 @@ export default function Layout() {
           headerStyle: { backgroundColor: color.bar },
           headerShadowVisible: false,
           headerTitleAlign: 'center',
-          headerTitleStyle: { fontSize: 16, fontWeight: '700' },
+          headerTitleStyle: { fontSize: font.heading, fontWeight: '600' },
           headerTintColor: color.text,
           contentStyle: { backgroundColor: color.grouped },
           headerBackButtonDisplayMode: 'minimal',
@@ -59,7 +59,7 @@ function UpdateScreen() {
 const makeStyles = (color: Colors) => StyleSheet.create({
   page: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingBottom: 48, backgroundColor: color.grouped },
   badge: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accentSoft },
-  title: { marginTop: 24, fontSize: 22, fontWeight: '700', color: color.text, textAlign: 'center' },
+  title: { marginTop: 24, fontSize: font.title, fontWeight: '600', color: color.text, textAlign: 'center' },
   body: { marginTop: 8, fontSize: 15, lineHeight: 22, color: color.muted, textAlign: 'center' },
   button: { marginTop: 28, alignSelf: 'stretch', maxWidth: 320, width: '100%', alignItems: 'center', justifyContent: 'center', height: 50, borderRadius: 12, backgroundColor: color.accent },
   buttonText: { fontSize: 16, fontWeight: '600', color: color.onAccent },

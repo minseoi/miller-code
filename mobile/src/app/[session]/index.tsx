@@ -11,7 +11,7 @@ import { BoardIcon, TerminalIcon } from '../../components/tab-icons'
 import { TerminalPane } from '../../components/terminal-pane'
 import { type Card, STATUSES, type State, call, cardMatches, cardNumber, useRemote, refreshHosts } from '../../remote'
 import { PullRefresh } from '../../components/pull-refresh'
-import { type Colors, useStyles } from '../../theme'
+import { type Colors, font, radius, size, useStyles } from '../../theme'
 import { spaceName, useUpOptions } from '../../components/up'
 
 type Mode = 'board' | 'terminal'
@@ -111,8 +111,8 @@ function Board({ host, space, session }: { host: string; space: string; session:
             titleColor={section.status === 'needs_decision' ? color.accentText : undefined}
             right={section.status === 'done' && (
               <>
-                <Pressable style={({ pressed }) => [styles.chip, styles.chipButton, pressed && { opacity: 0.6 }, !unread && { opacity: 0.4 }]} disabled={!unread} accessibilityRole="button" onPress={() => call(host, 'board:read-all', space, session).then(reload, () => {})}>
-                  <Text style={[styles.chipText, styles.chipButtonText]}>모두 읽음</Text>
+                <Pressable style={({ pressed }) => [styles.chip, styles.chipButton, pressed && { opacity: 0.6 }]} disabled={!unread} accessibilityRole="button" onPress={() => call(host, 'board:read-all', space, session).then(reload, () => {})}>
+                  <Text style={[styles.chipText, styles.chipButtonText, !unread && { color: color.gutter }]}>모두 읽음</Text>
                 </Pressable>
                 <Pressable style={[styles.chip, styles.chipToggle]} onPress={toggleHideRead} accessibilityRole="switch" accessibilityState={{ checked: hideRead }}>
                   <Text style={styles.chipText}>읽은 카드 숨기기</Text>
@@ -152,22 +152,22 @@ function CardRow({ host, space, session, card }: { host: string; space: string; 
 const makeStyles = (color: Colors) => StyleSheet.create({
   list: { paddingTop: 12, paddingBottom: 32 },
   tools: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 18 },
-  add: { height: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, backgroundColor: color.accent },
-  addText: { fontSize: 15, fontWeight: '600', color: color.onAccent },
+  add: { height: size.lg, justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.md, backgroundColor: color.accent },
+  addText: { fontSize: font.body, fontWeight: '600', color: color.onAccent },
   body: { flex: 1 },
   pane: { flex: 1 },
   hidden: { display: 'none' },
   behind: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0, zIndex: -1 },
   cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.grouped },
   searchBox: { flex: 1, justifyContent: 'center' },
-  search: { height: 36, paddingLeft: 12, paddingRight: 36, fontSize: 16, color: color.text, backgroundColor: color.fill, borderRadius: 10 },
-  clear: { position: 'absolute', right: 9, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
-  chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  search: { height: size.lg, paddingLeft: 16, paddingRight: 40, fontSize: font.body, color: color.text, backgroundColor: color.fill, borderRadius: radius.md },
+  clear: { position: 'absolute', right: 12, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.full },
   chipToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 0 },
-  chipText: { fontSize: 12, fontWeight: '500', color: color.muted },
-  chipButton: { backgroundColor: color.fill, paddingHorizontal: 10, paddingVertical: 4 }, // 누르는 것임이 보이게 알약 바탕
+  chipText: { fontSize: font.meta, fontWeight: '400', color: color.muted },
+  chipButton: { height: size.md, justifyContent: 'center', backgroundColor: color.fill, paddingHorizontal: 12, paddingVertical: 0 }, // 누르는 것임이 보이게 알약 바탕
   chipButtonText: { color: color.text },
   count: { fontWeight: '400' },
-  number: { fontSize: 14.5, color: color.muted },
+  number: { fontSize: font.body, color: color.muted },
   muted: { fontSize: 13, color: color.muted },
 })

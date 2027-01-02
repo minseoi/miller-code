@@ -1,7 +1,7 @@
 // 카드 상세: 결정에 답하기, 추가 작업·요청 보충 보내기, 작업 취소, 읽음 표시. 상태는 Claude만 바꾼다.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { type Card, type Question, STATUSES, call, cardNumber, cardQuestions, useRemote, refreshHosts } from '../../remote'
 import { PullRefresh } from '../../components/pull-refresh'
 import { type StatusKind, StatusLabel } from '../../components/list'
@@ -9,7 +9,7 @@ import { Loading } from '../../components/loading'
 import { Markdown } from '../../components/markdown'
 import { Menu } from '../../components/sheet'
 import { centerOnFocus, useKeyboardCover } from '../../components/keyboard'
-import { type Colors, useStyles } from '../../theme'
+import { type Colors, font, radius, size, useStyles } from '../../theme'
 import { bottomInset } from '../../safe-area'
 import { useUpOptions } from '../../components/up'
 
@@ -161,8 +161,8 @@ function FollowUpForm({ placeholder, label, onSend }: { placeholder: string; lab
         editable={!sending}
       />
       {!!error && <Text style={styles.error}>{error}</Text>}
-      <Pressable style={[styles.primary, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim() || sending} onPress={send}>
-        <Text style={styles.primaryText}>{sending ? '보내는 중…' : label}</Text>
+      <Pressable style={[styles.primary, !text.trim() && styles.off]} disabled={!text.trim() || sending} onPress={send}>
+        <Text style={[styles.primaryText, !text.trim() && styles.offText]}>{sending ? '보내는 중…' : label}</Text>
       </Pressable>
     </View>
   )
@@ -216,7 +216,7 @@ function AnswerForm({ questions, onSend }: { questions: Question[]; onSend: (pic
       ))}
       {!!error && <Text style={styles.error}>{error}</Text>}
       {(!instant || !!texts[0].trim()) && (
-        <Pressable style={[styles.primary, !complete && { opacity: 0.4 }]} disabled={!complete || state === 'sending'} onPress={() => send()}>
+        <Pressable style={[styles.primary, !complete && styles.off]} disabled={!complete || state === 'sending'} onPress={() => send()}>
           <Text style={styles.primaryText}>{state === 'sending' ? '보내는 중…' : '답 보내기'}</Text>
         </Pressable>
       )}
@@ -224,25 +224,30 @@ function AnswerForm({ questions, onSend }: { questions: Question[]; onSend: (pic
   )
 }
 
+// 웹에서 한국어가 단어 가운데서 줄이 바뀌지 않게 한다('버튼 만 / 들어줘')
+const KEEP = Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as object) : null
+
 const makeStyles = (color: Colors) => StyleSheet.create({
   page: { padding: 16, gap: 14, paddingBottom: bottomInset(48) },
-  title: { fontSize: 24, lineHeight: 31, fontWeight: '800', letterSpacing: -0.4, color: color.text },
+  title: { fontSize: font.title, lineHeight: 29, fontWeight: '600', letterSpacing: -0.2, color: color.text, ...KEEP },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: -4 },
   section: { gap: 8, marginTop: 8 },
   // 칸 제목은 굵기와 크기로만 본문과 가른다
-  heading: { fontSize: 16, fontWeight: '700', color: color.text, lineHeight: 22 },
-  box: { gap: 8, padding: 14, borderRadius: 16, backgroundColor: color.card },
-  text: { fontSize: 15.5, lineHeight: 23, color: color.text },
+  heading: { fontSize: font.heading, fontWeight: '600', color: color.text, lineHeight: 22 },
+  box: { gap: 8, paddingVertical: 12, paddingHorizontal: 16, borderRadius: radius.lg, backgroundColor: color.card },
+  text: { fontSize: font.body, lineHeight: 24, color: color.text, ...KEEP },
   addition: { marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
   additionLabel: { marginBottom: 2, fontSize: 12, fontWeight: '600', color: color.muted },
-  muted: { fontSize: 14, color: color.muted },
-  option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 13, paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', backgroundColor: color.fill },
+  muted: { fontSize: font.meta, color: color.muted },
+  option: { minHeight: size.lg, justifyContent: 'center', paddingHorizontal: 15, paddingVertical: 9, borderRadius: radius.md, borderWidth: 1, borderColor: 'transparent', backgroundColor: color.fill },
   detail: { marginTop: 3, fontSize: 13, lineHeight: 18, color: color.muted },
   optionOn: { borderColor: color.accent, backgroundColor: color.accentSoft },
-  input: { minHeight: 44, paddingHorizontal: 13, paddingVertical: 11, fontSize: 16, lineHeight: 22, color: color.text, borderRadius: 12, backgroundColor: color.fill },
-  primary: { height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: color.accent },
-  primaryText: { fontSize: 16, fontWeight: '700', color: color.onAccent },
-  cancel: { height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: color.card, marginTop: 8 },
-  cancelText: { fontSize: 16, fontWeight: '600', color: color.error },
+  input: { minHeight: size.lg, paddingHorizontal: 16, paddingVertical: 11, fontSize: font.body, lineHeight: 22, color: color.text, borderRadius: radius.md, backgroundColor: color.fill },
+  primary: { height: size.lg, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.accent },
+  primaryText: { fontSize: font.body, fontWeight: '600', color: color.onAccent },
+  off: { backgroundColor: color.fill },
+  offText: { color: color.gutter },
+  cancel: { height: size.lg, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.card, marginTop: 8 },
+  cancelText: { fontSize: font.body, fontWeight: '600', color: color.error },
   error: { color: color.error },
 })

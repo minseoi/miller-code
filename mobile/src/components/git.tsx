@@ -8,7 +8,7 @@ import Svg, { Circle, G, Path } from 'react-native-svg'
 import { usePullRefresh } from './pull-refresh'
 import { Loading } from './loading'
 import { Toggle } from './list'
-import { type Colors, useStyles } from '../theme'
+import { type Colors, font, radius, size, useStyles } from '../theme'
 import { Menu, type MenuItem, type PickItem, SearchPicker } from './sheet'
 
 type Result<T> = { value?: T; error?: string }
@@ -122,8 +122,8 @@ export function Changes({ host, space }: { host: string; space: string }) {
                 ))}
               </View>
               <TextInput style={styles.input} value={message} onChangeText={setMessage} placeholder="커밋 메시지" placeholderTextColor={color.muted} multiline />
-              <Pressable style={[styles.primary, (!message.trim() || !count || !!busy) && { opacity: 0.4 }]} disabled={!message.trim() || !count || !!busy} onPress={commit}>
-                <Text style={styles.primaryText}>{busy === 'commit' ? '커밋하는 중…' : `커밋 ${count}`}</Text>
+              <Pressable style={[styles.primary, (!message.trim() || !count || !!busy) && styles.off]} disabled={!message.trim() || !count || !!busy} onPress={commit}>
+                <Text style={[styles.primaryText, (!message.trim() || !count || !!busy) && { color: color.gutter }]}>{busy === 'commit' ? '커밋하는 중…' : `커밋 ${count}`}</Text>
               </Pressable>
               {!!error && <Text style={styles.error}>{error}</Text>}
             </View>
@@ -305,33 +305,34 @@ function CommitFiles({ host, space, hash }: { host: string; space: string; hash:
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  list: { padding: 12, gap: 4, paddingBottom: 48 },
-  graphList: { padding: 12, paddingBottom: 48 },
+  list: { padding: 16, gap: 8, paddingBottom: 48 },
+  graphList: { padding: 16, paddingBottom: 48 },
   notice: { padding: 16, color: color.muted, textAlign: 'center' },
-  branchPick: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8, backgroundColor: color.bar },
-  branch: { flex: 1, fontSize: 15, fontWeight: '600', color: color.text },
-  caret: { fontSize: 13, color: color.muted },
-  actions: { flexDirection: 'row', gap: 6 },
+  branchPick: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: size.lg, paddingHorizontal: 16, borderRadius: radius.lg, backgroundColor: color.card },
+  branch: { flex: 1, fontSize: font.body, fontWeight: '600', color: color.text },
+  caret: { fontSize: font.meta, color: color.muted },
+  actions: { flexDirection: 'row', gap: 8 },
   action: { flex: 1, alignItems: 'center' },
-  button: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: color.bar },
-  buttonText: { fontSize: 14, color: color.text },
-  input: { minHeight: 44, padding: 10, fontSize: 15, color: color.text, borderRadius: 8, borderWidth: 1, borderColor: color.line, backgroundColor: color.bar },
-  primary: { alignItems: 'center', padding: 12, borderRadius: 8, backgroundColor: color.accent },
-  primaryText: { fontSize: 15, fontWeight: '600', color: color.onAccent },
+  button: { height: size.lg, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: color.card },
+  buttonText: { fontSize: font.body, color: color.text },
+  input: { minHeight: size.lg, paddingHorizontal: 15, paddingVertical: 10, fontSize: font.body, color: color.text, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.card },
+  primary: { height: size.lg, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.accent },
+  off: { backgroundColor: color.fill },
+  primaryText: { fontSize: font.body, fontWeight: '600', color: color.onAccent },
   error: { color: color.error },
-  headingRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14, marginBottom: 4, paddingHorizontal: 4 },
-  heading: { flex: 1, fontSize: 13, fontWeight: '600', color: color.muted },
+  headingRow: { flexDirection: 'row', alignItems: 'center', marginTop: 16, marginBottom: 0, paddingHorizontal: 16 },
+  heading: { flex: 1, fontSize: font.meta, fontWeight: '600', color: color.muted },
   count: { fontWeight: '400' },
-  link: { fontSize: 13, color: color.accentText },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 10, borderRadius: 8, backgroundColor: color.bar },
-  name: { fontSize: 15, color: color.text },
-  small: { fontSize: 12, color: color.muted },
-  state: { width: 16, fontSize: 13, fontWeight: '600', color: color.accentText, textAlign: 'center' },
-  rowAction: { fontSize: 13, color: color.muted },
-  commit: { flexDirection: 'row', gap: 8, paddingHorizontal: 10, backgroundColor: color.bar }, // 줄 사이를 띄우지 않아야 선이 이어진다
+  link: { fontSize: font.meta, color: color.accentText },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: size.lg, paddingVertical: 10, paddingHorizontal: 16, borderRadius: radius.lg, backgroundColor: color.card },
+  name: { fontSize: font.body, color: color.text },
+  small: { fontSize: font.meta, color: color.muted },
+  state: { width: 16, fontSize: font.meta, fontWeight: '600', color: color.accentText, textAlign: 'center' },
+  rowAction: { fontSize: font.meta, color: color.muted },
+  commit: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, backgroundColor: color.card }, // 줄 사이를 띄우지 않아야 선이 이어진다
   lanes: { alignSelf: 'stretch', overflow: 'hidden' },
   refHead: { color: color.onAccent, backgroundColor: color.accent },
   refTag: { color: color.muted, borderColor: color.line },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  ref: { fontSize: 11, paddingHorizontal: 6, borderRadius: 8, overflow: 'hidden', color: color.accentText, borderWidth: 1, borderColor: color.accent },
+  ref: { fontSize: font.caption, paddingHorizontal: 6, borderRadius: radius.full, overflow: 'hidden', color: color.accentText, borderWidth: 1, borderColor: color.accent },
 })

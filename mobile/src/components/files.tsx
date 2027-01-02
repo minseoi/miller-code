@@ -5,7 +5,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { type Entry, call, refreshHosts, useRemote } from '../remote'
 import { usePullRefresh } from './pull-refresh'
 import { Loading } from './loading'
-import { type Colors, useColors, useStyles } from '../theme'
+import { type Colors, font, radius, size, useColors, useStyles } from '../theme'
 import { FileIcon, fileKind } from './file-icons'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from './sheet'
 
@@ -128,20 +128,20 @@ export function Files({ host, space }: { host: string; space: string }) {
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  list: { padding: 12 },
-  actions: { flexDirection: 'row', gap: 6 },
-  action: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: color.bar },
-  actionText: { fontSize: 14, color: color.text },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: color.bar },
-  tree: { backgroundColor: color.bar },
-  first: { borderTopLeftRadius: 12, borderTopRightRadius: 12, paddingTop: 4 },
-  last: { borderBottomLeftRadius: 12, borderBottomRightRadius: 12, paddingBottom: 4 },
-  body: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 10 },
+  list: { padding: 16 },
+  actions: { flexDirection: 'row', gap: 8 },
+  action: { height: size.md, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.full, backgroundColor: color.fill },
+  actionText: { fontSize: font.body, fontWeight: '600', color: color.text },
+  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: color.card },
+  tree: { backgroundColor: color.card },
+  first: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
+  last: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
+  body: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: size.lg, paddingVertical: 10, paddingHorizontal: 16 },
   icon: { width: 10, fontSize: 11, color: color.muted, marginRight: -2 },
-  name: { flex: 1, fontSize: 15, color: color.text },
+  name: { flex: 1, fontSize: font.body, lineHeight: 22, color: color.text },
   more: { alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 12 },
   moreText: { fontSize: 16, color: color.muted },
   muted: { padding: 16, color: color.muted, textAlign: 'center' },
-  loading: { padding: 0, paddingVertical: 8, textAlign: 'left', fontSize: 14 },
+  loading: { padding: 0, paddingVertical: 8, textAlign: 'left', fontSize: font.meta },
   error: { color: color.error },
 })

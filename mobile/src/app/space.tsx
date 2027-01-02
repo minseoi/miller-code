@@ -14,7 +14,7 @@ import { type Tab, TabBar } from '../components/tab-bar'
 import { ChangesIcon, FilesIcon, GraphIcon, SessionsIcon } from '../components/tab-icons'
 import { type Epic, type Runners, type Session, type State, call, hostLabel, useConnected, useConnection, useRemote, refreshHosts } from '../remote'
 import { PullRefresh } from '../components/pull-refresh'
-import { type Colors, useColors, useStyles } from '../theme'
+import { type Colors, font, radius, size, useColors, useStyles } from '../theme'
 import { spaceName, useUpOptions } from '../components/up'
 
 type View_ = 'sessions' | 'files' | 'changes' | 'graph'
@@ -342,28 +342,28 @@ function SessionRow({ session, host, space, onMenu }: { session: Session; host: 
 const makeStyles = (color: Colors) => StyleSheet.create({
   body: { flex: 1 },
   list: { paddingTop: 12, paddingBottom: 32 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, marginBottom: 18 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, marginBottom: 16 },
   notice: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 13, color: color.error, textAlign: 'center' },
   closed: { opacity: 0.6 },
   count: { fontWeight: '400' },
-  epicAction: { width: 28, height: 24, alignItems: 'center', justifyContent: 'center' },
+  epicAction: { width: size.md, height: size.md, alignItems: 'center', justifyContent: 'center' },
   docBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, backgroundColor: 'rgba(0,0,0,0.45)' },
-  docSheet: { width: '100%', maxWidth: 560, maxHeight: '100%', borderRadius: 14, backgroundColor: color.bar, overflow: 'hidden' },
-  docHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line },
-  docKind: { fontSize: 12, fontWeight: '600', color: color.muted },
-  docTitle: { marginTop: 2, fontSize: 18, fontWeight: '700', color: color.text },
+  docSheet: { width: '100%', maxWidth: 560, maxHeight: '100%', borderRadius: radius.xl, backgroundColor: color.bar, overflow: 'hidden' },
+  docHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line },
+  docKind: { fontSize: font.caption, fontWeight: '600', color: color.muted },
+  docTitle: { marginTop: 2, fontSize: font.heading, fontWeight: '600', color: color.text },
   docClose: { paddingVertical: 4 },
-  docCloseText: { fontSize: 15, color: color.accentText },
-  docBody: { paddingHorizontal: 18, paddingVertical: 14 },
-  docEmpty: { fontSize: 14, lineHeight: 21, color: color.muted },
+  docCloseText: { fontSize: font.body, color: color.accentText },
+  docBody: { paddingHorizontal: 16, paddingVertical: 16 },
+  docEmpty: { fontSize: font.body, lineHeight: 24, color: color.muted },
   working: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   spinner: { width: 11, height: 11, borderRadius: 6, borderWidth: 1.5 },
   workingDot: { width: 7, height: 7, borderRadius: 4 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 },
-  metaText: { fontSize: 13, color: color.muted },
+  metaText: { fontSize: font.meta, color: color.muted },
   more: { width: 32, height: 32, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
   headTitle: { alignItems: 'center', maxWidth: 240 },
-  headName: { fontSize: 16, fontWeight: '700', color: color.text },
+  headName: { fontSize: font.heading, fontWeight: '600', color: color.text },
   headSub: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
-  headSubText: { fontSize: 12.5, color: color.muted },
+  headSubText: { fontSize: font.caption, color: color.muted },
 })

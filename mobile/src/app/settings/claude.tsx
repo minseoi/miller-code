@@ -8,7 +8,7 @@ import { ListRow, ListSection } from '../../components/list'
 import { Menu, type MenuItem, Prompt, type PromptRequest } from '../../components/sheet'
 import { call, hostLabel, refreshHosts, useConnection, useHosts, useRemote } from '../../remote'
 import { bottomInset } from '../../safe-area'
-import { type Colors, useColors, useStyles } from '../../theme'
+import { type Colors, font, radius, useColors, useStyles } from '../../theme'
 
 export default function ClaudeAccountsScreen() {
   const styles = useStyles(makeStyles)
@@ -131,10 +131,10 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   check: { alignSelf: 'flex-start', paddingTop: 2, fontSize: 17, fontWeight: '600', color: color.accentText }, // 줄이 길어도 계정 이름 옆에
   limits: { gap: 12, marginTop: 12 },
   limitHead: { flexDirection: 'row', justifyContent: 'space-between' },
-  limitName: { fontSize: 13.5, color: color.text },
-  limitLeft: { fontSize: 13.5, color: color.muted },
-  bar: { height: 6, marginTop: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: color.line },
+  limitName: { fontSize: font.meta, color: color.text },
+  limitLeft: { fontSize: font.meta, color: color.muted },
+  bar: { height: 6, marginTop: 6, borderRadius: radius.full, overflow: 'hidden', backgroundColor: color.line },
   fill: { height: '100%', borderRadius: 3 },
-  small: { marginTop: 5, fontSize: 12, color: color.muted },
+  small: { marginTop: 4, fontSize: font.caption, color: color.muted },
   empty: { padding: 24, textAlign: 'center', color: color.muted },
 })

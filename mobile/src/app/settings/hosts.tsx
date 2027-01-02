@@ -43,8 +43,8 @@ export default function Hosts() {
             keyboardType="url"
             returnKeyType="done"
           />
-          <Pressable style={[styles.button, (!address.trim() || busy) && { opacity: 0.4 }]} disabled={!address.trim() || busy} onPress={add}>
-            <Text style={styles.buttonText}>{busy ? '연결 중…' : '추가'}</Text>
+          <Pressable style={[styles.button, (!address.trim() || busy) && styles.off]} disabled={!address.trim() || busy} onPress={add}>
+            <Text style={[styles.buttonText, (!address.trim() || busy) && styles.offText]}>{busy ? '연결 중…' : '추가'}</Text>
           </Pressable>
         </View>
       </View>

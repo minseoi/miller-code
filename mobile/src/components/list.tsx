@@ -1,10 +1,10 @@
 // 목록 화면의 공통 부품(Orca 모바일 앱의 목록 짜임을 따랐다).
-// grouped 바탕 위에 모서리 16의 card 묶음을 얹고, 묶음 제목은 바깥 위에 작은 회색 글씨로 단다.
+// grouped 바탕 위에 모서리 14(radius.lg)의 card 묶음을 얹고, 묶음 제목은 바깥 위에 작은 회색 글씨로 단다.
 // 줄은 [아이콘 칸] 제목·부제 [오른쪽] [›] 순서이고 높이는 44 이상이다.
 import { type ComponentRef, type ReactNode, createContext, forwardRef, useContext, useEffect, useState } from 'react'
 import { AccessibilityInfo, Animated, Platform, Pressable, type PressableProps, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
-import { type Colors, useColors, useStyles } from '../theme'
+import { type Colors, font, radius, size, useColors, useStyles } from '../theme'
 
 const HAIRLINE = Platform.OS === 'web' ? 0.5 : StyleSheet.hairlineWidth
 
@@ -96,8 +96,8 @@ export function Pill({ label, onPress, on, disabled, primary, accessibilityLabel
   const styles = useStyles(makeStyles)
   const color = useColors()
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [styles.pill, on && { backgroundColor: color.text }, primary && { backgroundColor: color.accent }, (pressed || disabled) && { opacity: 0.5 }]}>
-      <Text style={[styles.pillText, on && { color: color.grouped }, primary && { color: color.onAccent }]}>{label}</Text>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [styles.pill, on && { backgroundColor: color.text }, primary && { backgroundColor: color.accent }, disabled && { backgroundColor: color.fill }, pressed && { opacity: 0.6 }]}>
+      <Text style={[styles.pillText, on && { color: color.grouped }, primary && { color: color.onAccent }, disabled && { color: color.gutter }]}>{label}</Text>
     </Pressable>
   )
 }
@@ -139,7 +139,7 @@ export function Toggle({ value, onChange, small, disabled, label }: { value: boo
   const still = useReducedMotion()
   useEffect(() => { Animated.timing(x, { toValue: value ? 1 : 0, duration: still ? 0 : 180, useNativeDriver: Platform.OS !== 'web' }).start() }, [value, x, still])
   const track = (
-    <View style={{ width: w, height: h, borderRadius: h / 2, padding: 2, backgroundColor: value ? color.accent : color.fill, opacity: disabled ? 0.45 : 1 }}>
+    <View style={{ width: w, height: h, borderRadius: h / 2, padding: 2, backgroundColor: value ? color.accent : color.gutter, opacity: disabled ? 0.45 : 1 }}>
       <Animated.View style={{ width: k, height: k, borderRadius: k / 2, backgroundColor: '#ffffff', boxShadow: '0px 2px 6px rgba(0, 0, 0, 0.18)', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, w - k - 4] }) }] }} />
     </View>
   )
@@ -152,24 +152,24 @@ export function Toggle({ value, onChange, small, disabled, label }: { value: boo
 }
 
 const makeStyles = (color: Colors) => StyleSheet.create({
-  section: { marginHorizontal: 16, marginBottom: 22 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 20, paddingHorizontal: 16, marginBottom: 7 },
-  headerText: { flex: 1, fontSize: 13, fontWeight: '600', color: color.muted },
-  card: { borderRadius: 16, overflow: 'hidden', backgroundColor: color.card },
+  section: { marginHorizontal: 16, marginBottom: 24 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 20, paddingHorizontal: 16, marginBottom: 8 },
+  headerText: { flex: 1, fontSize: font.meta, fontWeight: '600', color: color.muted },
+  card: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: color.card },
   inner: { marginTop: -HAIRLINE },
   stack: { gap: 8 },
-  single: { borderRadius: 14, backgroundColor: color.card, boxShadow: '0 1px 2px rgba(60, 40, 20, 0.08)' },
-  footer: { paddingHorizontal: 16, paddingTop: 7, fontSize: 12.5, lineHeight: 17, color: color.muted },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingVertical: 11, paddingHorizontal: 16 },
+  single: { borderRadius: radius.lg, backgroundColor: color.card, boxShadow: '0 1px 2px rgba(60, 40, 20, 0.08)' },
+  footer: { paddingHorizontal: 16, paddingTop: 8, fontSize: font.meta, lineHeight: 18, color: color.muted },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: size.lg, paddingVertical: 12, paddingHorizontal: 16 },
   separator: { position: 'absolute', top: 0, left: 16, right: 0, height: HAIRLINE, backgroundColor: color.sep },
   body: { flex: 1, minWidth: 0, gap: 1 },
   // 웹에서 한국어 제목이 단어 가운데서 끊기지 않게 한다
-  title: { fontSize: 16, lineHeight: 22, color: color.text, ...(Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as object) : null) },
-  subtitle: { fontSize: 13.5, lineHeight: 19, color: color.muted },
-  label: { flexShrink: 0, height: 22, lineHeight: 22, paddingHorizontal: 8, borderRadius: 11, overflow: 'hidden', fontSize: 12, fontWeight: '600' },
-  tile: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: color.fill },
+  title: { fontSize: font.body, lineHeight: 22, color: color.text, ...(Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as object) : null) },
+  subtitle: { fontSize: font.meta, lineHeight: 18, color: color.muted },
+  label: { flexShrink: 0, height: size.badge, lineHeight: size.badge, paddingHorizontal: 7, borderRadius: size.badge / 2, overflow: 'hidden', fontSize: font.caption, fontWeight: '600' },
+  tile: { width: 36, height: 36, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: color.fill },
   // 머리 오른쪽 끝에 붙지 않게 왼쪽 뒤로 가기 버튼과 같은 여백(16)을 둔다. 배경 원은 두지 않는다(Orca 머리처럼 아이콘만).
   round: { width: 36, height: 36, marginRight: 8, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  pill: { height: 32, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 16, backgroundColor: color.fill },
-  pillText: { fontSize: 14, fontWeight: '600', color: color.text },
+  pill: { height: size.md, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.full, backgroundColor: color.fill },
+  pillText: { fontSize: font.body, fontWeight: '600', color: color.text },
 })
