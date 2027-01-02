@@ -11,6 +11,10 @@ import { areas, newTab, newText, recentFolders, renameTab, saveText, tabs } from
 // Windows·Linux는 창 버튼 줄을 따로 두고 그 밑에서 화면을 시작한다(style.css의 [data-frame="bar"]).
 document.documentElement.dataset.frame = navigator.platform.startsWith('Mac') ? 'inset' : 'bar'
 
+// 창에서 난 오류도 진단 기록에 남긴다(도움말 › 진단 기록).
+addEventListener('error', (e) => { window.millerCode.addDiag?.(`${e.message}${e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno})` : ''}`) })
+addEventListener('unhandledrejection', (e) => { window.millerCode.addDiag?.(`처리 안 된 실패: ${e.reason instanceof Error ? e.reason.message : String(e.reason)}`) })
+
 flushSync(() => createRoot(document.getElementById('root')!).render(<App />))
 
 // 테스트가 화면 안의 값을 읽고 부른다.

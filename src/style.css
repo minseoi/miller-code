@@ -130,6 +130,7 @@ header { flex: none; display: flex; align-items: center; gap: 6px; height: var(-
 .menu { inset: auto; margin: 0; min-width: 140px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--text); box-shadow: 0 8px 24px rgb(0 0 0 / .4); }
 .menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
 .menu button { display: block; width: 100%; padding: 6px 10px; text-align: left; }
+.menu-note { margin: 0; padding: 6px 10px 4px; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* 하단바 */
 footer { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 16px; height: 26px; padding: 0 12px 0 8px; background: var(--group); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -727,3 +728,9 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .spinner { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-color: currentColor; background: currentColor; width: 7px; height: 7px; } }
+
+/* 진단 기록 */
+#diagnostics { width: min(720px, 92vw); }
+#diagnostics h2 { margin: 0 0 4px; }
+#diagnostics .diag-log { height: min(420px, 55vh); overflow: auto; margin: 12px 0 16px; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+#diagnostics .actions .spacer { flex: 1; }

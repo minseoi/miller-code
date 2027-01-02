@@ -645,7 +645,33 @@ function RemoteSpace() {
 }
 
 export function Dialogs() {
-  return <><Confirm /><Settings /><Save /><RemoteSpace /><Choose /><Runners /></>
+  return <><Confirm /><Settings /><Save /><RemoteSpace /><Choose /><Runners /><Diagnostics /></>
+}
+
+// ── 진단 기록 ── 문제를 알릴 때 붙여 넣을 상태 요약과 최근 경고·오류(휴대폰 설정 › 진단 기록과 같은 역할)
+let diagNow = () => {}
+export const openDiagnostics = () => diagNow()
+
+function Diagnostics() {
+  const [text, setText] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [ref, open] = useOpener((_: null) => { setText(null); setCopied(false) })
+  const load = () => api.diag().then(setText, (err: Error) => setText(errorText(err)))
+  useEffect(() => { diagNow = () => { open(null); load() } })
+  const copy = () => navigator.clipboard.writeText(text ?? '').then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => {})
+  return (
+    <dialog id="diagnostics" ref={ref} aria-labelledby="diagnostics-title" onClose={() => focusTerminal()}>
+      <h2 id="diagnostics-title">진단 기록</h2>
+      <p className="muted">문제를 알려 줄 때 복사해 붙여 넣으세요. 비밀값과 Claude 토큰은 담기지 않습니다.</p>
+      <pre className="diag-log" tabIndex={0}>{text ?? '읽는 중…'}</pre>
+      <div className="actions">
+        <button type="button" onClick={() => api.clearDiag().then(load)}>기록 지우기</button>
+        <span className="spacer" />
+        <button type="button" onClick={() => ref.current!.close()}>닫기</button>
+        <button type="button" className="primary" disabled={!text} onClick={copy}>{copied ? '복사했습니다' : '전체 복사'}</button>
+      </div>
+    </dialog>
+  )
 }
 
 // ── 고르기 ── 여러 선택지 중 하나. 취소하면 null

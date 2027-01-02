@@ -1,7 +1,7 @@
 // 데스크톱 화면 전체: 사이드바·탭·터미널, 하단바, 플로팅 창, 대화상자
 import { useEffect, useState } from 'react'
 import { api, hostOf, isRemote } from './api'
-import { Dialogs, openSettings } from './dialogs'
+import { Dialogs, openDiagnostics, openSettings } from './dialogs'
 import { Sidebar } from './left/Sidebar'
 import { useStore } from './left/store'
 import { RightSidebar, ToggleRight } from './right/RightSidebar'
@@ -58,6 +58,8 @@ function Footer() {
   const [code, setCode] = useState(false)
   const [release, setRelease] = useState<{ version: string; ready: boolean; manual: boolean } | null>(null)
   const update = code || !!release
+  const [version, setVersion] = useState('')
+  useEffect(() => { api.appVersion().then(setVersion, () => {}) }, [])
   useEffect(() => {
     const load = async () => {
       const space = folder()
@@ -89,10 +91,16 @@ function Footer() {
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5" /><path d="M6.2 6.3a1.8 1.8 0 1 1 2.7 1.6c-.6.35-.9.7-.9 1.3" /><path d="M8 11.4v.01" strokeWidth="1.6" /></svg>
         </button>
       </div>
+      {/* 맨 위는 지금 버전(누를 수 없음). 새 버전이 있을 때만 업데이트 항목이 생긴다. */}
       <div id="help-menu" className="menu" popover="auto">
-        <button id="apply-update" title={updateTitle(code, release)} disabled={!code && !(release && (release.ready || release.manual))} onClick={() => api.relaunch()}>
-          {release ? (release.manual ? `v${release.version} 내려받기` : release.ready ? `v${release.version} 설치하고 다시 켜기` : `v${release.version} 받는 중…`) : '새 버전으로 업데이트'}
-        </button>
+        <p className="menu-note">Miller Code {version && `v${version}`}{!update && ' · 최신'}</p>
+        {update && (
+          <button id="apply-update" title={updateTitle(code, release)} disabled={!code && !(release && (release.ready || release.manual))} onClick={() => api.relaunch()}>
+            {release ? (release.manual ? `v${release.version} 내려받기` : release.ready ? `v${release.version} 설치하고 다시 켜기` : `v${release.version} 받는 중…`) : '새 버전으로 다시 켜기'}
+          </button>
+        )}
+        <hr />
+        <button id="open-diagnostics" onClick={(e) => { (e.currentTarget.parentElement as HTMLElement).hidePopover(); openDiagnostics() }}>진단 기록…</button>
       </div>
       {remote && <UsageText id="usage-remote" label={hostName(remote.host)} usage={remote.usage} title={`${hostName(remote.host)}의 CPU·메모리`} />}
       {usage && <UsageText id="usage-local" label="" usage={usage} title="이 컴퓨터의 CPU·메모리" />}

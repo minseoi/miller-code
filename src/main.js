@@ -6,6 +6,9 @@ const { createHosting } = require('./hosting')
 const { createHosts, isRemote, spaceKey, terminalKey, parseSpace, parseTerminal } = require('./hosts')
 const { createMirrors } = require('./mirror')
 const { createUpdater } = require('./updater')
+const diag = require('./diag')
+diag.capture()
+diag.add('app', `시작 v${app.getVersion()} · ${process.platform} ${process.arch} · Electron ${process.versions.electron}`)
 
 // 예전 이름(Miller) 때 쓰던 데이터 폴더가 있으면 새 이름 폴더로 옮겨 최근 폴더·탭·카드를 잇는다.
 const oldData = path.join(app.getPath('appData'), 'miller')
@@ -38,7 +41,10 @@ core.events.on('web:open', (id, request) => send('web:open', id, request))
 
 // ── 원격 작업 공간 ── 다른 컴퓨터(호스트)의 공유한 작업 공간. 폴더는 'miller://호스트/폴더', 터미널은 'miller://호스트#번호'로 온다.
 // 다른 기기가 새로 연결되었다는 호스트의 알림은 OS 알림으로 띄운다.
-const hosts = createHosts((channel, ...args) => (channel === 'hosts:notice' ? notify(args[1]) : send(channel, ...args)), { dataDir: userData })
+const hosts = createHosts((channel, ...args) => {
+  if (channel === 'hosts:status') diag.add('host', `${args[0]} ${args[1].status}${args[1].via ? ` (${args[1].via})` : ''}${args[1].error ? ` · ${args[1].error}` : ''}`)
+  return channel === 'hosts:notice' ? notify(args[1]) : send(channel, ...args)
+}, { dataDir: userData })
 if (process.platform === 'win32') app.setAppUserModelId('Miller Code') // 없으면 윈도우가 알림을 보여 주지 않을 때가 있다
 const shown = new Set() // 보이는 동안 잡아 둔다. 놓치면 가비지 컬렉션에 사라져 클릭을 받지 못한다
 const notify = (body, title = 'Miller Code') => {
@@ -416,7 +422,7 @@ app.on('before-quit', () => { quitting = true; hosting.close(); hosts.close() })
 const hosting = createHosting(core, {
   onChanged: () => send('boards:changed'),
   onPaired: (device) => { notify(`새 기기가 연결되었습니다: ${device.name}`); send('relay:status', hosting.relay.status()) },
-  onRelayStatus: (status) => send('relay:status', status),
+  onRelayStatus: (status) => { diag.add('relay', `${status.status}${status.error ? ` · ${status.error}` : ''}`); send('relay:status', status) },
   log: (message) => console.log(message),
 })
 // 릴레이: Tailscale 없는 기기가 이 컴퓨터에 붙는 길. 기기는 연결 코드로 등록한다.
@@ -446,6 +452,14 @@ app.on('window-all-closed', () => app.quit())
 const updater = app.isPackaged ? createUpdater({ shell, send: (state) => send('update:status', state) }) : null
 handle('update:get', () => updater?.state ?? null)
 handle('app:version', () => app.getVersion())
+// 진단 기록: 지금 상태 요약 + 최근 기록. 창의 오류도 'diag:add'로 받아 같이 남긴다.
+handle('diag:get', () => diag.report([
+  `Miller Code v${app.getVersion()} · ${process.platform} ${process.arch} · Electron ${process.versions.electron}`,
+  ...Object.entries(hosts.status()).map(([host, s]) => `컴퓨터 ${host}: ${s.status}${s.via ? ` (${s.via})` : ''}${s.error ? ` · ${s.error}` : ''}`),
+  `릴레이: ${hosting.relay.status().status}`,
+]))
+handle('diag:add', (message) => diag.add('창', String(message)))
+handle('diag:clear', () => diag.clear())
 ipcMain.on('app:relaunch', async () => {
   if (updater) {
     if (updater.state?.manual) return updater.apply() // macOS: 릴리스 페이지를 연다
