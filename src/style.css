@@ -451,7 +451,8 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .claude-account .limit-bar span[data-high] { background: var(--error, #c4382e); }
 .claude-account small { display: block; margin-top: 4px; }
 .claude-accounts { margin-bottom: 20px; }
-.claude-accounts li label { flex: 1; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+/* #settings를 붙여 설정 창 공통 label 규칙(display: block; margin: 16px 0 6px)을 이긴다. 안 그러면 라디오가 글자 위로 뜨고 글자에 붙는다 */
+#settings .claude-accounts li label { flex: 1; display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; }
 .claude-accounts button.link { background: none; border: none; color: var(--muted); padding: 0; cursor: pointer; }
 .claude-account > h3 { margin: 0 4px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .claude-account > h3 + .muted, .claude-account-error { margin: 0 4px 20px; font-size: 12px; color: var(--muted); }
