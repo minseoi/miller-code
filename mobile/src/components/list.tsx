@@ -2,7 +2,7 @@
 // grouped 바탕 위에 모서리 16의 card 묶음을 얹고, 묶음 제목은 바깥 위에 작은 회색 글씨로 단다.
 // 줄은 [아이콘 칸] 제목·부제 [오른쪽] [›] 순서이고 높이는 44 이상이다.
 import { type ComponentRef, type ReactNode, createContext, forwardRef, useContext, useEffect, useState } from 'react'
-import { Animated, Platform, Pressable, type PressableProps, StyleSheet, Text, View } from 'react-native'
+import { AccessibilityInfo, Animated, Platform, Pressable, type PressableProps, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { type Colors, useColors, useStyles } from '../theme'
 
@@ -91,12 +91,13 @@ export const RoundButton = forwardRef<ComponentRef<typeof Pressable>, Omit<Press
 })
 
 // 둥근 알약 버튼(＋ 세션 같은 작은 동작).
-export function Pill({ label, onPress, on, disabled }: { label: string; onPress: () => void; on?: boolean; disabled?: boolean }) {
+// primary는 그 화면의 주 동작 하나에만 준다(강조색).
+export function Pill({ label, onPress, on, disabled, primary, accessibilityLabel }: { label: string; onPress: () => void; on?: boolean; disabled?: boolean; primary?: boolean; accessibilityLabel?: string }) {
   const styles = useStyles(makeStyles)
   const color = useColors()
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={({ pressed }) => [styles.pill, on && { backgroundColor: color.text }, (pressed || disabled) && { opacity: 0.5 }]}>
-      <Text style={[styles.pillText, on && { color: color.grouped }]}>{label}</Text>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [styles.pill, on && { backgroundColor: color.text }, primary && { backgroundColor: color.accent }, (pressed || disabled) && { opacity: 0.5 }]}>
+      <Text style={[styles.pillText, on && { color: color.grouped }, primary && { color: color.onAccent }]}>{label}</Text>
     </Pressable>
   )
 }
@@ -118,13 +119,25 @@ export const MoreIcon = ({ color }: { color: string }) => (
   <Svg width={20} height={20} viewBox="0 0 24 24">{[5, 12, 19].map((x) => <Circle key={x} cx={x} cy={12} r={1.6} fill={color} />)}</Svg>
 )
 
+// 기기의 '동작 줄이기'가 켜져 있으면 true. 켜져 있으면 움직임 없이 바로 바꾼다.
+function useReducedMotion() {
+  const [still, setStill] = useState(false)
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setStill, () => {})
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setStill)
+    return () => sub.remove()
+  }, [])
+  return still
+}
+
 // 켜짐·꺼짐 스위치(풍차 스위치): 아이폰 스위치 크기, 켜면 강조색. small은 묶음 제목 옆 칩 안에 넣는 크기.
 // onChange가 없으면 그림만 그린다(감싼 Pressable이 누름을 받을 때).
 export function Toggle({ value, onChange, small, disabled, label }: { value: boolean; onChange?: (value: boolean) => void; small?: boolean; disabled?: boolean; label?: string }) {
   const color = useColors()
   const [w, h, k] = small ? [36, 22, 18] : [51, 31, 27]
   const [x] = useState(() => new Animated.Value(value ? 1 : 0))
-  useEffect(() => { Animated.timing(x, { toValue: value ? 1 : 0, duration: 180, useNativeDriver: Platform.OS !== 'web' }).start() }, [value, x])
+  const still = useReducedMotion()
+  useEffect(() => { Animated.timing(x, { toValue: value ? 1 : 0, duration: still ? 0 : 180, useNativeDriver: Platform.OS !== 'web' }).start() }, [value, x, still])
   const track = (
     <View style={{ width: w, height: h, borderRadius: h / 2, padding: 2, backgroundColor: value ? color.accent : color.fill, opacity: disabled ? 0.45 : 1 }}>
       <Animated.View style={{ width: k, height: k, borderRadius: k / 2, backgroundColor: '#ffffff', boxShadow: '0px 2px 6px rgba(0, 0, 0, 0.18)', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, w - k - 4] }) }] }} />
@@ -150,7 +163,8 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingVertical: 11, paddingHorizontal: 16 },
   separator: { position: 'absolute', top: 0, left: 16, right: 0, height: HAIRLINE, backgroundColor: color.sep },
   body: { flex: 1, minWidth: 0, gap: 1 },
-  title: { fontSize: 16, lineHeight: 22, color: color.text },
+  // 웹에서 한국어 제목이 단어 가운데서 끊기지 않게 한다
+  title: { fontSize: 16, lineHeight: 22, color: color.text, ...(Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as object) : null) },
   subtitle: { fontSize: 13.5, lineHeight: 19, color: color.muted },
   label: { flexShrink: 0, height: 22, lineHeight: 22, paddingHorizontal: 8, borderRadius: 11, overflow: 'hidden', fontSize: 12, fontWeight: '600' },
   tile: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: color.fill },

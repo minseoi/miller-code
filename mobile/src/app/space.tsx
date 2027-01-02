@@ -218,10 +218,16 @@ function Sessions({ host, space }: { host: string; space: string }) {
       {connected && !!(failure || error) && <Text style={styles.notice} numberOfLines={2}>{failure || error}</Text>}
       <PullRefresh onRefresh={() => refreshHosts([host])} contentContainerStyle={styles.list}>
         <View style={styles.actions}>
-          <Pill label="＋ 세션" onPress={() => newSession()} />
+          {/* 주 동작은 새 세션 하나. 가끔 쓰는 것(실행 위치, 닫힌 에픽)은 ⋯ 메뉴에 둔다 */}
+          <Pill primary label="＋ 세션" onPress={() => newSession()} />
           <Pill label="＋ 에픽" onPress={() => ask('새 에픽 이름', '', '추가', (title) => call(host, 'epics:add', space, title))} />
-          {!!runners && <Pill label="실행 위치" onPress={runnerSettings} />}
-          {allEpics.some((e) => e.closed) && <Pill label={showClosed ? '닫힌 에픽 숨기기' : '닫힌 에픽 보기'} on={showClosed} onPress={() => setShowClosed(!showClosed)} />}
+          {(!!runners || allEpics.some((e) => e.closed)) && <Pill label="⋯" accessibilityLabel="작업 공간 메뉴" onPress={() => setMenu({
+            title: spaceName(space),
+            items: [
+              ...(runners ? [{ label: '실행 위치 설정…', onPress: runnerSettings }] : []),
+              ...(allEpics.some((e) => e.closed) ? [{ label: showClosed ? '닫힌 에픽 숨기기' : '닫힌 에픽 보기', onPress: () => setShowClosed(!showClosed) }] : []),
+            ],
+          })} />}
         </View>
         {sections.map(({ epic, data: own }) => (
           <ListSection
@@ -280,22 +286,29 @@ function EpicDoc({ host, space, epic, onClose }: { host: string; space: string; 
 
 const baseName = (dir: string) => dir.split(/[\\/]/).filter(Boolean).pop() ?? dir
 
-// 세션 줄: 제목, 부제는 작업 중 개수, 오른쪽에 결정·완료 라벨과 메뉴(⋯). 길게 눌러도 메뉴가 열린다.
+// 세션 줄: 제목, 그 아래 줄에 실행 위치·작업 중 개수와 결정·완료 라벨, 오른쪽에 메뉴(⋯). 길게 눌러도 메뉴가 열린다.
 function SessionRow({ session, host, space, onMenu }: { session: Session; host: string; space: string; onMenu: () => void }) {
   const styles = useStyles(makeStyles)
   const color = useColors()
+  const meta = [session.runner && `${session.runner}${session.offline ? ' · 꺼짐' : ''}에서 실행`, session.working > 0 && `작업 중 ${session.working}`].filter(Boolean) as string[]
+  const labels = session.decisions > 0 || session.unread > 0
   return (
     // Link(<a>)로 감싸면 ⋯ 버튼을 눌러도 click이 링크까지 올라가 보드로 넘어간다. 그래서 줄 자체의 onPress로 연다.
     <ListRow
       onPress={() => router.push({ pathname: '/[session]', params: { session: session.id, title: session.title, host, space } })}
       title={session.title}
-      subtitle={[session.runner && `${session.runner}${session.offline ? ' · 꺼짐' : ''}에서 실행`, session.working > 0 && `${session.working}개 작업중...`].filter(Boolean).join(' · ') || undefined}
+      // 라벨은 제목 아래 줄에 둔다. 오른쪽에 두면 제목 칸이 좁아져 단어 가운데서 줄이 바뀌었다.
+      subtitle={meta.length || labels ? (
+        <View style={styles.meta}>
+          {!!meta.length && <Text style={styles.metaText} numberOfLines={1}>{meta.join(' · ')}</Text>}
+          {session.decisions > 0 && <StatusLabel kind="decision">결정 {session.decisions}</StatusLabel>}
+          {session.unread > 0 && <StatusLabel kind="done">완료 {session.unread}</StatusLabel>}
+        </View>
+      ) : undefined}
       onLongPress={onMenu}
       chevron={false}
       right={
         <>
-          {session.decisions > 0 && <StatusLabel kind="decision">결정 {session.decisions}</StatusLabel>}
-          {session.unread > 0 && <StatusLabel kind="done">완료 {session.unread}</StatusLabel>}
           <Pressable style={styles.more} onPress={onMenu} hitSlop={8} accessibilityRole="button" accessibilityLabel="세션 메뉴"><MoreIcon color={color.muted} /></Pressable>
         </>
       }
@@ -320,6 +333,8 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   docCloseText: { fontSize: 15, color: color.accentText },
   docBody: { paddingHorizontal: 18, paddingVertical: 14 },
   docEmpty: { fontSize: 14, lineHeight: 21, color: color.muted },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 },
+  metaText: { fontSize: 13, color: color.muted },
   more: { width: 32, height: 32, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
   headTitle: { alignItems: 'center', maxWidth: 240 },
   headName: { fontSize: 16, fontWeight: '700', color: color.text },
