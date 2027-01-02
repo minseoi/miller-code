@@ -47,7 +47,7 @@ function mirrorTitle(m: MirrorStatus) {
 function MirrorToggle({ space, status, hostName }: { space: Space; status?: MirrorStatus; hostName?: string }) {
   const on = !!status
   const percent = mirrorPercent(status)
-  const title = on ? `${mirrorTitle(status)}\n누르면 미러를 끕니다(받아 둔 파일은 남습니다)` : '미러 꺼짐\n누르면 이 컴퓨터의 ~/Miller 아래에 파일을 받아 두고 호스트에서 바뀐 것만 받아 옵니다. 여기서 고친 것은 호스트에 가지 않습니다'
+  const title = on ? `${mirrorTitle(status)}\n누르면 미러를 끕니다(받아 둔 파일은 남습니다)` : '미러 꺼짐\n누르면 이 컴퓨터의 ~/miller-code 아래에 파일을 받아 두고 호스트에서 바뀐 것만 받아 옵니다. 여기서 고친 것은 호스트에 가지 않습니다'
   const toggle = (e: React.SyntheticEvent) => {
     e.preventDefault()
     e.stopPropagation() // 작업 공간 버튼 안이라 공간 열기로 번지지 않게 한다
@@ -180,7 +180,7 @@ function Spaces() {
             <button id="mirror-reveal" onClick={() => { menu.current!.hidePopover(); api.revealMirror(target.path) }}>{navigator.platform.startsWith('Mac') ? '미러를 Finder에서 보기' : '미러 폴더 열기'}</button>
             <button id="mirror-sync" onClick={() => { menu.current!.hidePopover(); api.syncMirror(target.path) }}>지금 다시 맞추기</button>
             <button id="mirror-off" onClick={() => { menu.current!.hidePopover(); api.disableMirror(target.path) }}>미러 끄기</button>
-          </> : <button id="mirror-on" title="이 컴퓨터의 ~/Miller 아래에 파일을 받아 두고 호스트에서 바뀐 것만 받아 옵니다. 여기서 고친 것은 호스트에 가지 않고, 작업은 그대로 그 컴퓨터에서 합니다." onClick={() => {
+          </> : <button id="mirror-on" title="이 컴퓨터의 ~/miller-code 아래에 파일을 받아 두고 호스트에서 바뀐 것만 받아 옵니다. 여기서 고친 것은 호스트에 가지 않고, 작업은 그대로 그 컴퓨터에서 합니다." onClick={() => {
             menu.current!.hidePopover()
             api.enableMirror(target.path, target.host ?? hosts[hostOf(target.path)]?.name).catch(console.error)
           }}>이 컴퓨터에 미러 두기</button>)}

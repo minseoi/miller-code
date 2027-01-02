@@ -59,7 +59,7 @@ const safeName = (name) => String(name).replace(/[^\w.-]+/g, '-').replace(/^-+|-
 // send(channel, ...args)로 창에 상태를 알린다: 'mirror:status', 공간, { state, dir, files, error, at }.
 // 맞추는 중에는 progress { phase: list|check|fetch, files, totalFiles, bytes, totalBytes }로 어디까지 했는지 알린다.
 // state는 syncing(맞추는 중) | synced(맞음) | offline(호스트와 끊김) | error.
-function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.homedir(), 'Miller') }) {
+function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.homedir(), 'miller-code') }) {
   const configFile = path.join(dataDir, 'mirrors.json')
   const stateDir = path.join(dataDir, 'mirrors')
   const readConfig = () => { try { return JSON.parse(fs.readFileSync(configFile, 'utf8')) } catch { return {} } }
@@ -199,7 +199,8 @@ function createMirrors(hosts, { dataDir, send = () => {}, root = path.join(os.ho
     return m
   }
 
-  // 새 복사본 폴더: ~/Miller/<호스트>/<폴더 이름>. 이미 다른 것이 든 폴더면 뒤에 번호를 붙인다.
+  // 새 미러 폴더: ~/miller-code/<호스트>/<폴더 이름>(앱 이름을 딴 폴더). 이미 다른 것이 든 폴더면 뒤에 번호를 붙인다.
+  // 예전에 ~/Miller 아래 만든 미러는 설정에 적힌 자리를 그대로 쓴다.
   function pickDir(key, hostName) {
     const base = path.join(root, safeName(hostName), safeName(path.basename(parseSpace(key).dir)))
     const used = new Set(Object.values(readConfig()).map((c) => c.dir))
