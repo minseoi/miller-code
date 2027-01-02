@@ -567,8 +567,22 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 #spaces summary::before { content: ""; flex: none; width: 5px; height: 5px; margin: 0 2px 2px 0; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 #spaces[open] summary::before { transform: rotate(45deg); }
 #spaces .spaces-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#space-list { max-height: 40vh; overflow-y: auto; list-style: none; margin: 0 10px 6px; padding: 0; border-radius: 12px; background: var(--card); }
-#space-list li + li { border-top: .5px solid var(--sep); }
+/* 컴퓨터별 묶음: 머리에 이름과 연결 상태, 아래 흰 묶음에 작업 공간 줄. 끊기면 머리에만 알리고 줄은 흐리게 */
+#space-list { max-height: 40vh; overflow-y: auto; margin: 0 10px 6px; }
+.space-group + .space-group { margin-top: 10px; }
+.space-group h3 { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 6px 4px 12px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.space-group-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.space-group-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.space-group-dot.on { background: var(--done); }
+.space-group-dot.error { background: var(--error); }
+.space-group-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.space-group h3:has(.error) .space-group-state { color: var(--error); }
+.space-group ul { list-style: none; margin: 0; padding: 0; border-radius: 12px; overflow: hidden; background: var(--card); }
+.space-group li + li { border-top: .5px solid var(--sep); }
+.space-group.offline ul { opacity: .55; }
+#space-list button[aria-disabled] { cursor: default; }
+#space-list button[aria-disabled]:hover { background: none; }
+.space-empty { padding: 8px 12px; font-size: 12px; color: var(--muted); }
 #space-list button { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 6px 12px; text-align: left; white-space: nowrap; border-radius: 0; }
 #space-list button:hover { background: var(--fill); }
 #space-list .space-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

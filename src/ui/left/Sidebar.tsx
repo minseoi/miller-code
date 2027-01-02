@@ -7,7 +7,7 @@ import { folder as currentFolder, openFolder, openMirrorTerminal, removeSpace } 
 import { makeResizable } from '../resizable'
 import { Board } from './Board'
 import { Sessions } from './Sessions'
-import { forgetHost, toggleShare, useStore } from './store'
+import { connectedHosts, forgetHost, toggleShare, useStore } from './store'
 
 export const Icon = ({ label, children, className, ...props }: { label: string; children: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
   <button className={className ? `icon ${className}` : 'icon'} title={label} aria-label={label} {...props}>
@@ -82,9 +82,21 @@ function Spaces() {
   const [missing, setMissing] = useState(new Set<string>())
   const [target, setTarget] = useState<Space | null>(null)
   const menu = useRef<HTMLDivElement>(null)
+  const hostMenu = useRef<HTMLDivElement>(null)
+  const [hostTarget, setHostTarget] = useState<{ key: string; label: string } | null>(null)
   const current = currentFolder()
   const name = spaces.find((s) => s.path === current)?.name
 
+  // 이 컴퓨터 묶음은 폴더가 있을 때만(원격만 쓰면 빈 묶음을 두지 않는다), 연결한 컴퓨터는 작업 공간이 없어도 묶음을 둔다.
+  const local = spaces.filter((s) => !isRemote(s.path))
+  const remoteKeys = [...new Set([...connectedHosts().map((h) => h.host), ...spaces.filter((s) => isRemote(s.path)).map((s) => hostOf(s.path))])]
+  const groups = [
+    ...(local.length || !remoteKeys.length ? [{ key: '', label: '이 컴퓨터', items: local }] : []),
+    ...remoteKeys.map((key) => {
+      const items = spaces.filter((s) => isRemote(s.path) && hostOf(s.path) === key)
+      return { key, label: items[0]?.host ?? hosts[key]?.name ?? connectedHosts().find((h) => h.host === key)?.name ?? key.split('.')[0], items }
+    }),
+  ]
   const choose = async (space: Space) => {
     if (space.path === current) return
     if (!await openFolder(space)) setMissing(new Set(missing).add(space.path))
@@ -100,43 +112,62 @@ function Spaces() {
         const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
         showMenu(addMenu.current, box.left, box.bottom + 4)
       }}>+</button></summary>
-      <ul id="space-list">
-        {spaces.map((space) => {
-          const host = isRemote(space.path) ? hosts[hostOf(space.path)] : undefined
-          const offline = isRemote(space.path) && host?.status !== 'connected'
+      <div id="space-list">
+        {/* 이 컴퓨터, 그다음 연결한 컴퓨터마다 한 묶음(휴대폰과 같다). 연결 상태는 묶음 머리에만 보이고,
+            끊긴 동안 작업 공간은 마지막으로 받은 목록을 흐리게 둔다. */}
+        {groups.map(({ key, label, items }) => {
+          const host = key ? hosts[key] : undefined
+          const connected = !key || host?.status === 'connected'
+          const state = !key ? '' : connected ? '연결됨' : host?.status === 'disconnected' && host.error ? `끊김 · ${host.error}` : '연결하는 중…'
           return (
-          <li key={space.path}>
-            <button
-              className={[space.path === current && 'active', (missing.has(space.path) || offline) && 'missing'].filter(Boolean).join(' ')}
-              data-path={space.path}
-              title={isRemote(space.path) ? `${space.host ?? hostOf(space.path)}: ${space.path.slice(space.path.indexOf('/', 9))}${offline && host?.error ? `\n${host.error}` : ''}` : space.path}
-              onClick={() => choose(space)}
-              onContextMenu={(e) => {
+            <section key={key || 'local'} className={connected ? 'space-group' : 'space-group offline'} data-host={key || undefined}>
+              <h3 onContextMenu={key ? (e) => {
                 e.preventDefault()
-                setTarget(space)
-                const box = menu.current!
-                box.style.left = `${Math.min(e.clientX, innerWidth - 150)}px`
-                box.style.top = `${e.clientY}px`
-                box.showPopover()
-              }}
-            >
-              <span className="space-name">{space.name}</span>
-              {isRemote(space.path) && <span className="space-host" title={host?.via === 'relay' ? '다른 컴퓨터의 작업 공간 (릴레이로 연결, 종단 간 암호화)' : host?.via === 'direct' ? '다른 컴퓨터의 작업 공간 (Tailscale로 연결)' : '다른 컴퓨터의 작업 공간'}>@{space.host ?? hostOf(space.path).split('.')[0]}</span>}
-              {isRemote(space.path) && <MirrorToggle space={space} status={mirrors[space.path]} hostName={space.host ?? hosts[hostOf(space.path)]?.name} />}
-              {shared.includes(space.path) && <span className="space-shared" title="원격에 공유 중" aria-label="원격에 공유 중">⇅</span>}
-              {!!counts[space.path]?.decisions && <span className="dot decision" title="결정 필요">결정 {counts[space.path].decisions}</span>}
-              {!!counts[space.path]?.unread && <span className="dot done" title="안 읽은 완료">완료 {counts[space.path].unread}</span>}
-            </button>
-            {mirrors[space.path]?.state === 'error' && (
-              <div className="space-error" role="alert">
-                <p>복사본을 맞추지 못했습니다. {mirrors[space.path].error}</p>
-                <button onClick={() => api.syncMirror(space.path)}>다시 시도</button>
-              </div>
-            )}
-          </li>
+                setHostTarget({ key, label })
+                showMenu(hostMenu.current, e.clientX, e.clientY)
+              } : undefined} title={key ? `${key}${host?.via === 'relay' ? ' (릴레이로 연결, 종단 간 암호화)' : host?.via === 'direct' ? ' (Tailscale로 연결)' : ''}${state ? `\n${state}` : ''}` : undefined}>
+                <span className="space-group-name">{label}</span>
+                {key && <span className={`space-group-dot ${connected ? 'on' : host?.status === 'disconnected' && host.error ? 'error' : ''}`} />}
+                {key && <span className="space-group-state">{state}</span>}
+              </h3>
+              <ul>
+                {items.map((space) => (
+                  <li key={space.path}>
+                    <button
+                      className={[space.path === current && 'active', missing.has(space.path) && 'missing'].filter(Boolean).join(' ')}
+                      data-path={space.path}
+                      aria-disabled={!connected || undefined}
+                      title={isRemote(space.path) ? space.path.slice(space.path.indexOf('/', 9)) : space.path}
+                      onClick={() => connected && choose(space)}
+                      onContextMenu={(e) => {
+                        e.preventDefault()
+                        setTarget(space)
+                        const box = menu.current!
+                        box.style.left = `${Math.min(e.clientX, innerWidth - 150)}px`
+                        box.style.top = `${e.clientY}px`
+                        box.showPopover()
+                      }}
+                    >
+                      <span className="space-name">{space.name}</span>
+                      {isRemote(space.path) && <MirrorToggle space={space} status={mirrors[space.path]} hostName={space.host ?? host?.name} />}
+                      {shared.includes(space.path) && <span className="space-shared" title="원격에 공유 중" aria-label="원격에 공유 중">⇅</span>}
+                      {!!counts[space.path]?.decisions && <span className="dot decision" title="결정 필요">결정 {counts[space.path].decisions}</span>}
+                      {!!counts[space.path]?.unread && <span className="dot done" title="안 읽은 완료">완료 {counts[space.path].unread}</span>}
+                    </button>
+                    {mirrors[space.path]?.state === 'error' && (
+                      <div className="space-error" role="alert">
+                        <p>복사본을 맞추지 못했습니다. {mirrors[space.path].error}</p>
+                        <button onClick={() => api.syncMirror(space.path)}>다시 시도</button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+                {!items.length && <li className="space-empty">{key ? (connected ? '공유한 작업 공간이 없습니다' : '연결되면 이 컴퓨터의 작업 공간이 보입니다') : '폴더를 더하면 여기 보입니다'}</li>}
+              </ul>
+            </section>
           )
         })}
-      </ul>
+      </div>
       {createPortal(
         <div id="space-menu" className="menu" popover="auto" ref={menu}>
           {target && !isRemote(target.path) && <button id="space-reveal" onClick={() => { menu.current!.hidePopover(); api.revealSpace(target.path).catch(console.error) }}>{navigator.platform.startsWith('Mac') ? 'Finder에서 보기' : '폴더 열기'}</button>}
@@ -160,6 +191,15 @@ function Spaces() {
             const name = target.host ?? hostOf(target.path)
             if (await ask(`${name} 연결을 끊을까요?`, '그 컴퓨터의 작업 공간이 모두 목록에서 빠지고 탭이 닫힙니다. 터미널은 그 컴퓨터에서 계속 돕니다.', '끊기')) forgetHost(hostOf(target.path))
           }}>이 컴퓨터 연결 끊기</button>}
+        </div>,
+        document.body,
+      )}
+      {createPortal(
+        <div id="host-menu" className="menu" popover="auto" ref={hostMenu}>
+          <button id="host-forget" onClick={async () => {
+            hostMenu.current!.hidePopover()
+            if (hostTarget && await ask(`${hostTarget.label} 연결을 끊을까요?`, '그 컴퓨터의 작업 공간이 모두 목록에서 빠지고 탭이 닫힙니다. 터미널은 그 컴퓨터에서 계속 돕니다.', '끊기')) forgetHost(hostTarget.key)
+          }}>이 컴퓨터 연결 끊기</button>
         </div>,
         document.body,
       )}
