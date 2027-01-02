@@ -46,7 +46,7 @@ contextBridge.exposeInMainWorld('millerCode', {
   epics: (dir, action, ...args) => ipcRenderer.invoke(`epics:${action}`, dir, ...args), // add, rename, close, remove, assign, doc
   setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
   claudeAccount: () => ipcRenderer.invoke('claude:account'),
-  claudeAccounts: (action, id) => ipcRenderer.invoke('claude:accounts', action, id),
+  claudeAccounts: (action, id, code) => ipcRenderer.invoke('claude:accounts', action, id, code),
   setRemote: (enabled) => ipcRenderer.invoke('remote:set', enabled),
   getHost: () => ipcRenderer.invoke('host:get'),
   setHost: (change) => ipcRenderer.invoke('host:set', change),
@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('millerCode', {
   hostSpaces: (host) => ipcRenderer.invoke('hosts:spaces', host),
   hostStatus: () => ipcRenderer.invoke('hosts:status'),
   hostUsage: (host) => ipcRenderer.invoke('hosts:usage', host),
+  hostClaude: (host, method, ...args) => ipcRenderer.invoke('hosts:claude', host, method, ...args),
   onHostStatus: on('hosts:status'),
   mirrors: () => ipcRenderer.invoke('mirror:list'),
   enableMirror: (key, hostName) => ipcRenderer.invoke('mirror:enable', key, hostName),

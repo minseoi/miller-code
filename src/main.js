@@ -167,6 +167,11 @@ handle('hosts:spaces', async (host) => {
 handle('hosts:status', () => hosts.status())
 // 원격 작업 공간을 보는 동안 하단바에 그 호스트의 CPU·RAM도 보인다. 끊겼거나 옛 버전 호스트면 null.
 handle('hosts:usage', (host) => hosts.connection(String(host)).call('system:usage').catch(() => null))
+// 설정의 Claude 계정: 연결한 컴퓨터의 Claude 계정·한도를 그 컴퓨터에 묻는다(토큰은 그 컴퓨터 밖으로 나오지 않는다).
+handle('hosts:claude', (host, method, ...args) => {
+  if (method !== 'claude:account' && method !== 'claude:accounts') throw new Error('알 수 없는 요청입니다')
+  return hosts.connection(String(host)).callWithin(20000, method, ...args)
+})
 
 // ── 복사본 모드 ── 원격 작업 공간의 파일을 이 컴퓨터 폴더에 받아 두고 호스트를 따라 맞춘다(호스트 → 이 컴퓨터 한쪽).
 // 작업은 호스트에서 하고, 복사본에서는 로컬 터미널로 앱을 띄워 본다.

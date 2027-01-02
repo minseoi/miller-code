@@ -183,7 +183,7 @@ function Settings() {
             <RelaySettings visible={page === 'remote'} />
           </div>
           <div id="claude" role="tabpanel" aria-labelledby="claude-tab" hidden={page !== 'claude'}>
-            <ClaudeAccountView visible={page === 'claude'} />
+            <ClaudeAccounts visible={page === 'claude'} />
           </div>
           <div id="agent" role="tabpanel" aria-labelledby="agent-tab" hidden={page !== 'agent'}>
             <div className="settings-group">
@@ -286,27 +286,54 @@ function Save() {
 const time = (t: number) => new Date(t).toLocaleString('ko', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const RELAY_STATUS = { off: '꺼짐', connecting: '연결하는 중…', connected: '연결됨', disconnected: '연결 안 됨' }
 
-// 이 컴퓨터의 Claude Code 계정과 남은 사용 한도. 볼 때마다 새로 읽는다(호스트가 1분 동안 기억한다).
-function ClaudeAccountView({ visible }: { visible: boolean }) {
+// 컴퓨터마다의 Claude 계정: 이 컴퓨터, 그리고 연결한 컴퓨터마다 한 묶음. 원격 작업 공간의 Claude는 그 컴퓨터 계정으로 돌기 때문에
+// 이 컴퓨터에 Claude를 로그인하지 않았어도 그 컴퓨터의 한도가 보여야 한다(휴대폰이 호스트 계정을 보여 주는 것과 같다).
+type ClaudeCall = { account: () => Promise<ClaudeAccount>; accounts: (action: string, id?: string, code?: string) => Promise<any> } // eslint-disable-line @typescript-eslint/no-explicit-any
+const localClaude: ClaudeCall = { account: () => api.claudeAccount(), accounts: (action, id, code) => api.claudeAccounts(action, id, code) }
+const hostClaude = (host: string): ClaudeCall => ({ account: () => api.hostClaude(host, 'claude:account'), accounts: (action, id, code) => api.hostClaude(host, 'claude:accounts', action, id, code) })
+
+function ClaudeAccounts({ visible }: { visible: boolean }) {
+  const { hosts } = useStore()
+  const remote = connectedHosts()
+  return (
+    <>
+      <ClaudeAccountView visible={visible} title="이 컴퓨터" claude={localClaude} />
+      {remote.map((h) => (
+        <ClaudeAccountView
+          key={h.host}
+          visible={visible}
+          title={h.name ?? hosts[h.host]?.name ?? h.host.split('.')[0]}
+          claude={hostClaude(h.host)}
+          offline={hosts[h.host]?.status !== 'connected'}
+        />
+      ))}
+      <p className="settings-note">{SWITCH_NOTE.replace('이 컴퓨터의', '그 컴퓨터의')}</p>
+    </>
+  )
+}
+
+// 한 컴퓨터의 Claude Code 계정과 남은 사용 한도. 볼 때마다 새로 읽는다(그 컴퓨터가 1분 동안 기억한다).
+function ClaudeAccountView({ visible, title, claude, offline }: { visible: boolean; title: string; claude: ClaudeCall; offline?: boolean }) {
   const [info, setInfo] = useState<ClaudeAccount | null>(null)
   useEffect(() => {
-    if (!visible) return
+    if (!visible || offline) return
     let live = true
-    api.claudeAccount().then((next: ClaudeAccount) => { if (live) setInfo(next) }, (err: Error) => { if (live) setInfo({ account: null, usage: null, error: err.message }) })
+    claude.account().then((next: ClaudeAccount) => { if (live) setInfo(next) }, (err: Error) => { if (live) setInfo({ account: null, usage: null, error: errorText(err) }) })
     return () => { live = false }
-  }, [visible])
+  }, [visible, offline]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (offline) return <div className="claude-account"><h3>{title}</h3><p className="muted">연결되면 그 컴퓨터의 Claude 계정이 보입니다</p></div>
   if (!info) return <p className="muted">읽는 중…</p>
   const { usage, error } = info
   return (
     <div className="claude-account">
-      <AccountSwitcher visible={visible} usage={usage} onChanged={() => api.claudeAccount().then(setInfo, () => {})} />
-      {error && <p className="muted">{error}</p>}
+      <AccountSwitcher visible={visible} title={title} claude={claude} usage={usage} onChanged={() => claude.account().then(setInfo, () => {})} />
+      {error && <p className="claude-account-error">{error}</p>}
     </div>
   )
 }
 
 // 저장해 둔 Claude 계정들: 지금 계정 저장, 다른 계정으로 바꾸기, 지우기
-function AccountSwitcher({ visible, usage, onChanged }: { visible: boolean; usage: ClaudeAccount['usage']; onChanged: () => void }) {
+function AccountSwitcher({ visible, title, claude, usage, onChanged }: { visible: boolean; title: string; claude: ClaudeCall; usage: ClaudeAccount['usage']; onChanged: () => void }) {
   const [list, setList] = useState<ClaudeAccounts | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -314,13 +341,13 @@ function AccountSwitcher({ visible, usage, onChanged }: { visible: boolean; usag
   const [code, setCode] = useState('')
   useEffect(() => {
     if (!visible) return
-    api.claudeAccounts('list').then(setList, (err: Error) => setError(errorText(err)))
+    claude.accounts('list').then(setList, (err: Error) => setError(errorText(err)))
   }, [visible])
   const startLogin = async () => {
     setBusy('login')
     setError('')
     try {
-      const next: ClaudeLogin = await api.claudeAccounts('login')
+      const next: ClaudeLogin = await claude.accounts('login')
       setLogin(next)
       setCode('')
       window.open(next.url) // 기본 브라우저로 연다
@@ -334,7 +361,7 @@ function AccountSwitcher({ visible, usage, onChanged }: { visible: boolean; usag
     setBusy('login-code')
     setError('')
     try {
-      setList(await api.claudeAccounts('login-code', login!.login, code))
+      setList(await claude.accounts('login-code', login!.login, code))
       setLogin(null)
     } catch (err) {
       setError(errorText(err as Error))
@@ -343,12 +370,12 @@ function AccountSwitcher({ visible, usage, onChanged }: { visible: boolean; usag
       setBusy('')
     }
   }
-  const cancelLogin = () => { if (login) api.claudeAccounts('login-cancel', login.login).catch(() => {}); setLogin(null) }
+  const cancelLogin = () => { if (login) claude.accounts('login-cancel', login.login).catch(() => {}); setLogin(null) }
   const run = async (action: string, id?: string) => {
     setBusy(action + (id ?? ''))
     setError('')
     try {
-      setList(await api.claudeAccounts(action, id))
+      setList(await claude.accounts(action, id))
       if (action === 'use') onChanged()
     } catch (err) {
       setError(errorText(err as Error))
@@ -359,12 +386,12 @@ function AccountSwitcher({ visible, usage, onChanged }: { visible: boolean; usag
   if (!list) return error ? <p className="muted">{error}</p> : null
   return (
     <div className="claude-accounts">
-      <h3>이 컴퓨터의 Claude 계정</h3>
-      <ul role="radiogroup" aria-label="Claude 계정">
+      <h3>{title}</h3>
+      <ul role="radiogroup" aria-label={`${title}의 Claude 계정`}>
         {list.accounts.map((a) => (
           <li key={a.id}>
             <label>
-              <input type="radio" name="claude-account" checked={a.current} disabled={!!busy} onChange={() => run('use', a.id)} />
+              <input type="radio" name={`claude-account-${title}`} checked={a.current} disabled={!!busy} onChange={() => run('use', a.id)} />
               <span className="name">{a.email ?? a.name}{a.plan && <small> · {a.plan}</small>}</span>
             </label>
             {busy === 'use' + a.id && <small className="muted">바꾸는 중…</small>}
@@ -389,7 +416,6 @@ function AccountSwitcher({ visible, usage, onChanged }: { visible: boolean; usag
           <button type="button" disabled={!!busy} onClick={startLogin}>{busy === 'login' ? '여는 중…' : '＋ 계정 등록'}</button>
         </div>
       )}
-      <small className="muted">{SWITCH_NOTE}</small>
       {error && <p className="error">{error}</p>}
     </div>
   )
