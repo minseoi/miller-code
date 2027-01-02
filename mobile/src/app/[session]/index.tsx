@@ -105,6 +105,7 @@ function Board({ host, space, session }: { host: string; space: string; session:
         {!!error && <Text style={[styles.muted, { paddingHorizontal: 16, marginBottom: 12 }]}>{error}</Text>}
         {sections.map((section) => (
           <ListSection
+            separate
             key={section.status}
             title={<>{section.label} <Text style={styles.count}>{section.data.length}</Text></>}
             titleColor={section.status === 'needs_decision' ? color.accentText : undefined}

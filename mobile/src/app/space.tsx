@@ -225,6 +225,7 @@ function Sessions({ host, space }: { host: string; space: string }) {
         </View>
         {sections.map(({ epic, data: own }) => (
           <ListSection
+            separate
             key={epic.id}
             // 에픽 이름을 누르면 안내 문서를 띄운다
             title={<Text style={epic.closed && styles.closed} onPress={epic.id ? () => setDoc(epic) : undefined} accessibilityRole={epic.id ? 'button' : undefined}>{epic.title} <Text style={styles.count}>{own.length}</Text>{epic.closed ? ' · 닫힘' : ''}</Text>}

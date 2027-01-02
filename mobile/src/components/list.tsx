@@ -1,14 +1,17 @@
 // 목록 화면의 공통 부품(Orca 모바일 앱의 목록 짜임을 따랐다).
 // grouped 바탕 위에 모서리 16의 card 묶음을 얹고, 묶음 제목은 바깥 위에 작은 회색 글씨로 단다.
 // 줄은 [아이콘 칸] 제목·부제 [오른쪽] [›] 순서이고 높이는 44 이상이다.
-import { type ComponentRef, type ReactNode, forwardRef, useEffect, useState } from 'react'
+import { type ComponentRef, type ReactNode, createContext, forwardRef, useContext, useEffect, useState } from 'react'
 import { Animated, Platform, Pressable, type PressableProps, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { type Colors, useColors, useStyles } from '../theme'
 
 const HAIRLINE = Platform.OS === 'web' ? 0.5 : StyleSheet.hairlineWidth
 
-export function ListSection({ title, titleColor, right, footer, children }: { title?: ReactNode; titleColor?: string; right?: ReactNode; footer?: ReactNode; children: ReactNode }) {
+// separate: 줄을 한 묶음에 붙이지 않고 한 장씩 떨어진 카드로 둔다(세션·작업 카드 목록).
+const Separate = createContext(false)
+
+export function ListSection({ title, titleColor, right, footer, separate, children }: { title?: ReactNode; titleColor?: string; right?: ReactNode; footer?: ReactNode; separate?: boolean; children: ReactNode }) {
   const styles = useStyles(makeStyles)
   return (
     <View style={styles.section}>
@@ -19,7 +22,9 @@ export function ListSection({ title, titleColor, right, footer, children }: { ti
         </View>
       )}
       {/* 줄마다 위에 구분선을 긋고, 첫 줄의 선은 묶음 위로 밀어 올려 가린다. 줄이 여러 컴포넌트에서 와도 선이 맞는다. */}
-      <View style={styles.card}><View style={styles.inner}>{children}</View></View>
+      {separate
+        ? <Separate.Provider value><View style={styles.stack}>{children}</View></Separate.Provider>
+        : <View style={styles.card}><View style={styles.inner}>{children}</View></View>}
       {!!footer && <Text style={styles.footer}>{footer}</Text>}
     </View>
   )
@@ -42,9 +47,10 @@ export const ListRow = forwardRef<ComponentRef<typeof Pressable>, RowProps>(func
   const styles = useStyles(makeStyles)
   const color = useColors()
   const pressable = !!(press.onPress || press.onLongPress || (press as { href?: string }).href)
+  const separate = useContext(Separate)
   return (
-    <Pressable ref={ref} {...press} disabled={press.disabled ?? !pressable} style={({ pressed }) => [styles.row, pressed && pressable && { backgroundColor: color.fill }]}>
-      <View style={styles.separator} />
+    <Pressable ref={ref} {...press} disabled={press.disabled ?? !pressable} style={({ pressed }) => [styles.row, separate && styles.single, pressed && pressable && (separate ? { opacity: 0.7 } : { backgroundColor: color.fill })]}>
+      {!separate && <View style={styles.separator} />}
       {left}
       <View style={styles.body}>
         <Text style={[styles.title, dim && { color: color.muted }]} numberOfLines={titleLines}>{title}</Text>
@@ -138,6 +144,8 @@ const makeStyles = (color: Colors) => StyleSheet.create({
   headerText: { flex: 1, fontSize: 13, fontWeight: '600', color: color.muted },
   card: { borderRadius: 16, overflow: 'hidden', backgroundColor: color.card },
   inner: { marginTop: -HAIRLINE },
+  stack: { gap: 8 },
+  single: { borderRadius: 14, backgroundColor: color.card, boxShadow: '0 1px 2px rgba(60, 40, 20, 0.08)' },
   footer: { paddingHorizontal: 16, paddingTop: 7, fontSize: 12.5, lineHeight: 17, color: color.muted },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingVertical: 11, paddingHorizontal: 16 },
   separator: { position: 'absolute', top: 0, left: 16, right: 0, height: HAIRLINE, backgroundColor: color.sep },
