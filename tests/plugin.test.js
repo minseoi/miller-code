@@ -37,6 +37,12 @@ test('카드가 대기 → 작업 중 → 결정 필요 → 작업 중 → 완�
   assert.equal(pre({ id: 'c1', status: 'working' }).permissionDecision, 'deny')
   assert.equal(pre({ id: '#1', status: 'working', plan: '물어본다' }).permissionDecision, 'allow')
   assert.equal(readCards(dir, 's1')[0].plan, '물어본다')
+  // 결정 카드는 고를 정보 없이 올리지 못하고, 옛 서버라 context 칸이 없어 result에 적었으면 context로 옮긴다
+  assert.equal(pre({ id: 'c1', status: 'needs_decision', question: 'x가 뭐예요?', options: ['1', '2'] }).permissionDecision, 'deny')
+  const why = 'x를 물어보려고 멈췄습니다. 1이면 답은 2이고 2이면 답은 3입니다. 문제에 x가 없어서 제가 정할 수 없습니다. 추천은 없습니다. '.repeat(2)
+  assert.equal(pre({ id: 'c1', status: 'needs_decision', question: 'x가 뭐예요?', options: ['1', '2'], result: why }).permissionDecision, 'allow')
+  assert.equal(readCards(dir, 's1')[0].context, why.trim())
+  changeCards(dir, 's1', (cards) => { delete cards[0].context })
   tool('update_card', { id: 'c1', status: 'working', plan: '물어본다' })
   assert.equal(hook('PreToolUse', { tool_name: 'Edit' }), null)
   assert.equal(hook('Stop').decision, 'block')
@@ -170,7 +176,7 @@ test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => 
     const pre = (args) => hook('PreToolUse', { tool_name: 'mcp__plugin_miller-code_board__update_card', tool_input: args })
     const n = readCards(dir, 's1').length
     changeCards(dir, 's1', (cards) => { cards.push({ id: 'c90', status: 'working', title: '가', plan: 'p' }, { id: 'c91', status: 'working', title: '나', plan: 'p' }) })
-    pre({ id: 'c91', status: 'needs_decision', question: '어느 쪽?', context: '맥락' })
+    pre({ id: 'c91', status: 'needs_decision', question: '어느 쪽?', context: '맥락 '.repeat(30) })
     pre({ id: 'c90', status: 'done', result: '가 결과' })
     changeCards(dir, 's1', (cards) => { Object.assign(cards.find((c) => c.id === 'c90'), { status: 'done', result: '가 결과' }); Object.assign(cards.find((c) => c.id === 'c91'), { status: 'needs_decision', question: '어느 쪽?' }) })
     // 끝낸 카드 결과가 짧으면 한 번 돌려보내 그 카드 결과만 온전히 다시 적게 한다
@@ -183,7 +189,7 @@ test('최종 응답이 이번 턴에 끝낸 카드의 결과가 된다', (t) => 
 
     // 최종 응답이 카드별 단락(**#90 …:**)으로 나뉘어 있으면 그 카드 단락만 잘라 결과로 넣고 돌려보내지 않는다
     changeCards(dir, 's1', (cards) => { Object.assign(cards.find((c) => c.id === 'c90'), { status: 'working', result: undefined }) })
-    pre({ id: 'c91', status: 'needs_decision', question: '어느 쪽?', context: '맥락' })
+    pre({ id: 'c91', status: 'needs_decision', question: '어느 쪽?', context: '맥락 '.repeat(30) })
     pre({ id: 'c90', status: 'done', result: '가 결과' })
     changeCards(dir, 's1', (cards) => { Object.assign(cards.find((c) => c.id === 'c90'), { status: 'done', result: '가 결과' }) })
     const mixed = '#90은 끝났고 #91은 정해 주세요.\n\n- **#90 가 고침:** 가를 고쳐서 푸시했습니다. 데모로 확인했고 오류는 없습니다.\n  - 남은 일은 없습니다.\n- **#91 나 결정:** 둘 중 하나를 골라 주세요.'

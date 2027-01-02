@@ -50,6 +50,12 @@ function handle(input) {
         if (input.tool_name.endsWith('__update_card') && args.id !== undefined) {
           const id = String(args.id).replace(/^#?(?=\d)/, 'c')
           const card = readCards(dir, session).find((c) => c.id === id)
+          // 결정 카드는 사용자가 카드만 보고 고를 수 있어야 한다. 옛 서버에는 context 칸이 없어 결과(result)에 적은
+          // 설명까지 버려져, 질문과 선택지만 남은 카드가 올라갔다. 설명이 없으면 막고, result에 적었으면 context로 옮긴다.
+          const decision = String(args.context ?? args.result ?? '').trim()
+          if (card && args.status === 'needs_decision' && decision.length < 80) {
+            return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'needs_decision needs the information the user decides from: call update_card again with context (or, if your update_card has no context field, result) in markdown: what you were doing and why you stopped, what you found, what each option changes and costs, and which you recommend and why' } }
+          }
           if (card && args.status === 'working' && !card.plan && !String(args.plan ?? '').trim()) {
             return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'plan is required when a card is working: call update_card again with plan, a few short lines on what you will do' } }
           }
@@ -58,7 +64,7 @@ function handle(input) {
             if (!c) return
             if (String(args.plan ?? '').trim()) c.plan = String(args.plan)
             if (args.status === 'needs_decision') {
-              if (args.context) c.context = String(args.context)
+              if (decision) c.context = decision
               if (Array.isArray(args.details)) c.details = args.details.map(String)
             }
             if (args.status === 'done') c.replying = true
