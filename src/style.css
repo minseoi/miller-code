@@ -83,6 +83,9 @@ h2 { font-size: 14px; }
 .primary, .actions button { padding: 7px 16px; border-radius: 10px; background: var(--fill); }
 .primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .primary:hover { background: var(--accent-hover); }
+/* 창 아래 줄(.actions button)의 회색 배경이 주 버튼을 덮지 않게 한다. 덮이면 회색 위 어두운 글자라 꺼진 버튼처럼 보였다 */
+.actions .primary { background: var(--accent); }
+.actions .primary:hover:not(:disabled) { background: var(--accent-hover); }
 
 /* 제목 표시줄: 빈 곳을 잡아 창을 옮긴다 */
 #root { height: 100%; }
