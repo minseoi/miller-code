@@ -564,7 +564,7 @@ function RemoteSpace() {
     setBusy(false)
   }
   const forget = async (h: ConnectedHost) => {
-    if (!await ask(`${h.name ?? h.host} 연결을 끊을까요?`, '그 컴퓨터의 작업 공간이 목록에서 빠지고 탭이 닫힙니다. 터미널은 그 컴퓨터에서 계속 돕니다.', '끊기')) return
+    if (!await ask(`${h.name ?? h.host} 연결을 끊을까요?`, '그 컴퓨터의 작업 공간이 목록에서 빠지고 탭이 닫힙니다. 터미널은 그 컴퓨터에서 계속 돕니다.', '연결 끊기')) return
     await forgetHost(h.host)
     setHosts(connectedHosts())
   }
@@ -580,20 +580,22 @@ function RemoteSpace() {
             const own = listed.filter((s) => isRemote(s.path) && hostOf(s.path) === h.host)
             const on = status[h.host]?.status === 'connected'
             return (
-              <li key={h.host}>
-                <button type="button" className={on ? '' : 'offline'} title={`${h.host}\n누르면 연결을 끊습니다`} onClick={() => forget(h)}>
-                  <span>{h.name ?? own[0]?.host ?? h.host.split('.')[0]}</span>
-                  <small>{own.length ? own.map((s) => s.name).join(', ') : '공유한 작업 공간 없음'}{on ? '' : ' · 꺼짐'}</small>
-                </button>
+              // 줄은 정보만 보이고, 끊기는 끝의 버튼으로 한다(줄을 눌러 끊기지 않게).
+              <li key={h.host} className="remote-host-row" title={h.host}>
+                <span className="remote-host-name">{h.name ?? own[0]?.host ?? h.host.split('.')[0]}</span>
+                <small>{own.length ? own.map((s) => s.name).join(', ') : '공유한 작업 공간 없음'}</small>
+                <span className={on ? 'remote-host-state on' : 'remote-host-state'}>{on ? '연결됨' : '꺼짐'}</span>
+                <button type="button" onClick={() => forget(h)}>연결 끊기</button>
               </li>
             )
           })}
         </ul>
         <label htmlFor="remote-host">컴퓨터 연결</label>
         <div className="remote-host">
-          <input id="remote-host" placeholder="Tailscale 기기 이름, 주소 또는 연결 코드" spellCheck={false} autoComplete="off" value={host} onChange={(e) => setHost(e.target.value)} />
-          <button id="remote-find" disabled={busy || !host.trim()}>{busy ? '연결하는 중…' : '연결'}</button>
+          <input id="remote-host" placeholder="예: desktop 또는 miller1-…" aria-describedby="remote-host-hint" spellCheck={false} autoComplete="off" value={host} onChange={(e) => setHost(e.target.value)} />
+          <button id="remote-find" className="primary" disabled={busy || !host.trim()}>{busy ? '연결하는 중…' : '연결'}</button>
         </div>
+        <p id="remote-host-hint" className="muted">Tailscale 기기 이름이나 주소, 또는 그 컴퓨터의 설정에서 만든 연결 코드를 넣습니다.</p>
         <p id="remote-error" role="alert">{error}</p>
         <div className="actions">
           <button type="button" id="remote-cancel" onClick={() => ref.current!.close()}>닫기</button>
@@ -604,7 +606,7 @@ function RemoteSpace() {
 }
 
 export function Dialogs() {
-  return <><Confirm /><Settings /><Save /><RemoteSpace /></>
+  return <><Confirm /><Settings /><Save /><RemoteSpace /><Choose /><Runners /></>
 }
 
 // ── 고르기 ── 여러 선택지 중 하나. 취소하면 null

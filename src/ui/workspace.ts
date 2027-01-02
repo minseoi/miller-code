@@ -638,7 +638,7 @@ addEventListener('beforeunload', () => { if (restoredFolders.size) api.saveTabsS
 export async function removeSpace(space: Folder, quiet = false) {
   const own = [...tabs].filter(([, t]) => t.folder === space.path)
   const detail = isRemote(space.path) ? '탭은 닫히지만 터미널은 그 컴퓨터에서 계속 돕니다.' : '이 작업 공간의 탭이 모두 닫힙니다. 다시 추가하면 되살아납니다.'
-  if (!quiet && own.length && !await ask(`‘${space.name}’을 목록에서 뺄까요?`, detail, '빼기')) return
+  if (!quiet && own.length && !await ask(`‘${space.name}’을 목록에서 뺄까요?`, detail, '목록에서 빼기')) return
   if (restoredFolders.has(space.path)) api.saveTabsSync(tabStates())
   // 다른 컴퓨터의 공간이면 터미널은 그 컴퓨터에서 계속 돌게 두고 보지만 않는다.
   for (const [id, t] of own) {

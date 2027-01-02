@@ -81,7 +81,7 @@ export function Board({ board }: { board: { id: string; title: string } }) {
   return (
     <section id="board-view">
       <div className="board-head">
-        <button id="back" className="icon" aria-label="세션 목록으로 돌아가기" title="뒤로" onClick={() => { openBoard(null); refreshSessions() }}>←</button>
+        <button id="back" className="icon" aria-label="세션 목록으로 돌아가기" title="뒤로" onClick={() => { openBoard(null); refreshSessions() }}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg></button>
         <h2 id="board-title" title={title}>{title}</h2>
       </div>
       <input id="board-search" type="search" placeholder="카드 검색" aria-label="카드 검색" spellCheck={false} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -107,9 +107,11 @@ export function Board({ board }: { board: { id: string; title: string } }) {
                       key={card.id}
                       className={['card', card.status === 'done' && !card.read && 'unread'].filter(Boolean).join(' ')}
                       data-card={card.id}
+                      title={card.status === 'done' && !card.read ? '안 읽음' : undefined}
                       onClick={() => setDetail(card.id)}
                     >
                       <span className="card-number">{cardNumber(card)}</span>{card.title}
+                      {card.status === 'done' && !card.read && <span className="sr-only">, 안 읽음</span>}
                       {note && <small>{note}</small>}
                     </button>
                   )

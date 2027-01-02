@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('millerCode', {
   setHost: (change) => ipcRenderer.invoke('host:set', change),
   share: (dir, on) => ipcRenderer.invoke('host:share', dir, on),
   connectHost: (host) => ipcRenderer.invoke('hosts:connect', host),
+  reconnectHost: (host) => ipcRenderer.invoke('hosts:reconnect', host), // 끊긴 컴퓨터에 지금 다시 붙어 본다
   hostSpaces: (host) => ipcRenderer.invoke('hosts:spaces', host),
   hostStatus: () => ipcRenderer.invoke('hosts:status'),
   hostUsage: (host) => ipcRenderer.invoke('hosts:usage', host),

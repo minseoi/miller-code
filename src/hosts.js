@@ -215,6 +215,14 @@ class Connection extends EventEmitter {
     }, every)
   }
 
+  // 기다리지 말고 지금 다시 붙어 본다(화면의 '다시 연결'). 붙어 있으면 아무것도 안 한다.
+  retryNow() {
+    if (this.closed || this.status === 'connected') return
+    this.retry = 0
+    this.setStatus('connecting', '')
+    this.connect()
+  }
+
   failed(attempt, error) {
     if (attempt !== this.attempt) return
     clearInterval(this.beatTimer)

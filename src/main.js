@@ -165,6 +165,7 @@ handle('hosts:spaces', async (host) => {
   return shared.map((s) => ({ path: spaceKey(conn.host, s.path), name: s.name, host: conn.name ?? conn.host }))
 })
 handle('hosts:status', () => hosts.status())
+handle('hosts:reconnect', (host) => { hosts.connection(String(host)).retryNow() })
 // 원격 작업 공간을 보는 동안 하단바에 그 호스트의 CPU·RAM도 보인다. 끊겼거나 옛 버전 호스트면 null.
 handle('hosts:usage', (host) => hosts.connection(String(host)).call('system:usage').catch(() => null))
 // 설정의 Claude 계정: 연결한 컴퓨터의 Claude 계정·한도를 그 컴퓨터에 묻는다(토큰은 그 컴퓨터 밖으로 나오지 않는다).
