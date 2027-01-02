@@ -39,10 +39,12 @@ export function connectedHosts(): ConnectedHost[] {
 }
 export function connectHost(host: string, name?: string) {
   localStorage.setItem('hosts', JSON.stringify([...connectedHosts().filter((h) => h.host !== host), { host, name }]))
+  set({}) // 연결한 컴퓨터 목록은 localStorage에 있다. 작업 공간이 없는 컴퓨터라도 묶음·설정 목록이 바로 다시 그려지게 알린다
   return syncHostSpaces()
 }
 export async function forgetHost(host: string) {
   localStorage.setItem('hosts', JSON.stringify(connectedHosts().filter((h) => h.host !== host)))
+  set({})
   await syncHostSpaces()
 }
 // 목록에서 빠지는 원격 공간의 탭을 닫는다(workspace가 채운다. 서로 불러 순환하지 않게).

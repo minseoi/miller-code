@@ -66,9 +66,11 @@ const validPort = (text: string) => /^\d+$/.test(text.trim()) && +text >= 1 && +
 
 // 설정은 휴대폰 앱처럼 묶음(연결 / 앱 / 정보)으로 나누고, 바꾸는 즉시 적용한다(저장 버튼 없음).
 // 선 아이콘은 Heroicons 2(MIT)로 휴대폰 설정과 같다.
-type Page = 'remote' | 'claude' | 'agent' | 'look' | 'lab' | 'about'
+type Page = 'hosts' | 'remote' | 'claude' | 'agent' | 'look' | 'lab' | 'about'
 const ICONS: Record<Page, string> = {
-  remote: 'M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0V12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 12V5.25',
+  // 원격 접속(이 컴퓨터에 들어오는 접속)은 신호, 연결한 컴퓨터는 모니터
+  remote: 'M9.348 14.652a3.75 3.75 0 0 1 0-5.304m5.304 0a3.75 3.75 0 0 1 0 5.304m-7.425 2.121a6.75 6.75 0 0 1 0-9.546m9.546 0a6.75 6.75 0 0 1 0 9.546M5.106 18.894c-3.808-3.807-3.808-9.98 0-13.788m13.788 0c3.808 3.807 3.808 9.98 0 13.788M12 12h.008v.008H12V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z',
+  hosts: 'M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0V12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 12V5.25',
   claude: 'M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z',
   agent: 'm6.75 7.5 3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0 0 21 18V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v12a2.25 2.25 0 0 0 2.25 2.25Z',
   look: 'M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z',
@@ -76,7 +78,7 @@ const ICONS: Record<Page, string> = {
   about: 'm11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z',
 }
 const GROUPS: readonly (readonly [string, readonly (readonly [Page, string])[]])[] = [
-  ['연결', [['remote', '원격 접속'], ['claude', 'Claude 계정']]],
+  ['연결', [['hosts', '컴퓨터'], ['remote', '원격 접속'], ['claude', 'Claude 계정']]],
   ['앱', [['agent', 'Claude 실행'], ['look', '테마'], ['lab', '실험실']]],
   ['정보', [['about', '버전']]],
 ]
@@ -169,6 +171,9 @@ function Settings() {
           <button type="button" id="settings-close" className="icon" aria-label="닫기" title="닫기" onClick={() => ref.current!.close()}>×</button>
         </header>
         <div className="settings-body">
+          <div id="hosts" role="tabpanel" aria-labelledby="hosts-tab" hidden={page !== 'hosts'}>
+            <HostsPage />
+          </div>
           <div id="remote" role="tabpanel" aria-labelledby="remote-tab" hidden={page !== 'remote'}>
             <h4 className="settings-caption">Tailscale</h4>
             <div className="settings-group">
@@ -285,6 +290,40 @@ function Save() {
 // 설정 창의 저장과 따로, 누르는 즉시 적용한다(비밀값과 연결 상태가 걸려 있다).
 const time = (t: number) => new Date(t).toLocaleString('ko', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const RELAY_STATUS = { off: '꺼짐', connecting: '연결하는 중…', connected: '연결됨', disconnected: '연결 안 됨' }
+
+// 설정 › 컴퓨터: 연결한 컴퓨터 목록(이름·연결 상태·주소)과 연결 끊기, 새 컴퓨터 연결(휴대폰 설정 › 컴퓨터와 같다)
+function HostsPage() {
+  const { hosts: status, spaces } = useStore()
+  const list = connectedHosts()
+  const forget = async (h: ConnectedHost, name: string) => {
+    if (!await ask(`${name} 연결을 끊을까요?`, '그 컴퓨터의 작업 공간이 모두 목록에서 빠지고 탭이 닫힙니다. 터미널은 그 컴퓨터에서 계속 돕니다.', '끊기')) return
+    forgetHost(h.host)
+  }
+  return (
+    <>
+      <div className="settings-group hosts-list">
+        {list.map((h) => {
+          const st = status[h.host]
+          const name = h.name ?? st?.name ?? spaces.find((s) => isRemote(s.path) && hostOf(s.path) === h.host)?.host ?? h.host.split('.')[0]
+          const on = st?.status === 'connected'
+          const state = on ? (st?.via === 'relay' ? '릴레이로 연결됨' : '연결됨') : st?.status === 'disconnected' && st.error ? `끊김 · ${st.error}` : '연결하는 중…'
+          return (
+            <div key={h.host} className="settings-row host-row" data-host={h.host}>
+              <div className="host-text">
+                <span className="host-name">{name}</span>
+                <small className={on ? 'host-state on' : st?.error ? 'host-state error' : 'host-state'}>{state} · {h.host.startsWith('relay:') ? '연결 코드로 등록' : h.host}</small>
+              </div>
+              <button type="button" className="host-forget" onClick={() => forget(h, name)}>연결 끊기</button>
+            </div>
+          )
+        })}
+        {!list.length && <div className="settings-row"><span className="muted">연결한 컴퓨터가 없습니다</span></div>}
+        <button type="button" className="settings-row host-add" onClick={openRemoteSpace}>＋ 컴퓨터 연결…</button>
+      </div>
+      <p className="settings-note">연결한 컴퓨터가 공유한 작업 공간이 작업 공간 목록에 그 컴퓨터 묶음으로 뜹니다. 연결을 끊으면 목록에서 빠지고 탭이 닫히며, 그 컴퓨터의 터미널은 계속 돕니다.</p>
+    </>
+  )
+}
 
 // 컴퓨터마다의 Claude 계정: 이 컴퓨터, 그리고 연결한 컴퓨터마다 한 묶음. 원격 작업 공간의 Claude는 그 컴퓨터 계정으로 돌기 때문에
 // 이 컴퓨터에 Claude를 로그인하지 않았어도 그 컴퓨터의 한도가 보여야 한다(휴대폰이 호스트 계정을 보여 주는 것과 같다).
