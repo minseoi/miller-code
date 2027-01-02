@@ -62,9 +62,15 @@ function Footer() {
     const load = async () => {
       const space = folder()
       const host = isRemote(space) ? hostOf(space!) : null
-      const [local, far] = await Promise.all([api.usage(), host ? api.hostUsage(host) : null])
-      setUsage(local)
-      setRemote(host && far ? { host, usage: far } : null)
+      // 지금 보는 작업 공간이 도는 컴퓨터의 것만 보인다. 원격이면 이 컴퓨터 것은 빼고, 끊겼으면 비운다.
+      if (host) {
+        const far = await api.hostUsage(host)
+        setUsage(null)
+        setRemote(far ? { host, usage: far } : null)
+      } else {
+        setUsage(await api.usage())
+        setRemote(null)
+      }
     }
     load()
     const timer = setInterval(load, 2000)
@@ -89,7 +95,7 @@ function Footer() {
         </button>
       </div>
       {remote && <UsageText id="usage-remote" label={hostName(remote.host)} usage={remote.usage} title={`${hostName(remote.host)}의 CPU·메모리`} />}
-      {usage && <UsageText id="usage-local" label={remote ? '이 컴퓨터' : ''} usage={usage} title="이 컴퓨터의 CPU·메모리" />}
+      {usage && <UsageText id="usage-local" label="" usage={usage} title="이 컴퓨터의 CPU·메모리" />}
     </footer>
   )
 }
