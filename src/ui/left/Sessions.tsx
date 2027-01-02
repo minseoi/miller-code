@@ -255,12 +255,18 @@ export function Sessions({ hidden }: { hidden: boolean }) {
                 onDragLeave={() => setDrop(null)}
                 onDrop={(e) => { setDrop(null); assignEpic(e.dataTransfer.getData('miller/session'), epic.id) }}
               >
+                {/* 접기·펼치기는 화살표로, 에픽 이름을 누르면 안내 문서를 띄운다(휴대폰과 같다). '에픽 없음'은 문서가 없어 이름도 접기·펼치기다. */}
+                <button
+                  className="epic-fold"
+                  aria-expanded={!folded}
+                  aria-label={`${epic.title} ${folded ? '펼치기' : '접기'}`}
+                  onClick={() => toggleIn(`closedEpics:${folder}`, epic.id, !closed.has(epic.id))}
+                />
                 <button
                   className="epic-toggle"
                   data-epic={epic.id}
-                  aria-expanded={!folded}
-                  title={epic.id !== NO_EPIC ? epic.title : undefined}
-                  onClick={() => toggleIn(`closedEpics:${folder}`, epic.id, !closed.has(epic.id))}
+                  title={epic.id !== NO_EPIC ? `${epic.title}\n누르면 안내 문서를 봅니다` : undefined}
+                  onClick={epic.id === NO_EPIC ? () => toggleIn(`closedEpics:${folder}`, epic.id, !closed.has(epic.id)) : () => openEpicDoc(epic.id)}
                   onContextMenu={epic.id === NO_EPIC ? undefined : (e) => {
                     e.preventDefault()
                     flushSync(() => setMenuEpic(epic))
@@ -271,9 +277,6 @@ export function Sessions({ hidden }: { hidden: boolean }) {
                   <span className="epic-count">{shown.length}</span>
                   {epic.closed && <span className="epic-state">닫힘</span>}
                 </button>
-                {epic.id !== NO_EPIC && (
-                  <Icon label="안내 문서" onClick={() => openEpicDoc(epic.id)}><path d="M4 1.5h5.5L12.5 4.5v10h-8.5z" /><path d="M9.5 1.5v3h3M6 8h4.5M6 10.5h4.5" /></Icon>
-                )}
                 {/* 이 에픽에 배정된 새 Claude 세션을 연다. '에픽 없음'에서는 배정 없이 연다. */}
                 {!epic.closed && (
                   <Icon label={epic.id === NO_EPIC ? '새 Claude 세션' : '이 에픽에서 새 Claude 세션'} className="epic-add" onClick={() => newClaude(epic.id || undefined)}><path d="M8 3v10M3 8h10" /></Icon>

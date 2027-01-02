@@ -528,8 +528,9 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .epic-head .icon { width: 24px; height: 24px; opacity: 0; }
 .epic-head:hover .icon, .epic-head .icon:focus-visible, .epic-head .epic-add { opacity: 1; }
 .epic-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px 4px; text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); }
-.epic-toggle::before { content: ""; flex: none; width: 5px; height: 5px; margin: 0 3px 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.epic-toggle[aria-expanded="false"]::before { transform: rotate(-45deg); }
+.epic-fold { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--muted); }
+.epic-fold::before { content: ""; width: 5px; height: 5px; margin-bottom: 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.epic-fold[aria-expanded="false"]::before { margin: 0 2px 0 0; transform: rotate(-45deg); }
 .epic-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .epic-count { font-weight: 400; }
 .epic-draft { padding: 4px 0 6px; }
